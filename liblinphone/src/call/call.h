@@ -378,6 +378,8 @@ public:
 	static LinphoneCallStatus textToCallStatus(const std::string &text);
 	static std::string callStatusToText(const LinphoneCallStatus &status);
 
+	void addPendingAction(std::function<LinphoneStatus()> action);
+
 private:
 	std::shared_ptr<Participant> mParticipant;
 	mutable std::shared_ptr<Player> mPlayer = nullptr;

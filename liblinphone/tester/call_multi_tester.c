@@ -1938,6 +1938,182 @@ end:
 	bctbx_list_free(core_list);
 }
 
+static void delay_second_call_start_until_first_is_paused(void) {
+	LinphoneCoreManager *marie = linphone_core_manager_new("marie_rc");
+	LinphoneCoreManager *pauline = linphone_core_manager_new("pauline_tcp_rc");
+	LinphoneCoreManager *laure = linphone_core_manager_new(get_laure_rc());
+	bctbx_list_t *lcs = bctbx_list_append(NULL, marie->lc);
+	lcs = bctbx_list_append(lcs, pauline->lc);
+	lcs = bctbx_list_append(lcs, laure->lc);
+
+	linphone_config_set_int(linphone_core_get_config(marie->lc), "sip", "wait_paused_state_for_new_call", 1);
+
+	/* Marie calls Pauline */
+	LinphoneCall *call1_marie = linphone_core_invite_address(marie->lc, pauline->identity);
+	BC_ASSERT_PTR_NOT_NULL(call1_marie);
+	BC_ASSERT_TRUE(
+	    wait_for_list(lcs, &pauline->stat.number_of_LinphoneCallIncomingReceived, 1, liblinphone_tester_sip_timeout));
+	LinphoneCall *call1_pauline = linphone_core_get_current_call(pauline->lc);
+	BC_ASSERT_PTR_NOT_NULL(call1_pauline);
+	BC_ASSERT_EQUAL(linphone_call_accept(call1_pauline), 0, int, "%d");
+	BC_ASSERT_TRUE(
+	    wait_for_list(lcs, &marie->stat.number_of_LinphoneCallStreamsRunning, 1, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(
+	    wait_for_list(lcs, &pauline->stat.number_of_LinphoneCallStreamsRunning, 1, liblinphone_tester_sip_timeout));
+
+	/* Remove Pauline from lcs so that she won't iterate and reply 200 OK to the pause re-INVITE */
+	lcs = bctbx_list_remove(lcs, pauline->lc);
+
+	/* Marie initiates a second call to Laure.
+	 * linphone_core_preempt_sound_resources will pause the call with Pauline.
+	 * With wait_paused_state_for_new_call enabled, the new call to Laure must be deferred until
+	 * the call with Pauline reaches Paused. */
+	LinphoneCall *call2_marie = linphone_core_invite_address(marie->lc, laure->identity);
+	BC_ASSERT_PTR_NOT_NULL(call2_marie);
+
+	/* Call 1 must be Pausing, and Call 2 must be Idle (initiateOutgoing not called yet, INVITE not sent yet) */
+	BC_ASSERT_EQUAL(linphone_call_get_state(call1_marie), LinphoneCallPausing, int, "%d");
+	BC_ASSERT_EQUAL(linphone_call_get_state(call2_marie), LinphoneCallIdle, int, "%d");
+
+	/* Wait 2 seconds with Marie and Laure iterating, but Pauline blocked.
+	 * Laure must NOT receive any incoming call during this period. */
+	wait_for_list(lcs, NULL, 0, 2000);
+	BC_ASSERT_EQUAL(linphone_call_get_state(call1_marie), LinphoneCallPausing, int, "%d");
+	BC_ASSERT_EQUAL(linphone_call_get_state(call2_marie), LinphoneCallIdle, int, "%d");
+	BC_ASSERT_EQUAL(laure->stat.number_of_LinphoneCallIncomingReceived, 0, int, "%d");
+	BC_ASSERT_EQUAL(marie->stat.number_of_LinphoneCallOutgoingInit, 1, int, "%d");     /* only call 1 */
+	BC_ASSERT_EQUAL(marie->stat.number_of_LinphoneCallOutgoingProgress, 1, int, "%d"); /* only call 1 */
+
+	/* Unblock Pauline by re-adding her to lcs */
+	lcs = bctbx_list_append(lcs, pauline->lc);
+
+	/* Wait for Call 1 to reach Paused */
+	BC_ASSERT_TRUE(wait_for_list(lcs, &marie->stat.number_of_LinphoneCallPaused, 1, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(
+	    wait_for_list(lcs, &pauline->stat.number_of_LinphoneCallPausedByRemote, 1, liblinphone_tester_sip_timeout));
+
+	/* Now the pending action must have executed, starting Call 2 */
+	BC_ASSERT_TRUE(
+	    wait_for_list(lcs, &laure->stat.number_of_LinphoneCallIncomingReceived, 1, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(
+	    wait_for_list(lcs, &marie->stat.number_of_LinphoneCallOutgoingRinging, 1, liblinphone_tester_sip_timeout));
+
+	LinphoneCall *call2_laure = linphone_core_get_current_call(laure->lc);
+	BC_ASSERT_PTR_NOT_NULL(call2_laure);
+	BC_ASSERT_EQUAL(linphone_call_accept(call2_laure), 0, int, "%d");
+
+	BC_ASSERT_TRUE(
+	    wait_for_list(lcs, &marie->stat.number_of_LinphoneCallStreamsRunning, 2, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(
+	    wait_for_list(lcs, &laure->stat.number_of_LinphoneCallStreamsRunning, 1, liblinphone_tester_sip_timeout));
+
+	BC_ASSERT_EQUAL(linphone_call_get_state(call1_marie), LinphoneCallPaused, int, "%d");
+	BC_ASSERT_EQUAL(linphone_call_get_state(call2_marie), LinphoneCallStreamsRunning, int, "%d");
+
+	linphone_core_terminate_all_calls(marie->lc);
+	BC_ASSERT_TRUE(wait_for_list(lcs, &marie->stat.number_of_LinphoneCallEnd, 2, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(wait_for_list(lcs, &pauline->stat.number_of_LinphoneCallEnd, 1, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(wait_for_list(lcs, &laure->stat.number_of_LinphoneCallEnd, 1, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(wait_for_list(lcs, &marie->stat.number_of_LinphoneCallReleased, 2, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(
+	    wait_for_list(lcs, &pauline->stat.number_of_LinphoneCallReleased, 1, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(wait_for_list(lcs, &laure->stat.number_of_LinphoneCallReleased, 1, liblinphone_tester_sip_timeout));
+
+	linphone_core_manager_destroy(marie);
+	linphone_core_manager_destroy(pauline);
+	linphone_core_manager_destroy(laure);
+	bctbx_list_free(lcs);
+}
+
+static void delay_second_call_accept_until_first_is_paused(void) {
+	LinphoneCoreManager *marie = linphone_core_manager_new("marie_rc");
+	LinphoneCoreManager *pauline = linphone_core_manager_new("pauline_tcp_rc");
+	LinphoneCoreManager *laure = linphone_core_manager_new(get_laure_rc());
+	bctbx_list_t *lcs = bctbx_list_append(NULL, marie->lc);
+	lcs = bctbx_list_append(lcs, pauline->lc);
+	lcs = bctbx_list_append(lcs, laure->lc);
+
+	linphone_config_set_int(linphone_core_get_config(pauline->lc), "sip", "wait_paused_state_for_new_call", 1);
+
+	/* Marie calls Pauline */
+	LinphoneCall *call1_marie = linphone_core_invite_address(marie->lc, pauline->identity);
+	BC_ASSERT_PTR_NOT_NULL(call1_marie);
+	BC_ASSERT_TRUE(
+	    wait_for_list(lcs, &pauline->stat.number_of_LinphoneCallIncomingReceived, 1, liblinphone_tester_sip_timeout));
+	LinphoneCall *call1_pauline = linphone_core_get_current_call(pauline->lc);
+	BC_ASSERT_PTR_NOT_NULL(call1_pauline);
+	BC_ASSERT_EQUAL(linphone_call_accept(call1_pauline), 0, int, "%d");
+	BC_ASSERT_TRUE(
+	    wait_for_list(lcs, &marie->stat.number_of_LinphoneCallStreamsRunning, 1, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(
+	    wait_for_list(lcs, &pauline->stat.number_of_LinphoneCallStreamsRunning, 1, liblinphone_tester_sip_timeout));
+
+	/* Laure calls Pauline (second incoming call on Pauline) */
+	LinphoneCall *call2_laure = linphone_core_invite_address(laure->lc, pauline->identity);
+	BC_ASSERT_PTR_NOT_NULL(call2_laure);
+	BC_ASSERT_TRUE(
+	    wait_for_list(lcs, &pauline->stat.number_of_LinphoneCallIncomingReceived, 2, liblinphone_tester_sip_timeout));
+
+	/* Find the second call on Pauline */
+	LinphoneCall *call2_pauline = NULL;
+	const bctbx_list_t *calls = linphone_core_get_calls(pauline->lc);
+	for (const bctbx_list_t *it = calls; it; it = it->next) {
+		LinphoneCall *call = (LinphoneCall *)it->data;
+		if (call != call1_pauline) {
+			call2_pauline = call;
+			break;
+		}
+	}
+	BC_ASSERT_PTR_NOT_NULL(call2_pauline);
+
+	/* Remove Marie from lcs so that she won't iterate and reply 200 OK to the pause re-INVITE sent by Pauline */
+	lcs = bctbx_list_remove(lcs, marie->lc);
+
+	/* Pauline accepts the second call.
+	 * linphone_core_preempt_sound_resources will pause the call with Marie.
+	 * Because wait_paused_state_for_new_call is enabled and the first call enters Pausing,
+	 * startAccept() will defer acceptance until the first call reaches Paused. */
+	linphone_call_accept(call2_pauline);
+
+	/* Call 1 must be Pausing, and Call 2 must still be IncomingReceived (200 OK not sent yet) */
+	BC_ASSERT_EQUAL(linphone_call_get_state(call1_pauline), LinphoneCallPausing, int, "%d");
+	BC_ASSERT_EQUAL(linphone_call_get_state(call2_pauline), LinphoneCallIncomingReceived, int, "%d");
+
+	/* Wait 2 seconds with Pauline and Laure iterating, but Marie blocked.
+	 * Call 2 must NOT be accepted during this period (Laure does not connect). */
+	wait_for_list(lcs, NULL, 0, 2000);
+	BC_ASSERT_EQUAL(linphone_call_get_state(call1_pauline), LinphoneCallPausing, int, "%d");
+	BC_ASSERT_EQUAL(linphone_call_get_state(call2_pauline), LinphoneCallIncomingReceived, int, "%d");
+	BC_ASSERT_EQUAL(laure->stat.number_of_LinphoneCallConnected, 0, int, "%d");
+
+	/* Unblock Marie by re-adding her to lcs */
+	lcs = bctbx_list_append(lcs, marie->lc);
+
+	/* Now the pending action must have executed startAccept(), accepting Call 2 */
+	BC_ASSERT_TRUE(wait_for_list(lcs, &laure->stat.number_of_LinphoneCallConnected, 1, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(
+	    wait_for_list(lcs, &laure->stat.number_of_LinphoneCallStreamsRunning, 1, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(
+	    wait_for_list(lcs, &pauline->stat.number_of_LinphoneCallStreamsRunning, 2, liblinphone_tester_sip_timeout));
+
+	BC_ASSERT_EQUAL(linphone_call_get_state(call1_pauline), LinphoneCallPaused, int, "%d");
+	BC_ASSERT_EQUAL(linphone_call_get_state(call2_pauline), LinphoneCallStreamsRunning, int, "%d");
+
+	linphone_core_terminate_all_calls(pauline->lc);
+	BC_ASSERT_TRUE(wait_for_list(lcs, &pauline->stat.number_of_LinphoneCallEnd, 2, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(wait_for_list(lcs, &marie->stat.number_of_LinphoneCallEnd, 1, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(wait_for_list(lcs, &laure->stat.number_of_LinphoneCallEnd, 1, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(
+	    wait_for_list(lcs, &pauline->stat.number_of_LinphoneCallReleased, 2, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(wait_for_list(lcs, &marie->stat.number_of_LinphoneCallReleased, 1, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(wait_for_list(lcs, &laure->stat.number_of_LinphoneCallReleased, 1, liblinphone_tester_sip_timeout));
+
+	linphone_core_manager_destroy(marie);
+	linphone_core_manager_destroy(pauline);
+	linphone_core_manager_destroy(laure);
+	bctbx_list_free(lcs);
+}
+
 static test_t multi_call_tests[] = {
     TEST_NO_TAG("Call waiting indication", call_waiting_indication),
     TEST_NO_TAG("Call waiting indication with privacy", call_waiting_indication_with_privacy),
@@ -1991,7 +2167,9 @@ static test_t multi_call_tests[] = {
                 stop_ringing_when_accepting_call_while_holding_another_without_ice),
     TEST_NO_TAG("Stop paused tone when second call is accepted with early media", second_call_with_early_media),
     TEST_NO_TAG("Call transfer for back to back user agent", call_transfer_for_b2bua),
-    TEST_NO_TAG("2 calls in shared media resource mode", calls_shared_media_resource)};
+    TEST_NO_TAG("2 calls in shared media resource mode", calls_shared_media_resource),
+    TEST_NO_TAG("Delay second call start until first is paused", delay_second_call_start_until_first_is_paused),
+    TEST_NO_TAG("Delay second call accept until first is paused", delay_second_call_accept_until_first_is_paused)};
 
 test_suite_t multi_call_test_suite = {"Multi call",
                                       NULL,

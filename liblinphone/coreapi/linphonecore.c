@@ -18,6 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "c-wrapper/internal/c-tools.h"
 #include "linphone/types.h"
 #include "mediastreamer2/mscommon.h"
 #include <cmath>
@@ -1261,13 +1262,13 @@ static void process_response_from_post_file_log_collection(void *data, const bel
 			/* Temporary storage for the Content-disposition header value */
 			first_part_header =
 			    belle_sip_strdup_printf("form-data; name=\"File\"; filename=\"%s\"",
-				                        linphone_content_get_name(core->log_collection_upload_information));
+			                            linphone_content_get_name(core->log_collection_upload_information));
 
 			/* Create a user body handler to take care of the file and add the content disposition and content-type
 			 * headers */
 			first_part_bh =
 			    belle_sip_user_body_handler_new(linphone_content_get_size(core->log_collection_upload_information),
-				                                NULL, NULL, NULL, log_collection_upload_on_send_body, NULL, core);
+			                                    NULL, NULL, NULL, log_collection_upload_on_send_body, NULL, core);
 			belle_sip_body_handler_add_header((belle_sip_body_handler_t *)first_part_bh,
 			                                  belle_sip_header_create("Content-disposition", first_part_header));
 			belle_sip_free(first_part_header);
@@ -1935,7 +1936,7 @@ static void bodyless_config_read(LinphoneCore *lc) {
 		linphone_friend_list_set_rls_address(friendList, addr);
 		linphone_friend_list_set_display_name(friendList, linphone_address_get_display_name(addr)
 		                                                      ? linphone_address_get_display_name(addr)
-															  : linphone_address_get_username(addr));
+		                                                      : linphone_address_get_username(addr));
 		if (!linphone_friend_list_subscriptions_enabled(friendList)) {
 			ms_warning("Newly created bodyless friend list [%p](%s) subscriptions are disabled...", friendList,
 			           linphone_friend_list_get_display_name(friendList));
@@ -2027,7 +2028,7 @@ static void sip_config_read(LinphoneCore *lc) {
 			char *utf8_username = bctbx_locale_to_utf8(system_username);
 			system_username = belle_sip_uri_to_escaped_username(
 			    utf8_username); // Currently, only Windows can have special characters but we try escaping in all case
-				                // to be plateform independent
+			                    // to be plateform independent
 			bctbx_free(utf8_username);
 		}
 		username = system_username;
@@ -2758,7 +2759,7 @@ static void linphone_core_register_static_payloads(LinphoneCore *lc) {
 			if (find_payload_type_from_list(pt->mime_type, pt->clock_rate,
 			                                pt->type == PAYLOAD_VIDEO || pt->type == PAYLOAD_TEXT
 			                                    ? LINPHONE_FIND_PAYLOAD_IGNORE_CHANNELS
-												: pt->channels,
+			                                    : pt->channels,
 			                                pt->type == PAYLOAD_VIDEO  ? lc->default_video_codecs
 			                                : pt->type == PAYLOAD_TEXT ? lc->default_text_codecs
 			                                                           : lc->default_audio_codecs) == NULL) {
@@ -2779,11 +2780,11 @@ static void linphone_core_free_payload_types(LinphoneCore *lc) {
 
 static FsmIntegrityChecker<LinphoneGlobalState> coreFsmChecker{
     {{LinphoneGlobalOff, {LinphoneGlobalReady}},
-	 {LinphoneGlobalReady, {LinphoneGlobalStartup, LinphoneGlobalShutdown}},
-	 {LinphoneGlobalStartup, {LinphoneGlobalConfiguring, LinphoneGlobalOn, LinphoneGlobalReady}},
-	 {LinphoneGlobalConfiguring, {LinphoneGlobalOn, LinphoneGlobalShutdown}},
-	 {LinphoneGlobalOn, {LinphoneGlobalShutdown}},
-	 {LinphoneGlobalShutdown, {LinphoneGlobalOff}}}};
+     {LinphoneGlobalReady, {LinphoneGlobalStartup, LinphoneGlobalShutdown}},
+     {LinphoneGlobalStartup, {LinphoneGlobalConfiguring, LinphoneGlobalOn, LinphoneGlobalReady}},
+     {LinphoneGlobalConfiguring, {LinphoneGlobalOn, LinphoneGlobalShutdown}},
+     {LinphoneGlobalOn, {LinphoneGlobalShutdown}},
+     {LinphoneGlobalShutdown, {LinphoneGlobalOff}}}};
 
 void linphone_core_set_state(LinphoneCore *lc, LinphoneGlobalState gstate, const char *message) {
 	if (gstate == lc->state) {
@@ -3507,11 +3508,11 @@ static void linphone_core_init(LinphoneCore *lc,
 
 	linphone_core_set_imdn_to_everybody_threshold(
 	    lc, linphone_config_get_int(lc->config, "chat", "imdn_to_everybody_threshold",
-		                            linphone_core_get_imdn_to_everybody_threshold(lc)));
+	                                linphone_core_get_imdn_to_everybody_threshold(lc)));
 
 	linphone_core_enable_empty_chatrooms_deletion(
 	    lc, linphone_config_get_bool(lc->config, "misc", "empty_chat_room_deletion",
-		                             linphone_core_empty_chatrooms_deletion_enabled(lc)));
+	                                 linphone_core_empty_chatrooms_deletion_enabled(lc)));
 
 	L_GET_CPP_PTR_FROM_C_OBJECT(lc)->initEphemeralChatMessagePolicy();
 
@@ -5167,6 +5168,7 @@ LinphoneCall *linphone_core_invite_address_with_params_2(LinphoneCore *lc,
 
 	call = linphone_call_new_outgoing(lc, parsed_url2, addr, cp, account);
 	linphone_address_unref(parsed_url2);
+	linphone_call_params_unref(cp);
 
 	if (L_GET_PRIVATE_FROM_C_OBJECT(lc)->addCall(Call::getSharedFromThis(call)) != 0) {
 		ms_warning("we had a problem in adding the call into the invite ... weird");
@@ -5188,17 +5190,35 @@ LinphoneCall *linphone_core_invite_address_with_params_2(LinphoneCore *lc,
 	/* Unless this call is for a conference, it becomes now the current one*/
 	if (linphone_call_params_get_local_conference_mode(params) == FALSE)
 		L_GET_PRIVATE_FROM_C_OBJECT(lc)->setCurrentCall(Call::getSharedFromThis(call));
-	bool defer = Call::toCpp(call)->initiateOutgoing(L_C_TO_STRING(subject),
-	                                                 content ? Content::toCpp(content)->getSharedFromThis() : nullptr);
-	if (!defer) {
-		if (Call::toCpp(call)->startInvite(nullptr, L_C_TO_STRING(subject),
-		                                   content ? Content::toCpp(content)->getSharedFromThis() : nullptr) != 0) {
-			/* The call has already gone to error and released state, so do not return it */
-			call = nullptr;
+
+	auto cppCall = Call::toCpp(call)->getSharedFromThis();
+	auto cppAddr = Address::toCpp(addr)->getSharedFromThis();
+	auto cppContent = content ? Content::toCpp(content)->getSharedFromThis() : nullptr;
+	string cppSubject = L_C_TO_STRING(subject);
+	auto callStartRoutine = [cppCall, cppAddr, cppSubject, cppContent]() -> LinphoneStatus {
+		bool defer = cppCall->initiateOutgoing(cppSubject, cppContent);
+		if (!defer) {
+			if (cppCall->startInvite(nullptr, cppSubject, cppContent) != 0) {
+				/* The call has already gone to error and released state, so do not return it */
+				return -1;
+			}
+		}
+		return 0;
+	};
+
+	if (linphone_config_get_int(lc->config, "sip", "wait_paused_state_for_new_call", FALSE) && current_call) {
+		LinphoneCallState current_call_state = linphone_call_get_state(current_call);
+		if (current_call_state == LinphoneCallPausing) {
+			lInfo() << "Current call is still in pausing state, defering new call to the reach of Paused state";
+			/* wait for the current call to reach the Paused state before engaging the new call.*/
+			Call::toCpp(current_call)->addPendingAction([callStartRoutine]() -> LinphoneStatus {
+				return callStartRoutine();
+			});
+			return call;
 		}
 	}
 
-	linphone_call_params_unref(cp);
+	if (callStartRoutine() != 0) return nullptr;
 	return call;
 }
 
@@ -5673,7 +5693,7 @@ LinphoneConsolidatedPresence linphone_core_get_consolidated_presence(const Linph
 	LinphonePresenceModel *model = linphone_core_get_presence_model(lc);
 	return ((account && !(linphone_account_params_get_publish_enabled(linphone_account_get_params(account)))) || !model)
 	           ? LinphoneConsolidatedPresenceOffline
-			   : linphone_presence_model_get_consolidated_presence(model);
+	           : linphone_presence_model_get_consolidated_presence(model);
 }
 
 void linphone_core_set_consolidated_presence(LinphoneCore *lc, LinphoneConsolidatedPresence presence) {
@@ -7344,7 +7364,7 @@ void linphone_core_set_preview_video_definition(LinphoneCore *lc, LinphoneVideoD
 void linphone_core_set_preview_video_size(LinphoneCore *lc, MSVideoSize vsize) {
 	linphone_core_set_preview_video_definition(
 	    lc, linphone_factory_find_supported_video_definition(linphone_factory_get(), (unsigned int)vsize.width,
-		                                                     (unsigned int)vsize.height));
+	                                                         (unsigned int)vsize.height));
 }
 
 const LinphoneVideoDefinition *linphone_core_get_preview_video_definition(const LinphoneCore *lc) {
