@@ -4264,6 +4264,29 @@ LinphoneStatus MediaSessionPrivate::startAccept() {
 			return -1;
 		}
 	}
+	if (linphone_config_get_int(q->getCore()->getCCore()->config, "sip", "wait_paused_state_for_new_call", FALSE) &&
+	    isThisNotCurrentMediaSession && currentCall && currentCall->getState() == CallSession::State::Pausing) {
+		// The current call in the processing of being paused.
+		// Wait for the pause to be completed before accepting this call.
+		lInfo() << "Waiting for current call " << *currentCall << " to reach Paused state before accepting this call.";
+		auto currentCallSession = currentCall->getActiveSession();
+		if (currentCallSession) {
+			auto qCopy = q->getSharedFromThis();
+			currentCallSession->addPendingAction([qCopy, this, currentCallSession]() -> LinphoneStatus {
+				if (currentCallSession->getState() == CallSession::State::Paused &&
+				    (this->state == CallSession::State::IncomingReceived ||
+				     this->state == CallSession::State::IncomingEarlyMedia)) {
+					// The current call in the processing of being paused.
+					// Wait for the pause to be completed before accepting this call.
+					lInfo() << "Now accepting the new call.";
+					return this->startAccept();
+				}
+				lWarning() << "The current call is not in Paused state, not accepting the new call.";
+				return -1;
+			});
+		}
+		return -1;
+	}
 
 	// It occurs if the remote participant calls the core hosting the conference and the call is added to the conference
 	// when it is in state IncomingReceived

@@ -312,6 +312,12 @@ shared_ptr<Call> Call::startReferredCall(const MediaSessionParams *params) {
 	return nullptr;
 }
 
+void Call::addPendingAction(std::function<LinphoneStatus()> action) {
+	auto session = getMediaSession();
+	if (session) session->addPendingAction(action);
+	else lError() << "Call::addPendingAction(): no session";
+}
+
 // =============================================================================
 
 void Call::createPlayer() {
@@ -1347,7 +1353,7 @@ const string &Call::getRemoteUserAgent() {
 }
 
 const std::string &Call::getReplacesHeaderValue() const {
-	return  getOp()->getReplacesHeaderValue();
+	return getOp()->getReplacesHeaderValue();
 }
 
 shared_ptr<Call> Call::getReplacedCall() const {

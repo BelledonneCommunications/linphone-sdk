@@ -19,7 +19,8 @@ This changelog file was started on October 2019. Previous changes were more or l
 ### Fixed
 - TLS Handshake failure caused by MBEDTLS_DEBUG_C conditional code when connecting to Active Directory.
 - Fix bug where authentication failed when receiving a call that has put the contact address in the "To" header, rather than the expected identity address.
-
+- Workaround for SIP servers enforcing a "one active call at time" policy for client. When [sip]/wait_paused_state_for_new_call property is set to 1, liblinphone waits for
+  Paused state to be reached before engaging a new call (Pausing state otherwise).
 
 ## [5.5.42] - 2026-11-24
 
