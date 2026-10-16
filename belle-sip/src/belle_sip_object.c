@@ -584,6 +584,7 @@ static char *belle_sip_object_to_alloc_string(const belle_sip_object_t *obj, siz
 }
 
 char *belle_sip_object_to_string(const void *_obj) {
+	if (_obj == NULL) return NULL;
 	const belle_sip_object_t *obj = BELLE_SIP_OBJECT(_obj);
 	if (obj->vptr->tostring_bufsize_hint != 0) {
 		return belle_sip_object_to_alloc_string(obj, obj->vptr->tostring_bufsize_hint);
