@@ -505,7 +505,10 @@ SalStreamDescription::addAcapsToConfiguration(const SalStreamConfiguration &base
 				} else if (capName.compare("ssrc") == 0) {
 					unsigned int rtpSsrc;
 					char rtcpName[256] = {0};
-					const auto nb = sscanf(capValue.c_str(), "%u cname:%s", &rtpSsrc, rtcpName);
+					// RFC 3550 (section 6.5) encodes SDES item lengths, CNAME included, on 8 bits:
+					// a CNAME cannot exceed 255 octets. A longer value comes from a non-compliant SDP,
+					// so it is silently truncated to 255 characters by the %255s width limit.
+					const auto nb = sscanf(capValue.c_str(), "%u cname:%255s", &rtpSsrc, rtcpName);
 					if (nb == 2) {
 						cfgAcaps.push_back(capIndex);
 						cfg.rtp_ssrc = rtpSsrc;
@@ -515,7 +518,7 @@ SalStreamDescription::addAcapsToConfiguration(const SalStreamConfiguration &base
 					}
 				}
 			}
-			cfg.acapIndexes.push_back(cfgAcaps);
+			if (!cfgAcaps.empty()) cfg.acapIndexes.push_back(cfgAcaps);
 			if (!mergeCfgLines && !cfg.dtls_fingerprint.empty() && (cfg.dtls_role != SalDtlsRoleInvalid) &&
 			    (cfg.rtp_ssrc != 0)) {
 				cfgList.push_back(cfg);
@@ -528,12 +531,18 @@ SalStreamDescription::addAcapsToConfiguration(const SalStreamConfiguration &base
 				std::list<unsigned int> cfgAcaps;
 				if (capName.compare("zrtp-hash") == 0) {
 					const auto &capIndex = attr.first;
+					const auto &capValue = capNameValue.second;
+					if (capValue.length() >= sizeof(cfg.zrtphash)) {
+						lError() << "zrtp-hash attribute too long (" << capValue.length()
+						         << " characters), ignoring it";
+						continue;
+					}
 					cfgAcaps.push_back(capIndex);
 					cfg.acapIndexes.push_back(cfgAcaps);
 
 					cfg.haveZrtpHash = true;
-					const auto &capValue = capNameValue.second;
-					strncpy((char *)cfg.zrtphash, capValue.c_str(), capValue.size());
+					strncpy((char *)cfg.zrtphash, capValue.c_str(), sizeof(cfg.zrtphash) - 1);
+					cfg.zrtphash[sizeof(cfg.zrtphash) - 1] = '\0';
 
 					cfgList.push_back(cfg);
 					cfg = baseCfg;

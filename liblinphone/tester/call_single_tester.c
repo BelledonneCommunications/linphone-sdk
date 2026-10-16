@@ -9231,6 +9231,160 @@ void call_with_core_without_media(void) {
 	linphone_core_manager_destroy(pauline);
 }
 
+static void call_with_double_via(void) {
+	const char *invite =
+	    "INVITE sip:49.14.153.62:34247;transport=udp SIP/2.0\r\n"
+	    "V:P/0/P 1\r\n"
+	    "Via:P/0/P 1\r\n"
+	    "Call-ID: asbc16ja7z3sau4j2u2jzdx063zj6zj6336n@10.191.176.18\r\n"
+	    "From: <tel:+123456789>;tag=sbc0502naux6xjz\r\n"
+	    "To: <tel:+1234567890>\r\n"
+	    "CSeq: 1 INVITE\r\n"
+	    "Allow: UPDATE,INFO,PRACK,NOTIFY,OPTIONS,INVITE,ACK,BYE,CANCEL\r\n"
+	    "Contact: <sip:127.0.0.1:80;Dpt=eb7a-200>\r\n"
+	    "Max-Forwards: 66\r\n"
+	    "Supported: timer,100rel,histinfo,early-session\r\n"
+	    "Session-Expires: 1800\r\n"
+	    "Min-SE: 600\r\n"
+	    "P-Asserted-Identity: <tel:+919599936258>\r\n"
+	    "P-Called-Party-ID: <tel:+919403993402>\r\n"
+	    "P-Notification: caller-control\r\n"
+	    "Content-Length: 1306\r\n"
+	    "Content-Type: application/sdp\r\n"
+	    "Content-Disposition: session\r\n"
+	    "\r\n"
+	    "v=0\r\n"
+	    "o=u 1 2 IN IP6 ::\r\n"
+	    "s=m\r\n"
+	    "c=IN IP6 ff3e::1\r\n"
+	    "b=CT:999999999\r\n"
+	    "m=audio 5000 RTP/SAVPF 0 8 96\r\n"
+	    "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:AAAA|2^31\r\n"
+	    "a=rtcp-mux\r\n"
+	    "m=audio 0 RTP/AVP 0\r\n"
+	    "a=sendonly\r\n"
+	    "m=video 6000 RTP/AVP 96 97\r\n"
+	    "a=rtpmap:96 H264/90000\r\n"
+	    "a=Kmtp:96 profile-level-id=42e01f;packetization-mode=1\r\n"
+	    "a=imageattr:96 send [x=4096,y=2160]\r\n"
+	    "m=application 5002 UDP/DTLS/SCTP webrtc-data very long name "
+	    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+	    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r\n"
+	    "c=IN IP4 192.0.2.1\r\n"
+	    "c=IN IP4 2001:db8::6/64\r\n"
+	    "t=0 0\r\n"
+	    "t=1 2\r\n"
+	    "m=audio 5000 RTP/AVP 0 8 18 96 97 98 99 100 101 102\r\n"
+	    "a=rtpmap:96 opus/48000/2\r\n"
+	    "a=fmtp:96 minptime=10;useinbandfec=1;stereo=1\r\n"
+	    "a=rtpmap:101 telephone-event/8000\r\n"
+	    "a=fmtp:101 0-16\r\n"
+	    "a=ptime:20\r\n"
+	    "a=maxptime:60\r\n"
+	    "a=sendrecv\r\n"
+	    "a=candidate:1 1 UDP 2130706431 192.0.2.1 5000 typ host\r\n"
+	    "a=candidate:2 1 UDP 1694498815 203.0.113.5 5001 typ srflx raddr 192.0.2.1 rport 5000\r\n"
+	    "a=ice-ufrag:abcd\r\n"
+	    "a=ice-pwd:aaaaaaaaaaaaaaaaaaaaaa\r\n"
+	    "a=fingerprint:sha-256 "
+	    "AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:9c:1234 "
+	    "cname:user@example.com\r\n"
+	    "a=rtcp-mux\r\n"
+	    "a=rtcp:5001 IN IP4 192.0.2.1\r\n"
+	    "m=audio 0 RTP/AVP 0\r\n"
+	    "a=inactive\r\n"
+	    "\r\n";
+
+	LinphoneCoreManager *laure = linphone_core_manager_new("laure_rc_udp");
+	LinphoneTransports *tp = linphone_core_get_transports_used(laure->lc);
+	BC_ASSERT_TRUE(liblinphone_tester_send_data(invite, strlen(invite), "127.0.0.1",
+	                                            linphone_transports_get_udp_port(tp), SOCK_DGRAM) > 0);
+	linphone_transports_unref(tp);
+	BC_ASSERT_TRUE(wait_for_until(laure->lc, NULL, &laure->stat.number_of_LinphoneCallIncomingReceived, 0,
+	                              liblinphone_tester_sip_timeout));
+	linphone_core_manager_destroy(laure);
+}
+
+static void send_invite_with_sdp_to_laure(LinphoneCoreManager *laure, const char *sdp) {
+	/* SIP headers take ~400 bytes, SDP is at most 1024 bytes (callers' buffer size). */
+	char invite[2048];
+	snprintf(invite, sizeof(invite),
+	         "INVITE sip:laure@127.0.0.1;transport=udp SIP/2.0\r\n"
+	         "Via: SIP/2.0/UDP 127.0.0.1:5060;branch=z9hG4bK%p\r\n"
+	         "Max-Forwards: 70\r\n"
+	         "From: <sip:toto@example.com>;tag=robtest\r\n"
+	         "To: <sip:laure@127.0.0.1>\r\n"
+	         "Call-ID: robtest-%p@127.0.0.1\r\n"
+	         "CSeq: 1 INVITE\r\n"
+	         "Contact: <sip:toto@127.0.0.1:5060>\r\n"
+	         "Content-Type: application/sdp\r\n"
+	         "Content-Length: %i\r\n"
+	         "\r\n"
+	         "%s",
+	         (void *)sdp, (void *)sdp, (int)strlen(sdp), sdp);
+
+	LinphoneTransports *tp = linphone_core_get_transports_used(laure->lc);
+	BC_ASSERT_TRUE(liblinphone_tester_send_data(invite, strlen(invite), "127.0.0.1",
+	                                            linphone_transports_get_udp_port(tp), SOCK_DGRAM) > 0);
+	linphone_transports_unref(tp);
+	BC_ASSERT_TRUE(wait_for(laure->lc, NULL, &laure->stat.number_of_LinphoneCallIncomingReceived, 1));
+	linphone_call_accept(linphone_core_get_current_call(laure->lc));
+	BC_ASSERT_TRUE(wait_for(laure->lc, NULL, &laure->stat.number_of_LinphoneCallStreamsRunning, 1));
+	linphone_call_terminate(linphone_core_get_current_call(laure->lc));
+	BC_ASSERT_TRUE(wait_for(laure->lc, NULL, &laure->stat.number_of_LinphoneCallEnd, 1));
+}
+
+static void call_with_long_zrtp_hash(void) {
+	char zrtp_hash[300];
+	memset(zrtp_hash, 'a', sizeof(zrtp_hash) - 1);
+	zrtp_hash[sizeof(zrtp_hash) - 1] = '\0';
+
+	char sdp[1024];
+	snprintf(sdp, sizeof(sdp),
+	         "v=0\r\n"
+	         "o=u 1 2 IN IP4 127.0.0.1\r\n"
+	         "s=-\r\n"
+	         "c=IN IP4 127.0.0.1\r\n"
+	         "t=0 0\r\n"
+	         "m=audio 5000 RTP/AVP 0\r\n"
+	         "a=rtpmap:0 PCMU/8000\r\n"
+	         "a=acap:1 zrtp-hash:%s\r\n"
+	         "a=tcap:1 RTP/AVP\r\n"
+	         "a=pcfg:1 a=1 t=1\r\n",
+	         zrtp_hash);
+
+	LinphoneCoreManager *laure = linphone_core_manager_new("laure_rc_udp");
+	linphone_core_enable_capability_negociation(laure->lc, TRUE);
+	send_invite_with_sdp_to_laure(laure, sdp);
+	linphone_core_manager_destroy(laure);
+}
+
+static void call_with_long_ssrc_cname(void) {
+
+	char cname[401];
+	memset(cname, 'b', 400);
+	cname[400] = '\0';
+
+	char sdp[1024];
+	snprintf(sdp, sizeof(sdp),
+	         "v=0\r\n"
+	         "o=u 1 2 IN IP4 127.0.0.1\r\n"
+	         "s=-\r\n"
+	         "c=IN IP4 127.0.0.1\r\n"
+	         "t=0 0\r\n"
+	         "m=audio 5000 RTP/AVP 0\r\n"
+	         "a=rtpmap:0 PCMU/8000\r\n"
+	         "a=acap:1 ssrc:12345 cname:%s\r\n"
+	         "a=tcap:1 UDP/TLS/RTP/SAVP\r\n"
+	         "a=pcfg:1 a=1 t=1\r\n",
+	         cname);
+
+	LinphoneCoreManager *laure = linphone_core_manager_new("laure_rc_udp");
+	linphone_core_enable_capability_negociation(laure->lc, TRUE);
+	send_invite_with_sdp_to_laure(laure, sdp);
+	linphone_core_manager_destroy(laure);
+}
+
 static test_t call_tests[] = {
     TEST_NO_TAG("Simple double call", simple_double_call),
     TEST_NO_TAG("Simple call with no SIP transport", simple_call_with_no_sip_transport),
@@ -9354,7 +9508,10 @@ static test_t call2_tests[] = {
     TEST_NO_TAG("Call with long uri", call_received_with_long_uri),
     TEST_NO_TAG("Two accounts not sharing same connection", two_accounts_use_different_connections),
     TEST_NO_TAG("Call with accept early media while receiving an INVITE without SDP",
-                invite_without_sdp_accept_early_media)};
+                invite_without_sdp_accept_early_media),
+    TEST_NO_TAG("Call with double via", call_with_double_via),
+    TEST_NO_TAG("Call with long zrtp-hash", call_with_long_zrtp_hash),
+    TEST_NO_TAG("Call with long ssrc cname", call_with_long_ssrc_cname)};
 
 static test_t call_not_established_tests[] = {
     // Run first to avoid conflicts with other tests

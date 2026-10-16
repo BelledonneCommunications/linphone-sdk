@@ -438,12 +438,16 @@ static char *compute_rfc2543_branch(belle_sip_request_t *req, char *branchid, si
 
 	belle_sip_md5_init(&ctx);
 
-	belle_sip_md5_append(&ctx, (uint8_t *)from_str, (int)strlen(from_str));
-	belle_sip_md5_append(&ctx, (uint8_t *)to_str, (int)strlen(to_str));
-	belle_sip_md5_append(&ctx, (uint8_t *)callid, (int)strlen(callid));
+	if (from_str != NULL) {
+		belle_sip_md5_append(&ctx, (uint8_t *)from_str, (int)strlen(from_str));
+		belle_sip_free(from_str);
+	}
+	if (to_str != NULL) {
+		belle_sip_md5_append(&ctx, (uint8_t *)to_str, (int)strlen(to_str));
+		belle_sip_free(to_str);
+	}
+	if (callid != NULL) belle_sip_md5_append(&ctx, (uint8_t *)callid, (int)strlen(callid));
 	belle_sip_md5_append(&ctx, (uint8_t *)&cseq, sizeof(cseq));
-	belle_sip_free(from_str);
-	belle_sip_free(to_str);
 
 	if (v_branch) belle_sip_md5_append(&ctx, (uint8_t *)v_branch, (int)strlen(v_branch));
 
