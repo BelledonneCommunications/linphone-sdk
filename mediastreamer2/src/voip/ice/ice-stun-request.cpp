@@ -53,13 +53,15 @@ IceStunRequest::~IceStunRequest() {
 	}
 }
 
-std::shared_ptr<IceStunRequest> IceStunRequest::create(const std::shared_ptr<TurnContext> &turnContext,
+std::shared_ptr<IceStunRequest> IceStunRequest::create(const ComponentId componentId,
+                                                       const std::shared_ptr<TurnContext> &turnContext,
                                                        RtpTransport *rtpTransport,
                                                        const TurnTransport turnTransport,
+                                                       const SockAddr serverSockAddr,
                                                        const IceTransportAddress &transportAddress,
                                                        const StunMessage::Method stunMethod) {
-	auto request = std::shared_ptr<IceStunRequest>(
-	    new IceStunRequest(turnContext, rtpTransport, turnTransport, transportAddress, stunMethod));
+	auto request = std::shared_ptr<IceStunRequest>(new IceStunRequest(
+	    componentId, turnContext, rtpTransport, turnTransport, serverSockAddr, transportAddress, stunMethod));
 	if (request->getSourceAddrInfo() == nullptr) {
 		BCTBX_SLOGE << "IceStunServerRequest::create(): source address not defined";
 		return nullptr;
@@ -69,12 +71,15 @@ std::shared_ptr<IceStunRequest> IceStunRequest::create(const std::shared_ptr<Tur
 
 //------------------------------------------------------------------------------
 
-IceStunRequest::IceStunRequest(const std::shared_ptr<TurnContext> &turnContext,
+IceStunRequest::IceStunRequest(const ComponentId componentId,
+                               const std::shared_ptr<TurnContext> &turnContext,
                                RtpTransport *rtpTransport,
                                const TurnTransport turnTransport,
+                               const SockAddr serverSockAddr,
                                const IceTransportAddress &transportAddress,
                                const StunMessage::Method stunMethod)
-    : mRtpTransport(rtpTransport), mTurnContext(turnContext), mStunMethod(stunMethod), mTurnTransport(turnTransport) {
+    : mComponentId(componentId), mRtpTransport(rtpTransport), mTurnContext(turnContext), mStunMethod(stunMethod),
+      mTurnTransport(turnTransport), mServerSockAddr(serverSockAddr) {
 	mSourceAddrInfo = bctbx_ip_address_to_addrinfo(transportAddress.getFamily(), SOCK_DGRAM,
 	                                               transportAddress.getIp().c_str(), transportAddress.getPort());
 }
@@ -85,11 +90,11 @@ void IceStunRequest::addTransaction(const std::shared_ptr<Transaction> &transact
 
 void IceStunRequest::fillStunMessageAuthenticationFromTurnContext(const std::shared_ptr<StunMessage> &msg) const {
 	const auto *turnTransportContext = mTurnContext->getTransportContext(mTurnTransport);
-	if (turnTransportContext->getRealm()) {
-		msg->setRealm(turnTransportContext->getRealm().value());
+	if (turnTransportContext->getRealm(mServerSockAddr)) {
+		msg->setRealm(turnTransportContext->getRealm(mServerSockAddr).value());
 	}
-	if (turnTransportContext->getNonce()) {
-		msg->setNonce(turnTransportContext->getNonce().value());
+	if (turnTransportContext->getNonce(mServerSockAddr)) {
+		msg->setNonce(turnTransportContext->getNonce(mServerSockAddr).value());
 	}
 	if (turnTransportContext->getUsername()) {
 		msg->setUsername(turnTransportContext->getUsername().value());
@@ -172,7 +177,8 @@ bool IceStunRequest::restartable() const {
 	if (turnTransportContext == nullptr) {
 		return false;
 	}
-	if ((mStunMethod == StunMessage::Method::TurnRefresh) && (turnTransportContext->getLifetime() == 0)) {
+	if ((mStunMethod == StunMessage::Method::TurnRefresh) &&
+	    ((turnTransportContext->getLifetime() == 0) || (mLifetime.has_value() && (mLifetime.value() == 0)))) {
 		return false;
 	}
 	return (mStunMethod == StunMessage::Method::TurnRefresh) ||
@@ -180,23 +186,23 @@ bool IceStunRequest::restartable() const {
 	       (mStunMethod == StunMessage::Method::TurnChannelBind);
 }
 
-std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::send(const SockAddr &server) {
+std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::send() {
 	std::shared_ptr<IceStunRequest::Transaction> transaction = nullptr;
 	switch (mStunMethod) {
 		case StunMessage::Method::Binding:
-			transaction = sendStunBindingRequest(server);
+			transaction = sendStunBindingRequest();
 			break;
 		case StunMessage::Method::TurnAllocate:
-			transaction = sendTurnAllocateRequest(server);
+			transaction = sendTurnAllocateRequest();
 			break;
 		case StunMessage::Method::TurnCreatePermission:
-			transaction = sendTurnCreatePermissionRequest(server);
+			transaction = sendTurnCreatePermissionRequest();
 			break;
 		case StunMessage::Method::TurnRefresh:
-			transaction = sendTurnRefreshRequest(server);
+			transaction = sendTurnRefreshRequest();
 			break;
 		case StunMessage::Method::TurnChannelBind:
-			transaction = sendTurnChannelBindRequest(server);
+			transaction = sendTurnChannelBindRequest();
 			break;
 		default:
 			break;
@@ -204,15 +210,14 @@ std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::send(const SockAddr
 	return transaction;
 }
 
-std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::send(const SockAddr &serverAddr,
-                                                                  const std::shared_ptr<StunMessage> &msg,
+std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::send(const std::shared_ptr<StunMessage> &msg,
                                                                   const std::string &requestType) const {
 	std::shared_ptr<IceStunRequest::Transaction> transaction = nullptr;
 	const auto stunRawMessage = msg->encode();
 	const auto data = stunRawMessage->getData();
 	if (!data.empty()) {
 		transaction = std::make_shared<IceStunRequest::Transaction>(msg->getTransactionId());
-		const auto destAddress = serverAddr.ipv6toIpv4();
+		const auto destAddress = mServerSockAddr.ipv6toIpv4();
 		const auto sourceAddress =
 		    SockAddr(mSourceAddrInfo->ai_addr, static_cast<socklen_t>(mSourceAddrInfo->ai_addrlen));
 		BCTBX_SLOGM << "ice: Send " << requestType << ": " << turnTransportAsString(mTurnTransport) << " "
@@ -227,46 +232,51 @@ std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::send(const SockAddr
 	return transaction;
 }
 
-std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::sendStunBindingRequest(const SockAddr &server) const {
+std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::sendStunBindingRequest() const {
 	const auto msg = StunMessage::createStunBindingRequest();
 	keepTransactionIdForRetransmission(msg);
-	return send(server, StunMessage::createStunBindingRequest(), "STUN binding request");
+	return send(StunMessage::createStunBindingRequest(), "STUN binding request");
 }
 
-std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::sendTurnAllocateRequest(const SockAddr &server) {
+std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::sendTurnAllocateRequest() {
 	const auto msg = StunMessage::createTurnAllocateRequest();
 	mStunMethod = msg->getMethod();
 	keepTransactionIdForRetransmission(msg);
 	fillStunMessageAuthenticationFromTurnContext(msg);
-	return send(server, msg,
+	return send(msg,
 	            ((msg->getUsername() == std::nullopt) ? "TURN allocate request" : "TURN allocate request with auth"));
 }
 
-std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::sendTurnChannelBindRequest(const SockAddr &server) {
+std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::sendTurnChannelBindRequest() {
 	const auto msg = StunMessage::createTurnChannelBindRequest(mPeerAddress, mChannelNumber);
 	mStunMethod = msg->getMethod();
 	keepTransactionIdForRetransmission(msg);
 	fillStunMessageAuthenticationFromTurnContext(msg);
-	return send(server, msg, "TURN channel bind request");
+	return send(msg, "TURN channel bind request");
 }
 
-std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::sendTurnCreatePermissionRequest(const SockAddr &server) {
+std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::sendTurnCreatePermissionRequest() {
 	const auto msg = StunMessage::createTurnCreatePermissionRequest(mPeerAddress);
 	mStunMethod = msg->getMethod();
 	keepTransactionIdForRetransmission(msg);
 	fillStunMessageAuthenticationFromTurnContext(msg);
-	return send(server, msg, "TURN create permission request");
+	return send(msg, "TURN create permission request");
 }
 
-std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::sendTurnRefreshRequest(const SockAddr &server) {
+std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::sendTurnRefreshRequest() {
 	const auto *turnTransportContext = mTurnContext->getTransportContext(mTurnTransport);
 	if (turnTransportContext->getState() != TurnTransportContext::State::Idle) {
-		const auto msg = StunMessage::createTurnRefreshRequest(
-		    turnTransportContext->getLifetime() ? turnTransportContext->getLifetime().value() : 0);
+		uint32_t lifetime = 0;
+		if (mLifetime) {
+			lifetime = mLifetime.value();
+		} else if (turnTransportContext->getLifetime()) {
+			lifetime = turnTransportContext->getLifetime().value();
+		}
+		const auto msg = StunMessage::createTurnRefreshRequest(lifetime);
 		mStunMethod = msg->getMethod();
 		keepTransactionIdForRetransmission(msg);
 		fillStunMessageAuthenticationFromTurnContext(msg);
-		return send(server, msg, "TURN refresh request");
+		return send(msg, "TURN refresh request");
 	}
 	return nullptr;
 }

@@ -799,44 +799,45 @@ static void check_expected_candidate_type(LinphoneCoreManager *m,
                                           const bctbx_list_t *local_addresses) {
 	std::string ip = get_ice_default_candidate(m);
 	const struct addrinfo *ai = linphone_core_get_stun_server_addrinfo(m->lc);
-	std::vector<std::string> relayIPs;
+	std::vector<std::string> relayIps;
 
 	// bctbx_message("default-candidate=%s", ip.c_str());
-	for (const struct addrinfo *it = ai; it != nullptr; it = it->ai_next) {
+	while (ai != nullptr) {
 		char rawip[64] = {0};
 		struct sockaddr_storage ss;
-		socklen_t slen = (socklen_t)it->ai_addrlen;
-		memcpy(&ss, it->ai_addr, it->ai_addrlen);
-		bctbx_sockaddr_remove_v4_mapping((struct sockaddr *)&ss, (struct sockaddr *)&ss, &slen);
-		bctbx_sockaddr_to_ip_address((struct sockaddr *)&ss, slen, rawip, sizeof(rawip), NULL);
-		if (rawip[0] != '\0') {
-			relayIPs.emplace_back(rawip);
-		}
+		auto slen = static_cast<socklen_t>(ai->ai_addrlen);
+		memcpy(&ss, ai->ai_addr, ai->ai_addrlen);
+		bctbx_sockaddr_remove_v4_mapping(reinterpret_cast<struct sockaddr *>(&ss),
+		                                 reinterpret_cast<struct sockaddr *>(&ss), &slen);
+		bctbx_sockaddr_to_ip_address(reinterpret_cast<struct sockaddr *>(&ss), slen, rawip, sizeof(rawip), nullptr);
+		relayIps.emplace_back(rawip);
+		ai = ai->ai_next;
 	}
-	bool isRelayIP = !ip.empty() && std::find(relayIPs.begin(), relayIPs.end(), ip) != relayIPs.end();
 	switch (expected_type) {
 		case TesterIceCandidateHost:
 			BC_ASSERT_TRUE(address_in_list(ip, local_addresses));
 			break;
-		case TesterIceCandidateSflrx:
+		case TesterIceCandidateSrflx:
 			BC_ASSERT_FALSE(ip.empty());
 			BC_ASSERT_FALSE(address_in_list(ip, local_addresses));
-			BC_ASSERT_FALSE(isRelayIP);
+			BC_ASSERT_TRUE(
+			    std::none_of(relayIps.begin(), relayIps.end(), [ip](const auto &relayIp) { return ip == relayIp; }));
 			break;
 		case TesterIceCandidateRelay:
-			BC_ASSERT_TRUE(isRelayIP);
+			BC_ASSERT_TRUE(
+			    std::any_of(relayIps.begin(), relayIps.end(), [ip](const auto &relayIp) { return ip == relayIp; }));
 			break;
 	}
 }
 
-void liblinphone_tester_check_ice_default_candidates(LinphoneCoreManager *marie,
-                                                     TesterIceCandidateType marie_expected_type,
-                                                     LinphoneCoreManager *pauline,
-                                                     TesterIceCandidateType pauline_expected_type) {
+void liblinphone_tester_check_ice_default_candidates(LinphoneCoreManager *cm1,
+                                                     TesterIceCandidateType expected_type1,
+                                                     LinphoneCoreManager *cm2,
+                                                     TesterIceCandidateType expected_type2) {
 	bctbx_list_t *local_addresses = linphone_fetch_local_addresses();
 
-	check_expected_candidate_type(marie, marie_expected_type, local_addresses);
-	check_expected_candidate_type(pauline, pauline_expected_type, local_addresses);
+	check_expected_candidate_type(cm1, expected_type1, local_addresses);
+	check_expected_candidate_type(cm2, expected_type2, local_addresses);
 	bctbx_list_free_with_data(local_addresses, bctbx_free);
 }
 

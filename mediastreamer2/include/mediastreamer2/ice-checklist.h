@@ -362,9 +362,8 @@ private:
 	                                           const std::shared_ptr<IceCandidatePair> &candidatePair,
 	                                           const StunAddress &remoteStunAddress);
 	[[nodiscard]] bool checkReceivedBindingResponseAttributes(const std::shared_ptr<StunMessage> &msg) const;
+	void checkTurnAllocateTimeout(std::chrono::steady_clock::time_point currentTime) const;
 	void chooseDefaultLocalCandidates() const;
-	void chooseDefaultRemoteCandidates() const;
-	void chooseLocalOrRemoteDefaultCandidates(const std::list<std::shared_ptr<IceCandidate>> &candidates) const;
 	void clearLocalCandidates() {
 		mLocalCandidates.clear();
 	}
@@ -390,10 +389,10 @@ private:
 	                       ComponentId componentId);
 	void createTurnContexts();
 	void createTurnPermissions();
-	void deallocateTurnCandidate(ComponentId componentId, TurnTransport turnTransport) const;
-	void deallocateTurnCandidates() const;
-	void deallocateTurnCandidates(ComponentId componentId) const;
-	void deallocateUselessTurnCandidates(ComponentId componentId, TurnTransport usedTurnTransport) const;
+	void deallocateTurnCandidate(ComponentId componentId, TurnTransport turnTransport);
+	void deallocateTurnCandidates();
+	void deallocateTurnCandidates(ComponentId componentId);
+	void deallocateUselessTurnCandidates(ComponentId componentId, TurnTransport usedTurnTransport);
 	void destroyTurnContexts();
 	std::shared_ptr<IceCandidate> discoverPeerReflexiveCandidate(const std::shared_ptr<IceCandidatePair> &candidatePair,
 	                                                             const std::shared_ptr<StunMessage> &msg);
@@ -406,9 +405,11 @@ private:
 	                      bool sendRequest = false);
 	void gatherCandidates(ComponentId componentId,
 	                      TurnTransport turnTransport,
+	                      const SockAddr &serverSockAddr,
 	                      std::chrono::steady_clock::time_point nextTransmissionTime,
 	                      bool sendRequest);
 	[[nodiscard]] std::string generateArbitraryFoundation() const;
+	[[nodiscard]] std::shared_ptr<IceCandidate> getDefaultRemoteCandidate(ComponentId componentId) const;
 	[[nodiscard]] std::chrono::steady_clock::time_point getGatheringStartTime() const {
 		return mGatheringStartTime;
 	}
@@ -427,6 +428,7 @@ private:
 	[[nodiscard]] std::shared_ptr<IceStunRequest> getStunRequest(const StunTransactionId &transactionId) const;
 	[[nodiscard]] std::vector<std::shared_ptr<IceCandidatePair>> getValidPairs() const;
 	[[nodiscard]] std::vector<std::shared_ptr<IceCandidatePair>> getValidPairs(ComponentId componentId) const;
+	void giveUpUnusedGatheringConnections() const;
 	void handleReceivedBindingRequest(RtpSession *rtpSession,
 	                                  const OrtpEventData *eventData,
 	                                  const std::shared_ptr<StunMessage> &msg,
@@ -448,11 +450,15 @@ private:
 	                                                       const std::shared_ptr<StunMessage> &msg);
 	void handleReceivedTurnRefreshSuccessResponse(const OrtpEventData *eventData,
 	                                              const std::shared_ptr<StunMessage> &msg);
-	void handleStunErrorResponse(const RtpSession *rtpSession,
-	                             const OrtpEventData *eventData,
-	                             const std::shared_ptr<StunMessage> &msg) const;
+	[[nodiscard]] bool handleStunErrorResponse(const OrtpEventData *eventData, const std::shared_ptr<StunMessage> &msg);
 	[[nodiscard]] bool handleStunStaleNonceError(const OrtpEventData *eventData,
-	                                             const std::shared_ptr<StunMessage> &msg) const;
+	                                             const std::shared_ptr<StunMessage> &msg,
+	                                             const std::shared_ptr<IceSession> &session,
+	                                             const std::shared_ptr<IceStunRequest> &request) const;
+	[[nodiscard]] bool handleStunUnauthorizedError(const OrtpEventData *eventData,
+	                                               const std::shared_ptr<StunMessage> &msg,
+	                                               const std::shared_ptr<IceSession> &session,
+	                                               const std::shared_ptr<IceStunRequest> &request) const;
 	[[nodiscard]] bool hasLocalComponentId(ComponentId componentId) const;
 	[[nodiscard]] bool isFrozen() const;
 	[[nodiscard]] bool isGatheringCandidates() const {
@@ -474,7 +480,7 @@ private:
 	void queueTriggeredCheck(const std::shared_ptr<IceCandidatePair> &pair);
 	void removeGatheringStunRequests();
 	void removeRtcpCandidatePairs();
-	void removeStunRequest(const StunTransactionId &transactionId);
+	void removeStunRequest(const std::shared_ptr<IceStunRequest> &request);
 	void removeTransactionUsingPair(const std::shared_ptr<IceCandidatePair> &pair);
 	void restart();
 	void retransmitConnectivityChecks(std::chrono::steady_clock::time_point currentTime, const RtpSession *rtpSession);

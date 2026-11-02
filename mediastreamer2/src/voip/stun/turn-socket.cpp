@@ -37,8 +37,8 @@
 #include "mediastreamer2/mscommon.h"
 #include "mediastreamer2/turn-client.h"
 
-static constexpr unsigned int MTU_MAX = 1500;
-static constexpr uint64_t FLOW_CONTROL_MAX_TIME = 3000;
+static constexpr unsigned int kMtuMax = 1500;
+static constexpr uint64_t kFlowControlMaxTime = 3000;
 
 namespace mediastreamer::nat {
 
@@ -97,10 +97,8 @@ int PacketReader::parseData(std::unique_ptr<Packet> rawPacket) {
 	switch (mState) {
 		case WaitingHeader:
 			return parsePacket(std::move(rawPacket));
-			break;
 		case Continuation:
 			return processContinuationPacket(std::move(rawPacket));
-			break;
 	}
 	return 0;
 }
@@ -121,10 +119,9 @@ int PacketReader::parsePacket(std::unique_ptr<Packet> packet) {
 	size_t paddedLen;
 	const uint8_t *pEnd = p + packet->length();
 	int foundPackets = 0;
-	bool channelData = false;
 
 	while (p < pEnd) {
-		channelData =
+		const bool channelData =
 		    (mTurnTransportContext->getState() >= TurnTransportContext::State::BindingChannel) && ((*p & 0x40) != 0);
 
 		uint8_t *header = p;
@@ -425,18 +422,24 @@ TurnSocket::~TurnSocket() {
 }
 
 int TurnSocket::connect() {
-	const auto serverSockAddr =
-	    mClient->getContext()->getTransportContext(mClient->getTransport())->getServerSockAddr();
+	const auto serverSockAddr = mClient->getServerSockAddr();
 	const auto [ip, port] = serverSockAddr.getIpPort();
-	struct addrinfo *ai = bctbx_name_to_addrinfo(AF_UNSPEC, SOCK_STREAM, ip.c_str(), port);
+	struct addrinfo *ai =
+	    bctbx_name_to_addrinfo(serverSockAddr.asStructSockAddr()->sa_family, SOCK_STREAM, ip.c_str(), port);
 	if (ai == nullptr) {
 		BCTBX_SLOGE << "TurnSocket [" << this << "]: getaddrinfo failed for " << ip << ":" << port;
 		bctbx_freeaddrinfo(ai);
 		return -1;
 	}
 
+	if (mSimulateConnectionFailure) {
+		BCTBX_SLOGE << "TurnSocket [" << this << "]: Simulated connection failure to " << ip << ":" << port;
+		bctbx_freeaddrinfo(ai);
+		return -1;
+	}
+
 	mSocket = ::socket(ai->ai_family, SOCK_STREAM, 0);
-	if (mSocket == -1) {
+	if (mSocket == INVALID_SOCKET) {
 		BCTBX_SLOGE << "TurnSocket [" << this << "]: could not create socket";
 		bctbx_freeaddrinfo(ai);
 		return -1;
@@ -675,13 +678,13 @@ int TurnSocket::waitSocketEvent(const ControlSocketPair &controller,
 void TurnSocket::processRead() {
 	const int err = waitSocketEvent(mRecvControlSocket, mSocket, kDefaultPollTimeoutMs, POLLIN);
 	if (err == 1) {
-		int bytes = -1;
-		auto p = std::make_unique<Packet>(MTU_MAX);
+		int bytes;
+		auto p = std::make_unique<Packet>(kMtuMax);
 
 		if (mSsl) {
-			bytes = mSsl->read(p->data(), MTU_MAX);
+			bytes = mSsl->read(p->data(), kMtuMax);
 		} else {
-			bytes = static_cast<int>(::recv(mSocket, reinterpret_cast<char *>(p->data()), MTU_MAX, 0));
+			bytes = static_cast<int>(::recv(mSocket, reinterpret_cast<char *>(p->data()), kMtuMax, 0));
 		}
 
 		if (bytes < 0) {
@@ -760,7 +763,7 @@ void TurnSocket::runSend() {
 				lk.unlock();
 
 				const uint64_t lPacketAge = ms_get_cur_time_ms() - p->timestamp();
-				if (!purging && (lPacketAge > FLOW_CONTROL_MAX_TIME || mError)) {
+				if (!purging && (lPacketAge > kFlowControlMaxTime || mError)) {
 					if (mError) {
 						BCTBX_SLOGW << "TurnSocket [" << this << "]: purging queue on send error";
 					} else {
@@ -804,7 +807,14 @@ void TurnSocket::runRead() {
 	while (mRunning) {
 		if (mSocket == INVALID_SOCKET) {
 			if (connect() < 0) {
-				ms_usleep(500000);
+				mNbConnectionFailures++;
+				/*
+				 * Wait 500ms before trying to connect again. Use event polling instead of a plain sleep so that stop()
+				 * can interrupt this wait.
+				 */
+				if (turnPoll(mRecvControlSocket.getSocket(), 500, POLLIN) == 1) {
+					mRecvControlSocket.cleanEvent();
+				}
 			}
 		} else {
 			processRead();
@@ -815,8 +825,8 @@ void TurnSocket::runRead() {
 				mSslLock.unlock();
 				/*
 				 * No need to reconnect, this should not happen.
-				 * TODO: notify the error to the upper layer, as the Turn context may decide to restart entirely if the
-				 * disconnection is not expected.
+				 * TODO: notify the error to the upper layer, as the Turn context may decide to restart entirely if
+				 * the disconnection is not expected.
 				 */
 				mRunning = false;
 			}
@@ -825,9 +835,7 @@ void TurnSocket::runRead() {
 }
 
 int TurnSocket::getPort() const {
-	const auto serverSockAddr =
-	    mClient->getContext()->getTransportContext(mClient->getTransport())->getServerSockAddr();
-	const auto [_ip, port] = serverSockAddr.getIpPort();
+	const auto [_ip, port] = mClient->getServerSockAddr().getIpPort();
 	return port;
 }
 

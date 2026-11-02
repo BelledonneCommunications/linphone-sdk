@@ -52,7 +52,8 @@ int TurnUdpClient::sendto(mblk_t *msg, int flags, const struct sockaddr *to, soc
 	                          msg, flags, to, toLen);
 }
 
-TurnTcpClient::TurnTcpClient(TurnContext *context) : mContext(context) {
+TurnTcpClient::TurnTcpClient(TurnContext *context, SockAddr serverSockAddr)
+    : mContext(context), mServerSockAddr(serverSockAddr) {
 	mRng = bctbx_rng_context_new();
 }
 
@@ -72,22 +73,47 @@ void TurnTcpClient::connect() {
 
 	try {
 		mTurnConnection = std::make_unique<TurnSocket>(this);
+		if (mContext->mNbSimulatedConnectionFailures > 0) {
+			mTurnConnection->simulateConnectionFailure(true);
+		}
 		mTurnConnection->start();
 	} catch (std::exception &e) {
 		BCTBX_SLOGE << "TurnClient: could not create TurnSocket: " << e.what();
 	}
 }
 
+bool TurnTcpClient::connected() const {
+	return (mTurnConnection != nullptr) && (mTurnConnection->isReady());
+}
+
+bool TurnTcpClient::isConnectionFailed() const {
+	return (mTurnConnection != nullptr) && (mTurnConnection->isConnectionFailed());
+}
+
+bool TurnTcpClient::running() const {
+	return (mTurnConnection != nullptr) && (mTurnConnection->isRunning());
+}
+
 int TurnTcpClient::recvfrom(mblk_t *msg, BCTBX_UNUSED(int flags), struct sockaddr *from, socklen_t *fromlen) {
 	if (mTurnConnection == nullptr) {
 		return 0;
 	}
-	const auto serverSockAddr = mContext->getTransportContext(getTransport())->getServerSockAddr();
 	std::unique_ptr<Packet> p = nullptr;
 	mTurnConnection->mReceivingLock.lock();
 	if (!mTurnConnection->mReceivingQueue.empty()) {
-		p = std::move(mTurnConnection->mReceivingQueue.front());
-		mTurnConnection->mReceivingQueue.pop();
+		if (!mReceivedPacketDelayStartTime && (mContext->mNbSimulatedLateAllocateResponses > 0)) {
+			mContext->mNbSimulatedLateAllocateResponses--;
+			mReceivedPacketDelayStartTime = std::chrono::steady_clock::now();
+		}
+		if (mReceivedPacketDelayStartTime &&
+		    (std::chrono::steady_clock::now() >
+		     (mReceivedPacketDelayStartTime.value() + std::chrono::milliseconds(1500)))) {
+			mReceivedPacketDelayStartTime = std::nullopt;
+		}
+		if (!mReceivedPacketDelayStartTime) {
+			p = std::move(mTurnConnection->mReceivingQueue.front());
+			mTurnConnection->mReceivingQueue.pop();
+		}
 	}
 	mTurnConnection->mReceivingLock.unlock();
 	if (p == nullptr) {
@@ -104,8 +130,8 @@ int TurnTcpClient::recvfrom(mblk_t *msg, BCTBX_UNUSED(int flags), struct sockadd
 	memcpy(msg->b_wptr, p->data(), p->length());
 
 	// Set from and fromlen to the turn server address
-	*fromlen = serverSockAddr.getLen();
-	memcpy(from, serverSockAddr.asStructSockAddr(), *fromlen);
+	*fromlen = mServerSockAddr.getLen();
+	memcpy(from, mServerSockAddr.asStructSockAddr(), *fromlen);
 
 	// Set the net_addr for the modifiers
 	memcpy(&msg->net_addr, from, *fromlen);
@@ -139,7 +165,7 @@ int TurnTcpClient::sendto(mblk_t *msg,
 	return length;
 }
 
-TurnTlsClient::TurnTlsClient(TurnContext *context) : TurnTcpClient(context) {
+TurnTlsClient::TurnTlsClient(TurnContext *context, SockAddr serverSockAddr) : TurnTcpClient(context, serverSockAddr) {
 }
 
 int TurnTlsClient::recvfrom(mblk_t *msg, int flags, struct sockaddr *from, socklen_t *fromlen) {

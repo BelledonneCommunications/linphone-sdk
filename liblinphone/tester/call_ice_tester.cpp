@@ -384,8 +384,8 @@ static void _call_with_ice_with_default_candidate(bool_t dont_default_to_stun_ca
 			BC_ASSERT_TRUE(marieConnectionAddress.find(':') == std::string::npos);
 		}
 		liblinphone_tester_check_ice_default_candidates(
-		    marie, dont_default_to_stun_candidates ? TesterIceCandidateHost : TesterIceCandidateSflrx, pauline,
-		    TesterIceCandidateSflrx);
+		    marie, dont_default_to_stun_candidates ? TesterIceCandidateHost : TesterIceCandidateSrflx, pauline,
+		    with_ipv6_prefered ? TesterIceCandidateHost : TesterIceCandidateSrflx);
 
 		BC_ASSERT_TRUE(wait_for(marie->lc, pauline->lc, &pauline->stat.number_of_LinphoneCallStreamsRunning, 2));
 		BC_ASSERT_TRUE(wait_for(marie->lc, pauline->lc, &marie->stat.number_of_LinphoneCallStreamsRunning, 2));

@@ -86,6 +86,7 @@ BELLESIP_EXPORT const char *belle_sip_resolver_results_get_name(const belle_sip_
  *records are found.
  * @param family address family expected in the addrinfo result list. AF_INET or AF_INET6. If AF_INET6 is used but no
  *IPv6 records are found, the IPv4 addresses will be returned as IPv6 with v4 mapping (AI_V4MAPPED).
+ * @param happy_eyeball whether to apply the happy eyeball algorithm on the results of the query.
  * @param cb a callback function that will be called to notify the results.
  * @param data a user pointer passed through the callback as first argument.
  * @return a #belle_sip_resolver_context_t that can be used to cancel the resolution if needed. The context must have
@@ -97,6 +98,7 @@ BELLESIP_EXPORT belle_sip_resolver_context_t *belle_sip_stack_resolve(belle_sip_
                                                                       const char *name,
                                                                       int port,
                                                                       int family,
+                                                                      bool_t happy_eyeball,
                                                                       belle_sip_resolver_callback_t cb,
                                                                       void *data);
 
@@ -108,13 +110,19 @@ BELLESIP_EXPORT belle_sip_resolver_context_t *belle_sip_stack_resolve(belle_sip_
  *records are found.
  * @param family address family expected in the addrinfo result list. AF_INET or AF_INET6. If AF_INET6 is used but no
  *IPv4 records are found, the IPv4 addresses will be returned as IPv6 with v4 mapping (AI_V4MAPPED).
+ * @param happy_eyeball whether to apply the happy eyeball algorithm on the results of the query.
  * @param cb a callback function that will be called to notify the results.
  * @param data a user pointer passed through the callback as first argument.
  * @return a #belle_sip_resolver_context_t that can be used to cancel the resolution if needed. The context must have
  *been ref'd with belle_sip_object_ref().
  **/
-BELLESIP_EXPORT belle_sip_resolver_context_t *belle_sip_stack_resolve_a(
-    belle_sip_stack_t *stack, const char *name, int port, int family, belle_sip_resolver_callback_t cb, void *data);
+BELLESIP_EXPORT belle_sip_resolver_context_t *belle_sip_stack_resolve_a(belle_sip_stack_t *stack,
+                                                                        const char *name,
+                                                                        int port,
+                                                                        int family,
+                                                                        bool_t happy_eyeball,
+                                                                        belle_sip_resolver_callback_t cb,
+                                                                        void *data);
 
 /**
  * Asynchronously performs DNS SRV query.
@@ -144,6 +152,16 @@ BELLESIP_EXPORT int belle_sip_resolver_context_cancel(belle_sip_resolver_context
  **/
 BELLESIP_EXPORT int belle_sip_get_src_addr_for(
     const struct sockaddr *dest, socklen_t destlen, struct sockaddr *src, socklen_t *srclen, int local_port);
+
+/**
+ * Perform the happy eyeball sorting mechanism described in section 4 of RFC 8305.
+ * NOTICE: This function is public only to be tested in the belle-sip-tester, it is not meant to be used directly.
+ * @param head The head of the linked list of addrinfo to sort.
+ * @return The new head of the sorted linked list of addrinfo.
+ */
+BELLESIP_EXPORT struct addrinfo *belle_sip_happy_eyeball_sort(struct addrinfo *head,
+                                                              bool_t (*get_source)(const struct addrinfo *ai,
+                                                                                   struct in6_addr *src));
 
 BELLE_SIP_END_DECLS
 

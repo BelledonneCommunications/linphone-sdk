@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012-2019 Belledonne Communications SARL.
+ * Copyright (c) 2012-2026 Belledonne Communications SARL.
  *
  * This file is part of belle-sip.
  *
@@ -42,6 +42,7 @@
 #include "belle-sip/resolver.h"
 #include "belle-sip/sip-uri.h"
 #include "belle-sip/sipstack.h"
+#include "belle-sip/stun-uri.h"
 #include "belle-sip/transaction.h"
 #include "belle-sip/types.h"
 #include "belle-sip/utils.h"

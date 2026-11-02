@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012-2019 Belledonne Communications SARL.
+ * Copyright (c) 2012-2026 Belledonne Communications SARL.
  *
  * This file is part of belle-sip.
  *
@@ -277,6 +277,7 @@ BELLE_SIP_DECLARE_VPTR(belle_sip_resolver_results_t);
 BELLE_SIP_DECLARE_VPTR(belle_sip_digest_authentication_policy_t);
 BELLE_SIP_DECLARE_VPTR(belle_sip_parser_context_t);
 BELLE_SIP_DECLARE_VPTR(belle_sip_qop_options_t);
+BELLE_SIP_DECLARE_VPTR(belle_stun_uri_t);
 
 BELLE_SIP_DECLARE_CUSTOM_VPTR_BEGIN(belle_sip_resolver_context_t, belle_sip_source_t)
 void (*cancel)(belle_sip_resolver_context_t *);

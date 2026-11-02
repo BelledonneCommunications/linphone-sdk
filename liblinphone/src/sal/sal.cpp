@@ -959,9 +959,9 @@ void Sal::clearCustomDnsEntries() {
 	belle_sip_stack_clear_custom_dns_entries(mStack);
 }
 
-belle_sip_resolver_context_t *
-Sal::resolveA(const string &name, int port, int family, belle_sip_resolver_callback_t cb, void *data) {
-	return belle_sip_stack_resolve_a(mStack, L_STRING_TO_C(name), port, family, cb, data);
+belle_sip_resolver_context_t *Sal::resolveA(
+    const string &name, int port, int family, bool happyEyeball, belle_sip_resolver_callback_t cb, void *data) {
+	return belle_sip_stack_resolve_a(mStack, L_STRING_TO_C(name), port, family, happyEyeball ? TRUE : FALSE, cb, data);
 }
 
 belle_sip_resolver_context_t *Sal::resolve(const string &service,
@@ -969,10 +969,11 @@ belle_sip_resolver_context_t *Sal::resolve(const string &service,
                                            const string &name,
                                            int port,
                                            int family,
+                                           bool happyEyeball,
                                            belle_sip_resolver_callback_t cb,
                                            void *data) {
 	return belle_sip_stack_resolve(mStack, L_STRING_TO_C(service), L_STRING_TO_C(transport), L_STRING_TO_C(name), port,
-	                               family, cb, data);
+	                               family, happyEyeball ? TRUE : FALSE, cb, data);
 }
 
 SalResolverContext Sal::resolve(const std::string &service,
@@ -980,16 +981,18 @@ SalResolverContext Sal::resolve(const std::string &service,
                                 const std::string &name,
                                 int port,
                                 int family,
+                                bool happyEyeball,
                                 const SalResolverContext::Callback &onResults) {
 	auto lambda = new SalResolverContext::Callback(onResults);
-	belle_sip_resolver_context_t *ret = resolve(service, transport, name, port, family, onResolverResults, lambda);
+	belle_sip_resolver_context_t *ret =
+	    resolve(service, transport, name, port, family, happyEyeball, onResolverResults, lambda);
 	return SalResolverContext(ret, lambda);
 }
 
-SalResolverContext
-Sal::resolveA(const std::string &name, int port, int family, const SalResolverContext::Callback &onResults) {
+SalResolverContext Sal::resolveA(
+    const std::string &name, int port, int family, bool happyEyeball, const SalResolverContext::Callback &onResults) {
 	auto lambda = new SalResolverContext::Callback(onResults);
-	belle_sip_resolver_context_t *ret = resolveA(name, port, family, onResolverResults, lambda);
+	belle_sip_resolver_context_t *ret = resolveA(name, port, family, happyEyeball, onResolverResults, lambda);
 	return SalResolverContext(ret, lambda);
 }
 
@@ -1267,9 +1270,14 @@ LINPHONE_PUBLIC void sal_call_set_replaces(SalOp *op, const char *callId, const 
 	callOp->setReplaces(callId, fromTag, toTag);
 }
 
-LINPHONE_PUBLIC belle_sip_resolver_context_t *
-sal_resolve_a(Sal *sal, const char *name, int port, int family, belle_sip_resolver_callback_t cb, void *data) {
-	return sal->resolveA(name, port, family, cb, data);
+LINPHONE_PUBLIC belle_sip_resolver_context_t *sal_resolve_a(Sal *sal,
+                                                            const char *name,
+                                                            int port,
+                                                            int family,
+                                                            bool_t happy_eyeball,
+                                                            belle_sip_resolver_callback_t cb,
+                                                            void *data) {
+	return sal->resolveA(name, port, family, happy_eyeball != FALSE, cb, data);
 }
 
 LINPHONE_PUBLIC Sal *sal_op_get_sal(SalOp *op) {

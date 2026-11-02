@@ -161,19 +161,20 @@ The <i>net</i> section represents the network configuration.
 	<table>
 		<caption id="private_network_parameters">Private Network parameters</caption>
 		<tr><th>Key<th>Value type<th>Possible values<th>Default value<th>Description</th></tr>
-		<tr><td>download_ptime</td><td>integer</td><td>positive integer</td><td>-1</td><td>Packetization time for download in milliseconds (deprecated in favor of [rtp] download_ptime)</td></tr>
-		<tr><td>enable_nat_helper</td><td>integer</td><td>0 or 1</td><td>1</td><td>Enable or disable the SIP provider NAT helper</td></tr>
-		<tr><td>nat_sdp_only</td><td>integer</td><td>0 or 1</td><td>0</td><td>Obsolete parameter to force NAT address only in SDP</td></tr>
 		<tr><td>activate_edge_workarounds</td><td>integer</td><td>0 or 1</td><td>0</td><td>Enable 2G/EDGE workarounds when STUN ping exceeds threshold</td></tr>
-		<tr><td>edge_ping_time</td><td>integer</td><td>positive integer</td><td>500</td><td>STUN ping time threshold in milliseconds to trigger EDGE workarounds</td></tr>
-		<tr><td>edge_bw</td><td>integer</td><td>positive integer</td><td>20</td><td>Bandwidth limit in kbit/s applied in EDGE low bandwidth mode</td></tr>
-		<tr><td>edge_ptime</td><td>integer</td><td>positive integer</td><td>100</td><td>Packetization time in milliseconds applied in EDGE low bandwidth mode</td></tr>
-		<tr><td>recreate_sockets_when_network_is_up</td><td>integer</td><td>0 or 1</td><td>0</td><td>Recreate media sockets when network connectivity is recovered</td></tr>
-		<tr><td>dtmf_delay_ms</td><td>integer</td><td>positive integer</td><td>200</td><td>Delay between DTMF tones in milliseconds for a DTMF sequence</td></tr>
-		<tr><td>android_ignore_network_background_restriction</td><td>integer</td><td>0 or 1</td><td>0</td><td>Ignore Android background network restrictions</td></tr>
 		<tr><td>allow_late_ice</td><td>integer</td><td>0 or 1</td><td>0</td><td>Allow late ICE negotiation after call establishment</td></tr>
-		<tr><td>ice_session_enable_message_integrity_check</td><td>integer</td><td>0 or 1</td><td>1</td><td>Enable message integrity checks on ICE STUN packets</td></tr>
+		<tr><td>android_ignore_network_background_restriction</td><td>integer</td><td>0 or 1</td><td>0</td><td>Ignore Android background network restrictions</td></tr>
 		<tr><td>dont_default_to_stun_candidates</td><td>integer</td><td>0 or 1</td><td>0</td><td>Do not default to STUN reflexive candidates in ICE session</td></tr>
+		<tr><td>download_ptime</td><td>integer</td><td>positive integer</td><td>-1</td><td>Packetization time for download in milliseconds (deprecated in favor of [rtp] download_ptime)</td></tr>
+		<tr><td>dtmf_delay_ms</td><td>integer</td><td>positive integer</td><td>200</td><td>Delay between DTMF tones in milliseconds for a DTMF sequence</td></tr>
+		<tr><td>edge_bw</td><td>integer</td><td>positive integer</td><td>20</td><td>Bandwidth limit in kbit/s applied in EDGE low bandwidth mode</td></tr>
+		<tr><td>edge_ping_time</td><td>integer</td><td>positive integer</td><td>500</td><td>STUN ping time threshold in milliseconds to trigger EDGE workarounds</td></tr>
+		<tr><td>edge_ptime</td><td>integer</td><td>positive integer</td><td>100</td><td>Packetization time in milliseconds applied in EDGE low bandwidth mode</td></tr>
+		<tr><td>enable_nat_helper</td><td>integer</td><td>0 or 1</td><td>1</td><td>Enable or disable the SIP provider NAT helper</td></tr>
+		<tr><td>ice_session_enable_message_integrity_check</td><td>integer</td><td>0 or 1</td><td>1</td><td>Enable message integrity checks on ICE STUN packets</td></tr>
+		<tr><td>nat_sdp_only</td><td>integer</td><td>0 or 1</td><td>0</td><td>Obsolete parameter to force NAT address only in SDP</td></tr>
+		<tr><td>recreate_sockets_when_network_is_up</td><td>integer</td><td>0 or 1</td><td>0</td><td>Recreate media sockets when network connectivity is recovered</td></tr>
+		<tr><td>turn_allocate_timeout_ms</td><td>integer</td><td>100-2000</td><td>1000</td><td>Delay before trying the next TURN server address if no TURN allocation has been successful with the current one</td></tr>
 	</table>
 </details>
 \endif

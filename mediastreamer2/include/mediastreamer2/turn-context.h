@@ -20,6 +20,9 @@
 
 #pragma once
 
+#include <chrono>
+#include <functional>
+#include <list>
 #include <map>
 #include <memory>
 #include <optional>
@@ -63,13 +66,21 @@ public:
 		uint16_t nbSuccessfulRefresh;
 		uint16_t nbSuccessfulCreatePermission;
 		uint16_t nbSuccessfulChannelBind;
+		uint16_t nbSuccessfulDeallocation;
+		uint16_t nbConnectionFailure;
 	};
 
-	TurnTransportContext(TurnTransport transport, TurnContext *context) : mTransport(transport), mContext(context) {
+	TurnTransportContext(const TurnTransport transport, TurnContext *context)
+	    : mTransport(transport), mContext(context) {
 	}
 	~TurnTransportContext() = default;
 
 	void allowPeerAddress(const StunAddress &address);
+	void checkTurnAllocateTimeout(std::chrono::steady_clock::time_point currentTime);
+	void connect();
+	void disconnectUnusedServer(const SockAddr &serverSockAddr);
+	[[nodiscard]] std::optional<SockAddr>
+	findServerSockAddr(const std::function<bool(const SockAddr &serverSockAddr)> &checkFunc) const;
 	[[nodiscard]] std::optional<uint16_t> getChannelNumber() const {
 		return mChannelNumber;
 	}
@@ -79,15 +90,11 @@ public:
 	[[nodiscard]] std::optional<uint32_t> getLifetime() const {
 		return mLifetime;
 	}
-	[[nodiscard]] std::optional<std::string> getNonce() const {
-		return mNonce;
-	}
+	[[nodiscard]] std::optional<std::string> getNonce(const SockAddr &serverSockAddr) const;
 	[[nodiscard]] std::optional<std::string> getPassword() const {
 		return mPassword;
 	}
-	[[nodiscard]] std::optional<std::string> getRealm() const {
-		return mRealm;
-	}
+	[[nodiscard]] std::optional<std::string> getRealm(const SockAddr &serverSockAddr) const;
 	[[nodiscard]] const SockAddr &getServerSockAddr() const {
 		return mServerSockAddr;
 	}
@@ -100,6 +107,7 @@ public:
 	[[nodiscard]] std::optional<std::string> getUsername() const {
 		return mUsername;
 	}
+	void giveUpUnusedConnections();
 	void setAllocatedRelayAddress(const StunAddress &relayAddress) {
 		mRelayAddress = relayAddress;
 	}
@@ -112,14 +120,13 @@ public:
 	void setLifetime(const uint32_t lifetime) {
 		mLifetime = lifetime;
 	}
-	void setNonce(const std::string &nonce) {
-		mNonce = nonce;
-	}
+	void setNonce(const SockAddr &serverSockAddr, const std::string &nonce);
 	void setPassword(const std::string &password) {
 		mPassword = password;
 	}
-	void setRealm(const std::string &realm) {
-		mRealm = realm;
+	void setRealm(const SockAddr &serverSockAddr, const std::string &realm);
+	void setServerSockAddr(SockAddr serverSockAddr) {
+		mServerSockAddr = serverSockAddr;
 	}
 	void setState(State state);
 	void setUsername(const std::string &username) {
@@ -127,17 +134,20 @@ public:
 	}
 
 private:
+	void connectToNextServer();
+	[[nodiscard]] std::shared_ptr<TurnClient> getClient(const SockAddr &serverSockAddr) const;
 	[[nodiscard]] StunAddress getRelayAddress() const {
 		return mRelayAddress;
 	}
 	[[nodiscard]] std::string getStateStr() const;
 	[[nodiscard]] bool isPeerAddressAllowed(const StunAddress &address) const;
+	[[nodiscard]] bool useNextServerSockAddr();
 
 	TurnTransport mTransport = TurnTransport::Udp;
 	TurnContext *mContext = nullptr;
 	std::vector<StunAddress> mAllowedPeerAddresses;
-	std::optional<std::string> mRealm;
-	std::optional<std::string> mNonce;
+	std::map<SockAddr, std::string> mRealms;
+	std::map<SockAddr, std::string> mNonces;
 	std::optional<std::string> mUsername;
 	std::optional<std::string> mPassword;
 	std::optional<std::string> mHa1;
@@ -145,14 +155,18 @@ private:
 	std::optional<uint16_t> mChannelNumber;
 	State mState = State::Idle;
 	StunAddress mRelayAddress;
-	SockAddr mServerSockAddr;
-	std::shared_ptr<TurnClient> mTurnClient;
+	SockAddr mServerSockAddr; // Server sockaddr being used currently (from the mServerSockAddrList)
+	std::list<SockAddr> mServerSockAddrList;
+	std::map<SockAddr, std::shared_ptr<TurnClient>> mTurnClients;
+	std::map<SockAddr, bool> mOnConnectExecuted;
 	Statistics mStatistics{};
+	std::optional<std::chrono::steady_clock::time_point> mTurnConnectAndAllocateStartTime = std::nullopt;
 };
 
 class MS2_PUBLIC TurnContext {
 public:
 	friend class IceCheckList;
+	friend class TurnTcpClient;
 	friend class TurnTransportContext;
 
 	enum class Type {
@@ -164,7 +178,7 @@ public:
 	~TurnContext();
 
 	[[nodiscard]] bool allStatesAreIdle() const;
-	void connect();
+	void connect(const std::function<void(TurnTransport transport, const SockAddr &serverSockAddr)> &onConnect);
 	RtpTransport *createEndpoint();
 	void enableForcedRtpSendingViaRelay(const bool force) {
 		mForcedRtpSendingViaRelay = force;
@@ -191,16 +205,30 @@ public:
 	void setRootCertificatePath(const std::string &rootCertificatePath) {
 		mRootCertificatePath = rootCertificatePath;
 	}
-	void setServerAddresses(const std::map<TurnTransport, SockAddr> &serverSockAddrMap);
+	void setServerAddresses(const std::map<TurnTransport, std::list<SockAddr>> &serverSockAddrMap);
+	void setTurnAllocateTimeout(const std::chrono::milliseconds timeout) {
+		mTurnAllocateTimeout = timeout;
+	}
+	void simulateConnectionFailure(uint8_t nbConnectionFailures) {
+		mNbSimulatedConnectionFailures = nbConnectionFailures;
+	}
+	void simulateLateAllocateResponse(uint8_t nbLateAllocateResponses) {
+		mNbSimulatedLateAllocateResponses = nbLateAllocateResponses;
+	}
 
 	static TurnTransport getTurnTransportFromMsg(const mblk_t *msg);
 	static void setTurnTransportInMsg(mblk_t *msg, TurnTransport turnTransport);
 
 private:
 	[[nodiscard]] std::shared_ptr<TurnClient> getTurnClient(TurnTransport transport) const;
+	[[nodiscard]] std::shared_ptr<TurnClient> getTurnClient(TurnTransport transport, const SockAddr &toAddr) const;
+	[[nodiscard]] std::vector<std::shared_ptr<TurnClient>> getTurnClients(TurnTransport transport) const;
 	[[nodiscard]] std::string getTypeStr() const;
 	[[nodiscard]] bool rtpEndpointShouldBeSentToTurnServer(const SockAddr &toAddr, TurnTransport transport) const;
 	[[nodiscard]] bool rtpEndpointShouldSendViaTurnRelay(TurnTransport transport, const SockAddr &fromAddr) const;
+	[[nodiscard]] int recvFromTurnClients(
+	    TurnTransport transport, mblk_t *msg, int flags, struct sockaddr *from, socklen_t *fromLen) const;
+	[[nodiscard]] int recvFromTurnClients(mblk_t *msg, int flags, struct sockaddr *from, socklen_t *fromLen) const;
 	[[nodiscard]] int recvFrom(mblk_t *msg, int flags, struct sockaddr *from, socklen_t *fromLen) const;
 	[[nodiscard]] int sendTo(mblk_t *msg, int flags, const struct sockaddr *to, socklen_t toLen) const;
 
@@ -218,6 +246,10 @@ private:
 	Type mType = Type::Rtp;
 	std::map<TurnTransport, TurnTransportContext> mTransportContextMap;
 	bool mForcedRtpSendingViaRelay = false;
+	std::chrono::milliseconds mTurnAllocateTimeout = std::chrono::milliseconds(0);
+	std::function<void(TurnTransport transport, const SockAddr &serverSockAddr)> mOnConnect = nullptr;
+	uint8_t mNbSimulatedConnectionFailures = 0;
+	uint8_t mNbSimulatedLateAllocateResponses = 0;
 };
 
 }; // namespace mediastreamer::nat

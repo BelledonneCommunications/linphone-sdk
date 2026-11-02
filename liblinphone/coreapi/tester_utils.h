@@ -132,6 +132,11 @@ LINPHONE_PUBLIC int linphone_run_stun_tests(LinphoneCore *lc,
                                             char *textCandidateAddr,
                                             int *textCandidatePort);
 LINPHONE_PUBLIC void linphone_core_enable_short_turn_refresh(LinphoneCore *lc, bool_t enable);
+LINPHONE_PUBLIC void
+linphone_core_simulate_turn_server_connection_failures(LinphoneCore *lc,
+                                                       uint8_t nb_simulated_turn_server_connection_failures);
+LINPHONE_PUBLIC void linphone_core_simulate_late_turn_allocate_response(LinphoneCore *lc,
+                                                                        uint8_t nb_late_turn_allocate_responses);
 
 LINPHONE_PUBLIC void linphone_core_set_zrtp_cache_db(LinphoneCore *lc, sqlite3 *cache_db);
 
@@ -396,8 +401,13 @@ LINPHONE_PUBLIC const char *sal_call_get_local_tag(SalOp *op);
 LINPHONE_PUBLIC const char *sal_call_get_remote_tag(SalOp *op);
 LINPHONE_PUBLIC void sal_call_set_replaces(SalOp *op, const char *callId, const char *fromTag, const char *toTag);
 
-LINPHONE_PUBLIC belle_sip_resolver_context_t *
-sal_resolve_a(Sal *sal, const char *name, int port, int family, belle_sip_resolver_callback_t cb, void *data);
+LINPHONE_PUBLIC belle_sip_resolver_context_t *sal_resolve_a(Sal *sal,
+                                                            const char *name,
+                                                            int port,
+                                                            int family,
+                                                            bool_t happy_eyeball,
+                                                            belle_sip_resolver_callback_t cb,
+                                                            void *data);
 
 LINPHONE_PUBLIC Sal *sal_op_get_sal(SalOp *op);
 LINPHONE_PUBLIC SalOp *sal_create_refer_op(Sal *sal);
@@ -481,6 +491,8 @@ bool_t linphone_core_account_strict_matching_enabled(const LinphoneCore *core);
 LINPHONE_PUBLIC void linphone_core_enable_account_strict_matching(LinphoneCore *core, bool_t enable);
 
 LINPHONE_PUBLIC char *linphone_core_get_default_local_ringtone(LinphoneCore *lc);
+
+LINPHONE_PUBLIC void linphone_nat_policy_set_ignore_scheme_from_configuration(LinphoneNatPolicy *policy, bool_t ignore);
 
 #ifdef __cplusplus
 }

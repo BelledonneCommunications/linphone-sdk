@@ -48,6 +48,7 @@ set(HEADER_FILES
 	resolver.h
 	sipstack.h
 	sip-uri.h
+	stun-uri.h
 	transaction.h
 	types.h
 	utils.h

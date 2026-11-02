@@ -499,6 +499,8 @@ class Core;
 	bool_t send_call_stats_periodical_updates;                                                                         \
 	bool_t forced_ice_relay;                                                                                           \
 	bool_t short_turn_refresh;                                                                                         \
+	uint8_t nb_simulated_turn_server_connection_failures;                                                              \
+	uint8_t nb_simulated_late_turn_allocate_responses;                                                                 \
 	MSRect qrcode_rect;                                                                                                \
 	char localip4[LINPHONE_IPADDR_SIZE];                                                                               \
 	char localip6[LINPHONE_IPADDR_SIZE];                                                                               \

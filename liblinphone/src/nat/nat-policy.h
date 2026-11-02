@@ -25,7 +25,6 @@
 
 #include "mediastreamer2/turn-transport.h"
 
-#include "c-wrapper/c-wrapper.h"
 #include "core/core-accessor.h"
 #include "http/http-client.h"
 #include "sal/sal.h"
@@ -35,6 +34,31 @@ LINPHONE_BEGIN_NAMESPACE
 class NatPolicy : public bellesip::HybridObject<LinphoneNatPolicy, NatPolicy>,
                   public std::enable_shared_from_this<NatPolicy>,
                   public CoreAccessor {
+private:
+	class StunUri {
+	public:
+		enum class Scheme { Unknown, Stun, Turn, Turns };
+
+		Scheme mScheme = Scheme::Unknown;
+		std::string mHost;
+		int mPort = 0;
+		std::set<mediastreamer::nat::TurnTransport> mTransports;
+
+		static const char *schemeToString(const Scheme scheme) {
+			switch (scheme) {
+				case Scheme::Stun:
+					return "stun";
+				case Scheme::Turn:
+					return "turn";
+				case Scheme::Turns:
+					return "turns";
+				case Scheme::Unknown:
+					return "unknown";
+			}
+			return "unknown";
+		}
+	};
+
 public:
 	using ResolverResultsFn = std::function<void(std::map<mediastreamer::nat::TurnTransport, const struct addrinfo *>)>;
 	using AsyncHandle = unsigned;
@@ -124,18 +148,26 @@ public:
 		return mRef;
 	}
 
+	void ignoreSchemeFromConfiguration(const bool ignore) {
+		mIgnoreSchemeFromConfiguration = ignore;
+	}
+
 	std::map<mediastreamer::nat::TurnTransport, const struct addrinfo *> getStunServerAddrinfo();
 	/* Resolve stun server asynchronously.
 	 * If results are already available, onResults() is invoked synchronously and the function returns 0.
 	 * Otherwise, it returns a handle to the asynchronous operation, that may be used to later cancel it.
 	 */
 	AsyncHandle getStunServerAddrinfoAsync(const ResolverResultsFn &onResults);
+	[[nodiscard]] std::optional<StunUri> getStunServerUri() const {
+		return mStunServerUri;
+	}
 	void cancelAsync(AsyncHandle h);
 
 	void clear();
 	void release();
 	bool stunServerActivated() const;
-	/* returns true if the operation is pending, false if results are already available */
+	/* returns true if a resolution is pending, false if no resolution was started (results are available or
+	 * nothing is to be resolved) */
 	bool resolveStunServer();
 	void saveToConfig(LinphoneConfig *config, int index) const;
 	static void clearConfigFromIndex(LinphoneConfig *config, int index);
@@ -151,6 +183,12 @@ private:
 	void stunServerResolved(mediastreamer::nat::TurnTransport transport, belle_sip_resolver_results_t *results);
 	void clearResolverContexts();
 	void enableTurnTransport(mediastreamer::nat::TurnTransport transport, bool enable);
+	[[nodiscard]] std::optional<StunUri> parseStunServerUri() const;
+	void startResolution(mediastreamer::nat::TurnTransport transport,
+	                     StunUri::Scheme scheme,
+	                     mediastreamer::nat::TurnTransport srvTransport,
+	                     const StunUri &uri,
+	                     int family);
 	[[nodiscard]] bool turnTransportEnabled(mediastreamer::nat::TurnTransport transport) const;
 	[[nodiscard]] bool resolutionCompletedForAllTransports() const;
 	[[nodiscard]] std::map<mediastreamer::nat::TurnTransport, const struct addrinfo *> getResolutionResults() const;
@@ -171,10 +209,12 @@ private:
 	std::string mRef;
 	std::string mNatV4Address;
 	std::string mNatV6Address;
+	std::optional<StunUri> mStunServerUri = std::nullopt;
 	bool mStunEnabled = false;
 	bool mTurnEnabled = false;
 	bool mIceEnabled = false;
 	bool mUpnpEnabled = false;
+	bool mIgnoreSchemeFromConfiguration = false;
 	std::set<mediastreamer::nat::TurnTransport> mTurnTransports;
 };
 

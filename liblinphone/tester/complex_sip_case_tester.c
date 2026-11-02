@@ -38,7 +38,7 @@ LinphoneAddress *linphone_core_manager_resolve(LinphoneCoreManager *mgr, const L
 	int port = linphone_address_get_port(source);
 
 	sal_resolve_a(linphone_core_get_sal(mgr->lc), linphone_address_get_domain(source),
-	              linphone_address_get_port(source), AF_INET, dest_server_server_resolved, &results);
+	              linphone_address_get_port(source), AF_INET, FALSE, dest_server_server_resolved, &results);
 	wait_for_until(mgr->lc, mgr->lc, (int *)&results, 1, 2000);
 
 	ai = belle_sip_resolver_results_get_addrinfos(results);

@@ -432,6 +432,10 @@ header-address                       = [ LWS ] ( ( name-addr-with-generic-uri *(
                                                  / addr-spec-with-generic-uri )
                                        [ LWS ]
 
+stun-turn-scheme = "stun" / "turn" / "turns"
+stun-transport = "udp" / "tcp"
+stun-uri = [ stun-turn-scheme ":" ] hostport [ "?transport=" stun-transport ]
+
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;

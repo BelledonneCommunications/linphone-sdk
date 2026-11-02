@@ -212,12 +212,22 @@ public:
 
 	void processRead();
 
+	void simulateConnectionFailure(bool enable) {
+		mSimulateConnectionFailure = enable;
+	}
+
 	[[nodiscard]] int send(const std::unique_ptr<Packet> &p);
 
 	void addToSendingQueue(std::unique_ptr<Packet> p);
 	void addToReceivingQueue(std::unique_ptr<Packet> p);
 
 	[[nodiscard]] int getPort() const;
+	[[nodiscard]] bool isConnectionFailed() const {
+		return mNbConnectionFailures > 0;
+	}
+	[[nodiscard]] bool isReady() const {
+		return mReady;
+	}
 	[[nodiscard]] bool isRunning() const {
 		return mRunning;
 	}
@@ -261,6 +271,9 @@ private:
 
 	PacketReader mPacketReader;
 	static constexpr int kDefaultPollTimeoutMs = 30000;
+
+	uint8_t mNbConnectionFailures = 0;
+	bool mSimulateConnectionFailure = false;
 };
 
 } // namespace mediastreamer::nat

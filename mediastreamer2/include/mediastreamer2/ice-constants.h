@@ -28,7 +28,12 @@ static constexpr auto kIceDefaultRtoDuration = std::chrono::milliseconds(200);
 static constexpr auto kIceDefaultTaDuration = std::chrono::milliseconds(40);
 static constexpr auto kIceDefaultKeepaliveTimeout = std::chrono::seconds(15);
 static constexpr auto kIceGatheringCandidatesTimeout = std::chrono::milliseconds(3500);
-static constexpr auto kIceNominationDelay = std::chrono::milliseconds(1000);
+static constexpr auto kIceNominationDelay = std::chrono::seconds(1);
+static constexpr auto kIceDefaultTurnAllocateTimeout = std::chrono::seconds(1);
+static constexpr auto kIceMinimumTurnAllocateTimeout =
+    std::chrono::milliseconds(100); // Minimum connection attempt delay from RFC8305
+static constexpr auto kIceMaximumTurnAllocateTimeout =
+    std::chrono::seconds(2); // Maximum connection attempt delay from RFC8305
 static constexpr uint8_t kIceMaxNbCandidatePairs = 128;
 static constexpr uint8_t kIceMaxNbCandidates = 32;
 static constexpr size_t kIceMaxNbCheckLists = 8;

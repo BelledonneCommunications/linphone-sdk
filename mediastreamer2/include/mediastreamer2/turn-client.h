@@ -20,11 +20,13 @@
 
 #pragma once
 
+#include <chrono>
 #include <memory>
 
 #include "bctoolbox/crypto.h"
 
 #include "mediastreamer2/mscommon.h"
+#include "mediastreamer2/sockaddr.h"
 #include "mediastreamer2/stun-address.h"
 #include "mediastreamer2/turn-socket.h"
 
@@ -38,6 +40,9 @@ public:
 	virtual ~TurnClient() = 0;
 
 	virtual void connect() = 0;
+	[[nodiscard]] virtual bool connected() const = 0;
+	[[nodiscard]] virtual bool isConnectionFailed() const = 0;
+	[[nodiscard]] virtual bool running() const = 0;
 	[[nodiscard]] virtual TurnTransport getTransport() const = 0;
 	virtual int recvfrom(mblk_t *msg, int flags, struct sockaddr *from, socklen_t *fromlen) = 0;
 	virtual int sendto(mblk_t *msg, int flags, const struct sockaddr *to, socklen_t tolen) = 0;
@@ -53,6 +58,15 @@ public:
 
 	void connect() override {
 	}
+	[[nodiscard]] bool connected() const override {
+		return true;
+	}
+	[[nodiscard]] bool isConnectionFailed() const override {
+		return false;
+	}
+	[[nodiscard]] bool running() const override {
+		return true;
+	}
 	[[nodiscard]] TurnTransport getTransport() const override {
 		return TurnTransport::Udp;
 	}
@@ -67,13 +81,19 @@ class MS2_PUBLIC TurnTcpClient : public TurnClient {
 	friend class TurnSocket;
 
 public:
-	explicit TurnTcpClient(TurnContext *context);
+	explicit TurnTcpClient(TurnContext *context, SockAddr serverSockAddr);
 	~TurnTcpClient() override;
 
 	TurnTcpClient(const TurnTcpClient &) = delete;
 	TurnTcpClient(TurnTcpClient &&) = delete;
 
 	void connect() override;
+	[[nodiscard]] bool connected() const override;
+	[[nodiscard]] bool isConnectionFailed() const override;
+	[[nodiscard]] bool running() const override;
+	[[nodiscard]] const SockAddr &getServerSockAddr() const {
+		return mServerSockAddr;
+	}
 	[[nodiscard]] TurnTransport getTransport() const override {
 		return TurnTransport::Tcp;
 	}
@@ -89,14 +109,16 @@ private:
 	}
 
 	TurnContext *mContext = nullptr;
+	SockAddr mServerSockAddr;
 	std::unique_ptr<TurnSocket> mTurnConnection;
 	StunAddress mTurnAddress;
 	bctbx_rng_context_t *mRng = nullptr;
+	std::optional<std::chrono::steady_clock::time_point> mReceivedPacketDelayStartTime = std::nullopt;
 };
 
 class MS2_PUBLIC TurnTlsClient : public TurnTcpClient {
 public:
-	explicit TurnTlsClient(TurnContext *context);
+	explicit TurnTlsClient(TurnContext *context, SockAddr serverSockAddr);
 	~TurnTlsClient() override = default;
 
 	TurnTlsClient(const TurnTlsClient &) = delete;

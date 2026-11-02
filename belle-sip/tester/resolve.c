@@ -75,10 +75,10 @@ int main(int argc, char *argv[]) {
 	}
 	if (use_srv) {
 		printf("Trying to resolve domain '%s', with transport hint '%s'\n", domain, transport);
-		belle_sip_stack_resolve(stack, "sip", transport, domain, 5060, AF_INET6, resolver_callback, NULL);
+		belle_sip_stack_resolve(stack, "sip", transport, domain, 5060, AF_INET6, FALSE, resolver_callback, NULL);
 	} else {
 		printf("Trying to resolve domain '%s' without SRV...\n", domain);
-		belle_sip_stack_resolve_a(stack, domain, 5060, AF_INET6, resolver_callback, NULL);
+		belle_sip_stack_resolve_a(stack, domain, 5060, AF_INET6, FALSE, resolver_callback, NULL);
 	}
 	belle_sip_stack_main(stack);
 	belle_sip_object_unref(stack);

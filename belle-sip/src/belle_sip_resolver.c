@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012-2019 Belledonne Communications SARL.
+ * Copyright (c) 2012-2026 Belledonne Communications SARL.
  *
  * This file is part of belle-sip.
  *
@@ -17,6 +17,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "belle-sip/resolver.h"
 #include "belle_sip_internal.h"
 #include "custom_dns_entries.hh"
 #include <bctoolbox/defs.h>
@@ -43,9 +44,9 @@
 #define DNS_EAGAIN EAGAIN
 
 /* Default value for a timeout to wait AAAA results after A result for the same host have been received.
- * This is to compensate buggy routers that don't really support IPv6 and never provide any answer to AAAA queries.
+ * The value of 50 milliseconds is the recommended value for this resolution delay in section 8 of RFC8305.
  */
-static const int belle_sip_aaaa_timeout_after_a_received = 3000;
+static const int belle_sip_aaaa_timeout_after_a_received = 50;
 
 /* Default value for a timeout to wait for SRV results after a A/AAAA result for the same domain has been received.
  * This is to compensate buggy routers that don't really support SRV and never provide any answer to SRV queries.
@@ -347,6 +348,7 @@ struct belle_sip_combined_resolver_context {
 	int a_fallback_ttl;
 	unsigned char srv_completed;
 	unsigned char a_fallback_completed;
+	bool_t happy_eyeball;
 };
 
 struct belle_sip_dual_resolver_context {
@@ -360,7 +362,8 @@ struct belle_sip_dual_resolver_context {
 	struct addrinfo *aaaa_results;
 	uint8_t a_notified;
 	uint8_t aaaa_notified;
-	uint8_t pad[2];
+	bool_t happy_eyeball;
+	uint8_t pad;
 };
 
 void belle_sip_resolver_context_init(belle_sip_resolver_context_t *obj, belle_sip_stack_t *stack) {
@@ -712,6 +715,9 @@ static void dual_resolver_context_notify(belle_sip_resolver_context_t *obj) {
 		results = ai_list_append(results, ctx->a_results);
 	} else {
 		results = ai_list_append(ctx->a_results, results);
+	}
+	if (ctx->happy_eyeball == TRUE) {
+		results = belle_sip_happy_eyeball_sort(results, NULL);
 	}
 	ctx->a_results = NULL;
 	ctx->aaaa_results = NULL;
@@ -1787,8 +1793,8 @@ static void srv_resolve_a(belle_sip_combined_resolver_context_t *obj, belle_sip_
 	/* take a ref of the srv object because the A resolution may terminate synchronously and destroy the srv
 	 object before to store the returned value of belle_sip_stack_resolve_a(). That would lead to an invalid write */
 	belle_sip_object_ref(srv);
-	srv->a_resolver =
-	    belle_sip_stack_resolve_a(obj->base.stack, srv->target, srv->port, obj->family, process_a_from_srv, srv);
+	srv->a_resolver = belle_sip_stack_resolve_a(obj->base.stack, srv->target, srv->port, obj->family,
+	                                            obj->happy_eyeball, process_a_from_srv, srv);
 	if (srv->a_resolver) {
 		belle_sip_object_ref(srv->a_resolver);
 	}
@@ -1847,6 +1853,7 @@ belle_sip_resolver_context_t *belle_sip_stack_resolve(belle_sip_stack_t *stack,
                                                       const char *name,
                                                       int port,
                                                       int family,
+                                                      bool_t happy_eyeball,
                                                       belle_sip_resolver_callback_t cb,
                                                       void *data) {
 	struct addrinfo *res = bctbx_ip_address_to_addrinfo(family, SOCK_STREAM, name, port);
@@ -1862,6 +1869,7 @@ belle_sip_resolver_context_t *belle_sip_stack_resolve(belle_sip_stack_t *stack,
 		belle_sip_object_set_name((belle_sip_object_t *)ctx, ctx->name);
 		if (family == 0) family = AF_UNSPEC;
 		ctx->family = family;
+		ctx->happy_eyeball = happy_eyeball;
 		/* Take a ref for the entire duration of the DNS procedure, it will be released when it is finished */
 		belle_sip_object_ref(ctx);
 		ctx->srv_ctx = belle_sip_stack_resolve_srv(stack, service, transport, name, process_srv_results, ctx);
@@ -1870,7 +1878,7 @@ belle_sip_resolver_context_t *belle_sip_stack_resolve(belle_sip_stack_t *stack,
 		}
 		/*In parallel and in case of no SRV result, perform A query */
 		ctx->a_fallback_ctx = belle_sip_stack_resolve_a(ctx->base.stack, ctx->name, ctx->port, ctx->family,
-		                                                process_a_fallback_result, ctx);
+		                                                ctx->happy_eyeball, process_a_fallback_result, ctx);
 		if (ctx->a_fallback_ctx) belle_sip_object_ref(ctx->a_fallback_ctx);
 		if (ctx->base.notified) {
 			belle_sip_object_unref(ctx);
@@ -1984,8 +1992,12 @@ static void on_ipv6_results(void *data, belle_sip_resolver_results_t *results) {
 	dual_resolver_context_check_finished(ctx);
 }
 
-static belle_sip_resolver_context_t *belle_sip_stack_resolve_dual(
-    belle_sip_stack_t *stack, const char *name, int port, belle_sip_resolver_callback_t cb, void *data) {
+static belle_sip_resolver_context_t *belle_sip_stack_resolve_dual(belle_sip_stack_t *stack,
+                                                                  const char *name,
+                                                                  int port,
+                                                                  bool_t happy_eyeball,
+                                                                  belle_sip_resolver_callback_t cb,
+                                                                  void *data) {
 	/* Then perform asynchronous DNS A or AAAA query */
 	belle_sip_dual_resolver_context_t *ctx = belle_sip_object_new(belle_sip_dual_resolver_context_t);
 	belle_sip_resolver_context_init((belle_sip_resolver_context_t *)ctx, stack);
@@ -1994,12 +2006,20 @@ static belle_sip_resolver_context_t *belle_sip_stack_resolve_dual(
 	ctx->cb = cb;
 	ctx->name = belle_sip_strdup(name);
 	belle_sip_object_set_name((belle_sip_object_t *)ctx, ctx->name);
+	ctx->happy_eyeball = happy_eyeball;
 	/* Take a ref for the entire duration of the DNS procedure, it will be released when it is finished */
 	belle_sip_object_ref(ctx);
-	ctx->a_ctx = belle_sip_stack_resolve_single(stack, name, port, AF_INET, AI_V4MAPPED, on_ipv4_results, ctx);
-	if (ctx->a_ctx) belle_sip_object_ref(ctx->a_ctx);
-	ctx->aaaa_ctx = belle_sip_stack_resolve_single(stack, name, port, AF_INET6, 0, on_ipv6_results, ctx);
-	if (ctx->aaaa_ctx) belle_sip_object_ref(ctx->aaaa_ctx);
+	if (stack->ai_family_preference == AF_INET6) {
+		ctx->aaaa_ctx = belle_sip_stack_resolve_single(stack, name, port, AF_INET6, 0, on_ipv6_results, ctx);
+		if (ctx->aaaa_ctx) belle_sip_object_ref(ctx->aaaa_ctx);
+		ctx->a_ctx = belle_sip_stack_resolve_single(stack, name, port, AF_INET, AI_V4MAPPED, on_ipv4_results, ctx);
+		if (ctx->a_ctx) belle_sip_object_ref(ctx->a_ctx);
+	} else {
+		ctx->a_ctx = belle_sip_stack_resolve_single(stack, name, port, AF_INET, AI_V4MAPPED, on_ipv4_results, ctx);
+		if (ctx->a_ctx) belle_sip_object_ref(ctx->a_ctx);
+		ctx->aaaa_ctx = belle_sip_stack_resolve_single(stack, name, port, AF_INET6, 0, on_ipv6_results, ctx);
+		if (ctx->aaaa_ctx) belle_sip_object_ref(ctx->aaaa_ctx);
+	}
 	if (ctx->base.notified) {
 		/* All results were found synchronously */
 		belle_sip_object_unref(ctx);
@@ -2008,8 +2028,13 @@ static belle_sip_resolver_context_t *belle_sip_stack_resolve_dual(
 	return BELLE_SIP_RESOLVER_CONTEXT(ctx);
 }
 
-belle_sip_resolver_context_t *belle_sip_stack_resolve_a(
-    belle_sip_stack_t *stack, const char *name, int port, int family, belle_sip_resolver_callback_t cb, void *data) {
+belle_sip_resolver_context_t *belle_sip_stack_resolve_a(belle_sip_stack_t *stack,
+                                                        const char *name,
+                                                        int port,
+                                                        int family,
+                                                        bool_t happy_eyeball,
+                                                        belle_sip_resolver_callback_t cb,
+                                                        void *data) {
 	struct addrinfo *res = bctbx_ip_address_to_addrinfo(family, SOCK_STREAM, name, port);
 	if (res == NULL) {
 		switch (family) {
@@ -2017,7 +2042,7 @@ belle_sip_resolver_context_t *belle_sip_stack_resolve_a(
 				family = AF_INET6;
 				BCTBX_NO_BREAK; /*intentionally no break*/
 			case AF_INET6:
-				return belle_sip_stack_resolve_dual(stack, name, port, cb, data);
+				return belle_sip_stack_resolve_dual(stack, name, port, happy_eyeball, cb, data);
 				break;
 			case AF_INET:
 				return belle_sip_stack_resolve_single(stack, name, port, AF_INET, 0, cb, data);

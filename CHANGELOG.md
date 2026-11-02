@@ -29,6 +29,7 @@ From the 5.6 SDK release, all changes are tracked in this changelog. Changelogs 
 ### Changed
 - Refactor ICE and STUN/TURN from C to C++
 - Handle multiple transports for TURN at the same time during ICE processing
+- Implement TURN server address failover: try TURN allocations on all TURN servers returned by the DNS query, sorted by the Happy Eyeball algorithm.
 - iOS: network changes and the network type are now detected with Network.framework (nw_path_monitor) instead of the deprecated SCNetworkReachability API.
 - Upgrade of Opus source code to version 1.5.2 to activate OSCE (deep PLC and LACE/noLACE).
 - Update to MBedTls v3.6.7

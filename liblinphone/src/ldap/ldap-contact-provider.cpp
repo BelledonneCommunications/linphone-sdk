@@ -550,7 +550,7 @@ bool LdapContactProvider::iterate(void *data) {
 					}
 					provider->mSalContext = provider->mCore->getCCore()->sal->resolve(
 					    scheme.c_str(), "tcp", domain.c_str(), port,
-					    (linphone_core_ipv6_enabled(provider->mCore->getCCore()) ? AF_INET6 : AF_INET),
+					    (linphone_core_ipv6_enabled(provider->mCore->getCCore()) ? AF_INET6 : AF_INET), false,
 					    ldapServerResolved, provider);
 					if (provider->mSalContext) {
 						belle_sip_object_ref(provider->mSalContext);

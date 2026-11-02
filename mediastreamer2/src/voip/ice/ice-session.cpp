@@ -70,10 +70,6 @@ void IceSession::chooseDefaultLocalCandidates() const {
 	forEachValidCheckList([](const auto &checklist) { checklist->chooseDefaultLocalCandidates(); });
 }
 
-void IceSession::chooseDefaultRemoteCandidates() const {
-	forEachValidCheckList([](const auto &checklist) { checklist->chooseDefaultRemoteCandidates(); });
-}
-
 void IceSession::computeCandidatesFoundations() const {
 	forEachValidCheckList([](const auto &checklist) { checklist->computeCandidatesFoundations(); });
 }
@@ -95,7 +91,7 @@ void IceSession::enableTurn(const bool enable) {
 	mTurnEnabled = enable;
 }
 
-bool IceSession::gatherCandidates(const std::map<TurnTransport, SockAddr> &stunServerAddressMap) {
+bool IceSession::gatherCandidates(const std::map<TurnTransport, std::list<SockAddr>> &stunServerAddressMap) {
 	bool gatheringInProgress = false;
 
 	mStunServerSockAddrMap = stunServerAddressMap;
@@ -243,6 +239,15 @@ void IceSession::setRole(const IceRole role) {
 	}
 }
 
+void IceSession::setTurnAllocateTimeout(std::chrono::milliseconds timeout) {
+	if (timeout < kIceMinimumTurnAllocateTimeout) {
+		timeout = kIceMinimumTurnAllocateTimeout;
+	} else if (timeout > kIceMaximumTurnAllocateTimeout) {
+		timeout = kIceMaximumTurnAllocateTimeout;
+	}
+	mTurnAllocateTimeout = timeout;
+}
+
 void IceSession::setTurnCn(const std::string &cn) const {
 	forEachTurnContextOfEachValidCheckList([cn](const auto &turnContext) { turnContext->setCn(cn); });
 }
@@ -342,7 +347,7 @@ std::shared_ptr<IceCheckList> IceSession::getFirstCheckList() const {
 
 std::optional<SockAddr> IceSession::getStunServerSockAddr(TurnTransport transport) const {
 	try {
-		return mStunServerSockAddrMap.at(transport);
+		return mStunServerSockAddrMap.at(transport).front();
 	} catch (std::out_of_range &) {
 		return std::nullopt;
 	}

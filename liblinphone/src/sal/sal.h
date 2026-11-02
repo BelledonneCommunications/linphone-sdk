@@ -437,24 +437,29 @@ public:
 	void clearCustomDnsEntries();
 
 	/* to deprecate, use prototype with lambda function, more convenient*/
-	belle_sip_resolver_context_t *
-	resolveA(const std::string &name, int port, int family, belle_sip_resolver_callback_t cb, void *data);
+	belle_sip_resolver_context_t *resolveA(
+	    const std::string &name, int port, int family, bool happyEyeball, belle_sip_resolver_callback_t cb, void *data);
 
 	belle_sip_resolver_context_t *resolve(const std::string &service,
 	                                      const std::string &transport,
 	                                      const std::string &name,
 	                                      int port,
 	                                      int family,
+	                                      bool happyEyeball,
 	                                      belle_sip_resolver_callback_t cb,
 	                                      void *data);
-	SalResolverContext
-	resolveA(const std::string &name, int port, int family, const SalResolverContext::Callback &onResults);
+	SalResolverContext resolveA(const std::string &name,
+	                            int port,
+	                            int family,
+	                            bool happyEyeball,
+	                            const SalResolverContext::Callback &onResults);
 
 	SalResolverContext resolve(const std::string &service,
 	                           const std::string &transport,
 	                           const std::string &name,
 	                           int port,
 	                           int family,
+	                           bool happyEyeball,
 	                           const SalResolverContext::Callback &onResults);
 	// ---------------------------------------------------------------------------
 	// Timers

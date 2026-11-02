@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012-2024 Belledonne Communications SARL.
+ * Copyright (c) 2012-2026 Belledonne Communications SARL.
  *
  * This file is part of belle-sip.
  *
@@ -425,6 +425,12 @@ bellesip::SIP::Parser::Parser() {
 	_parser->setHandler("extension-header", make_fn(&belle_sip_header_new_dummy))
 	    ->setCollector("header-name", make_fn(&belle_sip_header_set_name))
 	    ->setCollector("header-value", make_fn(&belle_sip_header_extension_set_value));
+
+	_parser->setHandler("stun-uri", make_fn(&belle_stun_uri_new))
+	    ->setCollector("stun-turn-scheme", make_fn(&belle_stun_uri_set_scheme))
+	    ->setCollector("host", make_fn(&belle_stun_uri_set_host))
+	    ->setCollector("port", make_fn(&belle_stun_uri_set_port))
+	    ->setCollector("stun-transport", make_fn(&belle_stun_uri_set_transport));
 }
 
 void *bellesip::SIP::Parser::parse(const string &input, const string &rule, size_t *parsedSize, bool fullMatch) {

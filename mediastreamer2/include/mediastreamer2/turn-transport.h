@@ -20,6 +20,7 @@
 
 #pragma once
 
+#include <optional>
 #include <string>
 
 #include "mediastreamer2/mscommon.h"
@@ -34,6 +35,7 @@ enum class TurnTransport {
 };
 
 MS2_PUBLIC std::string turnTransportAsString(TurnTransport transport);
+MS2_PUBLIC std::optional<TurnTransport> turnTransportFromString(const std::string &transport);
 
 OrtpTurnTransport toOrtpTurnTransport(TurnTransport transport);
 TurnTransport fromOrtpTurnTransport(OrtpTurnTransport transport);

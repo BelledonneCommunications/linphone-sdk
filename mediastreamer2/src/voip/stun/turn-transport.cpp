@@ -34,6 +34,19 @@ std::string turnTransportAsString(const TurnTransport transport) {
 	return transportStrs[static_cast<size_t>(transport)];
 }
 
+std::optional<TurnTransport> turnTransportFromString(const std::string &transport) {
+	if (transport == "udp") {
+		return TurnTransport::Udp;
+	}
+	if (transport == "tcp") {
+		return TurnTransport::Tcp;
+	}
+	if (transport == "tls") {
+		return TurnTransport::Tls;
+	}
+	return std::nullopt;
+}
+
 OrtpTurnTransport toOrtpTurnTransport(const TurnTransport transport) {
 	switch (transport) {
 		default:

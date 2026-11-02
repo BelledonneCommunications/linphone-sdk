@@ -19,6 +19,7 @@
 
 #include "bctoolbox/tester.h"
 #include "belle-sip/belle-sip.h"
+#include "belle-sip/resolver.h"
 #include "belle_sip_internal.h"
 #include "belle_sip_tester.h"
 
@@ -35,7 +36,10 @@
 #define IPV6_SIP_IPV4 "88.191.250.2"
 
 #define SRV_DOMAIN "linphone.org"
+#define SRV_DOMAIN_FOR_SIP "linphone.org"
+#define SRV_DOMAIN_FOR_TURN "sip.linphone.org"
 #define SIP_PORT 5060
+#define TURN_PORT 3479
 
 typedef struct resolver_endpoint {
 	belle_sip_stack_t *stack;
@@ -135,7 +139,7 @@ static void ipv4_a_query_engine(unsigned char dns_engine) {
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
 	timeout = belle_sip_stack_get_dns_timeout(client->stack);
 	client->resolver_ctx =
-	    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_DOMAIN, SIP_PORT, AF_INET, a_resolve_done, client);
+	    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_DOMAIN, SIP_PORT, AF_INET, FALSE, a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, timeout));
 	BC_ASSERT_PTR_NOT_NULL(client->ai_list);
@@ -170,7 +174,7 @@ static void a_query_cancelled_engine(unsigned char dns_engine, bool_t destroy_st
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
 	timeout = belle_sip_stack_get_dns_timeout(client->stack);
 	client->resolver_ctx =
-	    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_DOMAIN, SIP_PORT, AF_INET, a_resolve_done, client);
+	    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_DOMAIN, SIP_PORT, AF_INET, FALSE, a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, timeout));
 	BC_ASSERT_PTR_NOT_NULL(client->ai_list);
@@ -179,7 +183,7 @@ static void a_query_cancelled_engine(unsigned char dns_engine, bool_t destroy_st
 	for (i = 0; i < 50; i++) {
 		reset_endpoint(client);
 		client->resolver_ctx =
-		    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_DOMAIN, SIP_PORT, AF_INET, a_resolve_done, client);
+		    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_DOMAIN, SIP_PORT, AF_INET, FALSE, a_resolve_done, client);
 		BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 		/* cancel the query (do it immediately otherwise the result might arrive before the cancel) */
 		belle_sip_resolver_context_cancel(client->resolver_ctx);
@@ -281,8 +285,8 @@ static void srv_a_query_cancelled_engine(unsigned char dns_engine, bool_t destro
 	if (!BC_ASSERT_PTR_NOT_NULL(client)) return;
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
 	timeout = belle_sip_stack_get_dns_timeout(client->stack);
-	client->resolver_ctx =
-	    belle_sip_stack_resolve(client->stack, "sip", "udp", SRV_DOMAIN, SIP_PORT, AF_INET, a_resolve_done, client);
+	client->resolver_ctx = belle_sip_stack_resolve(client->stack, "sip", "udp", SRV_DOMAIN, SIP_PORT, AF_INET, FALSE,
+	                                               a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, timeout));
 	BC_ASSERT_PTR_NOT_NULL(client->ai_list);
@@ -290,8 +294,8 @@ static void srv_a_query_cancelled_engine(unsigned char dns_engine, bool_t destro
 	/* Then run 50 times a query and cancel it(just to try some race conditions) */
 	for (i = 0; i < 50; i++) {
 		reset_endpoint(client);
-		client->resolver_ctx =
-		    belle_sip_stack_resolve(client->stack, "sip", "udp", SRV_DOMAIN, SIP_PORT, AF_INET, a_resolve_done, client);
+		client->resolver_ctx = belle_sip_stack_resolve(client->stack, "sip", "udp", SRV_DOMAIN, SIP_PORT, AF_INET,
+		                                               FALSE, a_resolve_done, client);
 		BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 		/* cancel the query (do it immediately otherwise the result might arrive before the cancel) */
 		belle_sip_resolver_context_cancel(client->resolver_ctx);
@@ -343,7 +347,7 @@ static void aaaa_query_cancelled_engine(unsigned char dns_engine, bool_t destroy
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
 	timeout = belle_sip_stack_get_dns_timeout(client->stack);
 	client->resolver_ctx =
-	    belle_sip_stack_resolve_a(client->stack, IPV6_SIP_DOMAIN, SIP_PORT, AF_INET6, a_resolve_done, client);
+	    belle_sip_stack_resolve_a(client->stack, IPV6_SIP_DOMAIN, SIP_PORT, AF_INET6, FALSE, a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, timeout));
 	BC_ASSERT_PTR_NOT_NULL(client->ai_list);
@@ -351,8 +355,8 @@ static void aaaa_query_cancelled_engine(unsigned char dns_engine, bool_t destroy
 	/* Then run 50 times a query and cancel it(just to try some race conditions) */
 	for (i = 0; i < 50; i++) {
 		reset_endpoint(client);
-		client->resolver_ctx =
-		    belle_sip_stack_resolve_a(client->stack, IPV6_SIP_DOMAIN, SIP_PORT, AF_INET6, a_resolve_done, client);
+		client->resolver_ctx = belle_sip_stack_resolve_a(client->stack, IPV6_SIP_DOMAIN, SIP_PORT, AF_INET6, FALSE,
+		                                                 a_resolve_done, client);
 		BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 		/* cancel the query (do it immediately otherwise the result might arrive before the cancel) */
 		belle_sip_resolver_context_cancel(client->resolver_ctx);
@@ -396,7 +400,7 @@ static void timeout_query_cancelled_engine(unsigned char dns_engine, bool_t dest
 	/* Then run 50 times a query and cancel it(just to try some race conditions) */
 	for (i = 0; i < 50; i++) {
 		client->resolver_ctx =
-		    belle_sip_stack_resolve_a(client->stack, "toto.com", SIP_PORT, AF_INET, a_resolve_done, client);
+		    belle_sip_stack_resolve_a(client->stack, "toto.com", SIP_PORT, AF_INET, FALSE, a_resolve_done, client);
 		BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 		/* cancel the query (do it immediately otherwise the result might arrive before the cancel) */
 		belle_sip_resolver_context_cancel(client->resolver_ctx);
@@ -441,7 +445,7 @@ static void ipv4_cname_a_query_engine(unsigned char dns_engine) {
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
 	timeout = belle_sip_stack_get_dns_timeout(client->stack);
 	client->resolver_ctx =
-	    belle_sip_stack_resolve_a(client->stack, IPV4_CNAME, SIP_PORT, AF_INET, a_resolve_done, client);
+	    belle_sip_stack_resolve_a(client->stack, IPV4_CNAME, SIP_PORT, AF_INET, FALSE, a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, timeout));
 	BC_ASSERT_PTR_NOT_EQUAL(client->ai_list, NULL);
@@ -474,7 +478,7 @@ static void local_query_engine(unsigned char dns_engine) {
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
 	timeout = belle_sip_stack_get_dns_timeout(client->stack);
 	client->resolver_ctx =
-	    belle_sip_stack_resolve_a(client->stack, "localhost", SIP_PORT, AF_INET, a_resolve_done, client);
+	    belle_sip_stack_resolve_a(client->stack, "localhost", SIP_PORT, AF_INET, FALSE, a_resolve_done, client);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, timeout));
 	BC_ASSERT_PTR_NOT_EQUAL(client->ai_list, NULL);
 	if (client->ai_list) {
@@ -501,7 +505,7 @@ static void ipv4_a_query_no_result_engine(unsigned char dns_engine) {
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
 	timeout = belle_sip_stack_get_dns_timeout(client->stack);
 	client->resolver_ctx =
-	    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_BAD_DOMAIN, SIP_PORT, AF_INET, a_resolve_done, client);
+	    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_BAD_DOMAIN, SIP_PORT, AF_INET, FALSE, a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, timeout));
 	BC_ASSERT_PTR_EQUAL(client->ai_list, NULL);
@@ -523,7 +527,7 @@ static void ipv4_a_query_send_failure_engine(unsigned char dns_engine) {
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
 	belle_sip_stack_set_resolver_send_error(client->stack, -1);
 	client->resolver_ctx =
-	    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_DOMAIN, SIP_PORT, AF_INET, a_resolve_done, client);
+	    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_DOMAIN, SIP_PORT, AF_INET, FALSE, a_resolve_done, client);
 	BC_ASSERT_PTR_NULL(client->resolver_ctx);
 	belle_sip_stack_set_resolver_send_error(client->stack, 0);
 
@@ -545,7 +549,7 @@ static void ipv4_a_query_timeout_engine(unsigned char dns_engine) {
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
 	belle_sip_stack_set_dns_timeout(client->stack, 0);
 	client->resolver_ctx =
-	    belle_sip_stack_resolve_a(client->stack, "toto.com", SIP_PORT, AF_INET, a_resolve_done, client);
+	    belle_sip_stack_resolve_a(client->stack, "toto.com", SIP_PORT, AF_INET, FALSE, a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, 2000));
 	BC_ASSERT_PTR_EQUAL(client->ai_list, NULL);
@@ -567,8 +571,8 @@ static void ipv4_a_query_multiple_results_engine(unsigned char dns_engine) {
 	if (!BC_ASSERT_PTR_NOT_NULL(client)) return;
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
 	timeout = belle_sip_stack_get_dns_timeout(client->stack);
-	client->resolver_ctx =
-	    belle_sip_stack_resolve_a(client->stack, IPV4_MULTIRES_DOMAIN, SIP_PORT, AF_INET, a_resolve_done, client);
+	client->resolver_ctx = belle_sip_stack_resolve_a(client->stack, IPV4_MULTIRES_DOMAIN, SIP_PORT, AF_INET, FALSE,
+	                                                 a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, timeout));
 	BC_ASSERT_PTR_NOT_EQUAL(client->ai_list, NULL);
@@ -600,7 +604,7 @@ static void ipv4_a_query_with_v4mapped_results_engine(unsigned char dns_engine) 
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
 	timeout = belle_sip_stack_get_dns_timeout(client->stack);
 	client->resolver_ctx =
-	    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_DOMAIN, SIP_PORT, AF_INET6, a_resolve_done, client);
+	    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_DOMAIN, SIP_PORT, AF_INET6, FALSE, a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, timeout));
 	BC_ASSERT_PTR_NOT_NULL(client->ai_list);
@@ -630,7 +634,7 @@ static void ipv6_aaaa_query_engine(unsigned char dns_engine) {
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
 	timeout = belle_sip_stack_get_dns_timeout(client->stack);
 	client->resolver_ctx =
-	    belle_sip_stack_resolve_a(client->stack, IPV6_SIP_DOMAIN, SIP_PORT, AF_INET6, a_resolve_done, client);
+	    belle_sip_stack_resolve_a(client->stack, IPV6_SIP_DOMAIN, SIP_PORT, AF_INET6, FALSE, a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, timeout));
 	BC_ASSERT_PTR_NOT_EQUAL(client->ai_list, NULL);
@@ -682,7 +686,11 @@ static void ipv6_aaaa_query(void) {
 }
 
 /* Successful SRV query */
-static void srv_query_engine(unsigned char dns_engine) {
+static void srv_query_engine(const unsigned char dns_engine,
+                             const char *service,
+                             const char *transport,
+                             const char *domain,
+                             const int expected_port) {
 	int timeout;
 	resolver_endpoint_t *client = create_endpoint();
 
@@ -690,46 +698,66 @@ static void srv_query_engine(unsigned char dns_engine) {
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
 	timeout = belle_sip_stack_get_dns_timeout(client->stack);
 	client->resolver_ctx =
-	    belle_sip_stack_resolve_srv(client->stack, "sip", "udp", SRV_DOMAIN, srv_resolve_done, client);
+	    belle_sip_stack_resolve_srv(client->stack, service, transport, domain, srv_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, timeout));
 	BC_ASSERT_PTR_NOT_NULL(client->srv_list);
 	BC_ASSERT_NOT_EQUAL((unsigned int)belle_sip_list_size(client->srv_list), 0, unsigned int, "%u");
 	if (client->srv_list && (belle_sip_list_size(client->srv_list) > 0)) {
 		belle_sip_dns_srv_t *result_srv = belle_sip_list_nth_data(client->srv_list, 0);
-		BC_ASSERT_EQUAL(belle_sip_dns_srv_get_port(result_srv), SIP_PORT, int, "%d");
+		BC_ASSERT_EQUAL(belle_sip_dns_srv_get_port(result_srv), expected_port, int, "%d");
 	}
 
 	destroy_endpoint(client);
 }
-static void srv_query(void) {
-	srv_query_engine(BELLE_SIP_DNS_DNS_C);
+
+static void srv_query(const char *service, const char *transport, const char *domain, const int expected_port) {
+	srv_query_engine(BELLE_SIP_DNS_DNS_C, service, transport, domain, expected_port);
 #ifdef HAVE_DNS_SERVICE
-	srv_query_engine(BELLE_SIP_DNS_APPLE_DNS_SERVICE);
+	srv_query_engine(BELLE_SIP_DNS_APPLE_DNS_SERVICE, service, transport, domain, expected_port);
 #endif /* HAVE_DNS_SERVICE */
 }
 
+static void srv_query_for_sip(void) {
+	srv_query("sip", "udp", SRV_DOMAIN_FOR_SIP, SIP_PORT);
+}
+
+static void srv_query_for_turn(void) {
+	srv_query("turn", "udp", SRV_DOMAIN_FOR_TURN, TURN_PORT);
+}
+
 /* Successful SRV + A or AAAA queries */
-static void srv_a_query_engine(unsigned char dns_engine) {
+static void srv_a_query_engine(
+    const unsigned char dns_engine, const char *service, const char *transport, const char *domain, const int port) {
 	int timeout;
 	resolver_endpoint_t *client = create_endpoint();
 
 	if (!BC_ASSERT_PTR_NOT_NULL(client)) return;
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
 	timeout = belle_sip_stack_get_dns_timeout(client->stack);
-	client->resolver_ctx =
-	    belle_sip_stack_resolve(client->stack, "sip", "udp", SRV_DOMAIN, SIP_PORT, AF_INET, a_resolve_done, client);
+	client->resolver_ctx = belle_sip_stack_resolve(client->stack, service, transport, domain, port, AF_INET, FALSE,
+	                                               a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, timeout));
 	BC_ASSERT_PTR_NOT_EQUAL(client->ai_list, NULL);
 
 	destroy_endpoint(client);
 }
-static void srv_a_query(void) {
-	srv_a_query_engine(BELLE_SIP_DNS_DNS_C);
+static void srv_a_query(const char *service, const char *transport, const char *domain, const int port) {
+	srv_a_query_engine(BELLE_SIP_DNS_DNS_C, service, transport, domain, port);
 #ifdef HAVE_DNS_SERVICE
-	srv_a_query_engine(BELLE_SIP_DNS_APPLE_DNS_SERVICE);
+	srv_a_query_engine(BELLE_SIP_DNS_APPLE_DNS_SERVICE, service, transport, domain, port);
 #endif /* HAVE_DNS_SERVICE */
+}
+
+static void srv_a_query_for_sip(void) {
+	srv_a_query("sip", "udp", SRV_DOMAIN_FOR_SIP, SIP_PORT);
+}
+
+static void srv_a_query_for_turn(void) {
+	srv_a_query("turn", "udp", SRV_DOMAIN_FOR_TURN, TURN_PORT);
+	srv_a_query("turn", "tcp", SRV_DOMAIN_FOR_TURN, TURN_PORT);
+	srv_a_query("turns", "tcp", SRV_DOMAIN_FOR_TURN, TURN_PORT);
 }
 
 /* Successful SRV query with no result + A query */
@@ -741,8 +769,8 @@ static void srv_a_query_no_srv_result_engine(unsigned char dns_engine) {
 	if (!BC_ASSERT_PTR_NOT_NULL(client)) return;
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
 	timeout = belle_sip_stack_get_dns_timeout(client->stack);
-	client->resolver_ctx =
-	    belle_sip_stack_resolve(client->stack, "sip", "udp", IPV4_CNAME, SIP_PORT, AF_INET, a_resolve_done, client);
+	client->resolver_ctx = belle_sip_stack_resolve(client->stack, "sip", "udp", IPV4_CNAME, SIP_PORT, AF_INET, FALSE,
+	                                               a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, timeout));
 	BC_ASSERT_PTR_NOT_NULL(client->ai_list);
@@ -772,8 +800,8 @@ static void non_working_srv_a_query_engine(unsigned char dns_engine) {
 	if (!BC_ASSERT_PTR_NOT_NULL(client)) return;
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
 	belle_sip_stack_simulate_non_working_srv(client->stack, TRUE);
-	client->resolver_ctx =
-	    belle_sip_stack_resolve(client->stack, "sip", "udp", SRV_DOMAIN, SIP_PORT, AF_INET, a_resolve_done, client);
+	client->resolver_ctx = belle_sip_stack_resolve(client->stack, "sip", "udp", SRV_DOMAIN, SIP_PORT, AF_INET, FALSE,
+	                                               a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	/* the results should arrive before the normal timeout (10s).*/
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, 5000));
@@ -796,8 +824,8 @@ static void local_full_query_engine(unsigned char dns_engine) {
 	if (!BC_ASSERT_PTR_NOT_NULL(client)) return;
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
 	timeout = belle_sip_stack_get_dns_timeout(client->stack);
-	client->resolver_ctx =
-	    belle_sip_stack_resolve(client->stack, "sip", "tcp", "localhost", SIP_PORT, AF_INET, a_resolve_done, client);
+	client->resolver_ctx = belle_sip_stack_resolve(client->stack, "sip", "tcp", "localhost", SIP_PORT, AF_INET, FALSE,
+	                                               a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, timeout));
 	BC_ASSERT_PTR_NOT_EQUAL(client->ai_list, NULL);
@@ -822,8 +850,8 @@ static void no_query_needed_engine(unsigned char dns_engine) {
 
 	if (!BC_ASSERT_PTR_NOT_NULL(client)) return;
 	belle_sip_stack_set_dns_engine(client->stack, dns_engine);
-	client->resolver_ctx =
-	    belle_sip_stack_resolve(client->stack, "sip", "udp", IPV4_SIP_IP, SIP_PORT, AF_INET, a_resolve_done, client);
+	client->resolver_ctx = belle_sip_stack_resolve(client->stack, "sip", "udp", IPV4_SIP_IP, SIP_PORT, AF_INET, FALSE,
+	                                               a_resolve_done, client);
 	BC_ASSERT_PTR_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(client->resolve_done);
 	BC_ASSERT_PTR_NOT_EQUAL(client->ai_list, NULL);
@@ -874,7 +902,7 @@ static void _dns_fallback(const char *nameservers[], unsigned char dns_engine) {
 	timeout = belle_sip_stack_get_dns_timeout(client->stack);
 	set_custom_resolv_conf(client->stack, nameservers);
 	client->resolver_ctx =
-	    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_DOMAIN, SIP_PORT, AF_INET, a_resolve_done, client);
+	    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_DOMAIN, SIP_PORT, AF_INET, FALSE, a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, timeout));
 	BC_ASSERT_PTR_NOT_EQUAL(client->ai_list, NULL);
@@ -949,7 +977,7 @@ static void ipv6_dns_server_engine(unsigned char dns_engine) {
 	timeout = belle_sip_stack_get_dns_timeout(client->stack);
 	set_custom_resolv_conf(client->stack, nameservers);
 	client->resolver_ctx =
-	    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_DOMAIN, SIP_PORT, AF_INET, a_resolve_done, client);
+	    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_DOMAIN, SIP_PORT, AF_INET, FALSE, a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, timeout));
 	BC_ASSERT_PTR_NOT_NULL(client->ai_list);
@@ -989,7 +1017,7 @@ static void ipv4_and_ipv6_dns_server_engine(unsigned char dns_engine) {
 	timeout = belle_sip_stack_get_dns_timeout(client->stack);
 	set_custom_resolv_conf(client->stack, nameservers);
 	client->resolver_ctx =
-	    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_DOMAIN, SIP_PORT, AF_INET, a_resolve_done, client);
+	    belle_sip_stack_resolve_a(client->stack, IPV4_SIP_DOMAIN, SIP_PORT, AF_INET, FALSE, a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, timeout));
 	BC_ASSERT_PTR_NOT_EQUAL(client->ai_list, NULL);
@@ -1013,6 +1041,156 @@ static void ipv4_and_ipv6_dns_server(void) {
 #endif /* HAVE_DNS_SERVICE */
 }
 
+typedef struct {
+	const char *dst;
+	const char *src;
+} happy_eyeball_input_t;
+
+typedef struct {
+	happy_eyeball_input_t input[8];
+	const char *expected_order[8];
+} happy_eyeball_test_case_t;
+
+static const happy_eyeball_test_case_t *current_happy_eyeball_test_case;
+
+static void ai_to_str(const struct addrinfo *ai, char *buf, size_t n) {
+	if (ai->ai_family == AF_INET) {
+		inet_ntop(AF_INET, &((struct sockaddr_in *)ai->ai_addr)->sin_addr, buf, n);
+	} else {
+		inet_ntop(AF_INET6, &((struct sockaddr_in6 *)ai->ai_addr)->sin6_addr, buf, n);
+	}
+}
+
+static bool_t happy_eyeball_test_get_source(const struct addrinfo *ai, struct in6_addr *src) {
+	char ai_str[INET6_ADDRSTRLEN];
+	ai_to_str(ai, ai_str, sizeof(ai_str));
+	for (const happy_eyeball_input_t *input = current_happy_eyeball_test_case->input; input->dst; input++) {
+		if (strcmp(input->dst, ai_str) == 0) {
+			if (!input->src) {
+				return FALSE;
+			}
+			return (inet_pton(AF_INET6, input->src, src) == 1) ? TRUE : FALSE;
+		}
+	}
+	return FALSE;
+}
+
+static struct addrinfo *make_ai(const char *s) {
+	struct addrinfo *ai = belle_sip_malloc(sizeof(struct addrinfo));
+	if (strchr(s, ':')) {
+		struct sockaddr_in6 *a = belle_sip_malloc(sizeof(struct sockaddr_in6));
+		a->sin6_family = AF_INET6;
+		inet_pton(AF_INET6, s, &a->sin6_addr);
+		ai->ai_family = AF_INET6;
+		ai->ai_addr = (struct sockaddr *)a;
+		ai->ai_addrlen = sizeof(struct sockaddr_in6);
+	} else {
+		struct sockaddr_in *a = belle_sip_malloc(sizeof(struct sockaddr_in));
+		a->sin_family = AF_INET;
+		inet_pton(AF_INET, s, &a->sin_addr);
+		ai->ai_family = AF_INET;
+		ai->ai_addr = (struct sockaddr *)a;
+		ai->ai_addrlen = sizeof(struct sockaddr_in);
+	}
+	return ai;
+}
+
+static void free_ai_list(struct addrinfo *ai) {
+	while (ai) {
+		struct addrinfo *next = ai->ai_next;
+		belle_sip_free(ai->ai_addr);
+		belle_sip_free(ai);
+		ai = next;
+	}
+}
+
+// v4 sources are written v4-mapped
+static const happy_eyeball_test_case_t happy_eyeball_test_cases[] = {
+    // empty list
+    {{{NULL, NULL}}, {NULL}},
+
+    // single address
+    {{{"2001:db8::1", "2001:db8::10"}}, {"2001:db8::1"}},
+
+    // IPv4-only host: v6 unreachable. IPv4 addresses are stored v4-mapped in AF_INET6 entries, as
+    // returned by getaddrinfo() with AI_V4MAPPED, as in the real dual resolver.
+    {{{"2001:db8::1", NULL},
+      {"::ffff:198.51.100.7", "::ffff:192.0.2.10"},
+      {"2001:db8::2", NULL},
+      {"::ffff:192.0.2.1", "::ffff:192.0.2.10"}},
+     {"::ffff:192.0.2.1", "2001:db8::1", "::ffff:198.51.100.7", "2001:db8::2"}},
+
+    // rule 2: scope match (IPv4 link-local vs global)
+    {{{"169.254.1.1", "::ffff:192.0.2.10"}, {"192.0.2.1", "::ffff:192.0.2.10"}}, {"192.0.2.1", "169.254.1.1"}},
+
+    // rule 5: label match (ULA-only host)
+    {{{"2001:db8::1", "fd00::10"}, {"fd00::5", "fd00::10"}}, {"fd00::5", "2001:db8::1"}},
+
+    // rule 6: native beats 6to4
+    {{{"2002:c000:204::1", "2002:c000:204::10"}, {"2001:db8::1", "2001:db8::10"}}, {"2001:db8::1", "2002:c000:204::1"}},
+
+    // rule 8: smaller scope preferred
+    {{{"2001:db8::1", "2001:db8::10"}, {"fe80::1", "fe80::10"}}, {"fe80::1", "2001:db8::1"}},
+
+    // IPv4 only, native AF_INET entries: rule 9 reorders, interleave is a no-op
+    {{{"198.51.100.7", "::ffff:192.0.2.10"}, {"192.0.2.1", "::ffff:192.0.2.10"}}, {"192.0.2.1", "198.51.100.7"}},
+
+    // dual-stack: v6 preferred, rule 9 within each family, IPv4 stored v4-mapped (as with AI_V4MAPPED):
+    // the interleave must still separate native IPv6 entries from v4-mapped IPv4 entries
+    {{{"::ffff:198.51.100.7", "::ffff:192.0.2.10"},
+      {"::ffff:192.0.2.1", "::ffff:192.0.2.10"},
+      {"2001:db8:2::1", "2001:db8:1::10"},
+      {"2001:db8:1::99", "2001:db8:1::10"}},
+     {"2001:db8:1::99", "::ffff:192.0.2.1", "2001:db8:2::1", "::ffff:198.51.100.7"}},
+
+    // rule 9 across IPv4 representations: a native AF_INET entry and a v4-mapped AF_INET6 entry
+    // belong to the same family class, so the longest matching prefix rule applies between them
+    {{{"::ffff:192.0.2.1", "::ffff:192.0.2.10"}, {"192.0.2.10", "::ffff:192.0.2.10"}},
+     {"192.0.2.10", "::ffff:192.0.2.1"}},
+
+    // rule 10 + interleave, IPv4 stored v4-mapped (as with AI_V4MAPPED)
+    {{{"::ffff:192.0.2.1", "::ffff:192.0.2.10"},
+      {"2001:db8:1::1", "2001:db8:1::10"},
+      {"::ffff:192.0.2.2", "::ffff:192.0.2.10"},
+      {"2001:db8:1::2", "2001:db8:1::10"},
+      {"2001:db8:1::3", "2001:db8:1::10"}},
+     {"2001:db8:1::1", "::ffff:192.0.2.1", "2001:db8:1::2", "::ffff:192.0.2.2", "2001:db8:1::3"}},
+};
+
+static void happy_eyeball_sort(void) {
+	for (size_t test_case_idx = 0;
+	     test_case_idx < (sizeof(happy_eyeball_test_cases) / sizeof(happy_eyeball_test_case_t)); test_case_idx++) {
+		const happy_eyeball_test_case_t *test_case = &happy_eyeball_test_cases[test_case_idx];
+
+		// Create the input struct addrinfo linked list
+		struct addrinfo *head = NULL;
+		struct addrinfo **tail = &head;
+		for (const happy_eyeball_input_t *input = test_case->input; input->dst; input++) {
+			*tail = make_ai(input->dst);
+			tail = &(*tail)->ai_next;
+		}
+
+		// Execute the happy eyeball sort
+		current_happy_eyeball_test_case = test_case;
+		head = belle_sip_happy_eyeball_sort(head, happy_eyeball_test_get_source);
+
+		// Check that the output is in the expected order
+		const struct addrinfo *ai = head;
+		for (size_t i = 0; test_case->expected_order[i] || ai; i++) {
+			char got[INET6_ADDRSTRLEN] = "";
+			if (ai) {
+				ai_to_str(ai, got, sizeof(got));
+				BC_ASSERT_PTR_NOT_NULL(test_case->expected_order[i]);
+				BC_ASSERT_PTR_NOT_NULL(ai);
+				BC_ASSERT_STRING_EQUAL(got, test_case->expected_order[i]);
+			}
+			ai = ai->ai_next;
+		}
+
+		free_ai_list(head);
+	}
+}
+
 #ifdef HAVE_MDNS
 static void mdns_register_callback(void *data, int error) {
 	int *register_error = (int *)data;
@@ -1032,7 +1210,7 @@ static void mdns_query_ipv4_or_ipv6(int family) {
 	BC_ASSERT_TRUE(wait_for(client->stack, &register_error, 0, 5000));
 
 	client->resolver_ctx = belle_sip_stack_resolve(client->stack, "sip", "tcp", "test.linphone.local", 5060, family,
-	                                               a_resolve_done, client);
+	                                               FALSE, a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, 10000));
 	BC_ASSERT_PTR_NOT_NULL(client->ai_list);
@@ -1063,7 +1241,7 @@ static void mdns_query_no_result(void) {
 	wait_for(client->stack, &client->resolve_done, 1, 1000);
 
 	client->resolver_ctx = belle_sip_stack_resolve(client->stack, "sip", "tcp", "test.linphone.local", 5060, AF_INET,
-	                                               a_resolve_done, client);
+	                                               FALSE, a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, 10000));
 	BC_ASSERT_PTR_NULL(client->ai_list);
@@ -1090,7 +1268,7 @@ static void mdns_query_multiple_result(void) {
 	BC_ASSERT_TRUE(wait_for(client->stack, &register_error, 0, 5000));
 
 	client->resolver_ctx = belle_sip_stack_resolve(client->stack, "sip", "tcp", "test.linphone.local", 5060, AF_INET,
-	                                               a_resolve_done, client);
+	                                               FALSE, a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, 10000));
 
@@ -1132,7 +1310,7 @@ static void mdns_queries(void) {
 	BC_ASSERT_TRUE(wait_for(client->stack, &register_error, 0, 5000));
 
 	client->resolver_ctx = belle_sip_stack_resolve(client->stack, "sip", "tcp", "test.linphone.local", 5060, AF_INET,
-	                                               a_resolve_done, client);
+	                                               FALSE, a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, 10000));
 	BC_ASSERT_PTR_NOT_NULL(client->ai_list);
@@ -1141,7 +1319,7 @@ static void mdns_queries(void) {
 	wait_for(client->stack, &client->resolve_done, 1, 5000); // Wait 5 seconds
 
 	client->resolver_ctx = belle_sip_stack_resolve(client->stack, "sip", "tcp", "test.linphone.local", 5060, AF_INET,
-	                                               a_resolve_done, client);
+	                                               FALSE, a_resolve_done, client);
 	BC_ASSERT_PTR_NOT_NULL(client->resolver_ctx);
 	BC_ASSERT_TRUE(wait_for(client->stack, &client->resolve_done, 1, 10000));
 	BC_ASSERT_PTR_NOT_NULL(client->ai_list);
@@ -1161,8 +1339,10 @@ static test_t resolver_tests[] = {
     TEST_NO_TAG("A query (IPv4) with AI_V4MAPPED results", ipv4_a_query_with_v4mapped_results),
     TEST_NO_TAG("Local query", local_query),
     TEST_NO_TAG("AAAA query (IPv6)", ipv6_aaaa_query),
-    TEST_NO_TAG("SRV query", srv_query),
-    TEST_NO_TAG("SRV + A query", srv_a_query),
+    TEST_NO_TAG("SRV query for SIP", srv_query_for_sip),
+    TEST_NO_TAG("SRV query for TURN", srv_query_for_turn),
+    TEST_NO_TAG("SRV + A query for SIP", srv_a_query_for_sip),
+    TEST_NO_TAG("SRV + A query for TURN", srv_a_query_for_turn),
     TEST_NO_TAG("SRV + A query with no SRV result", srv_a_query_no_srv_result),
     TEST_NO_TAG("Non working SRV + A query", non_working_srv_a_query),
     TEST_NO_TAG("Local SRV+A query", local_full_query),
@@ -1178,6 +1358,7 @@ static test_t resolver_tests[] = {
     TEST_NO_TAG("SRV + A query cancelled", srv_a_query_cancelled),
     TEST_NO_TAG("AAAA query cancelled", aaaa_query_cancelled),
     TEST_NO_TAG("A query in time out cancelled", timeout_query_cancelled),
+    TEST_NO_TAG("Happy eyeball sort", happy_eyeball_sort),
 #ifdef HAVE_MDNS
     TEST_NO_TAG("MDNS query", mdns_query),
     TEST_NO_TAG("MDNS query with ipv6", mdns_query_ipv6),

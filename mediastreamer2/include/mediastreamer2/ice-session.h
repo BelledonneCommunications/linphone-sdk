@@ -91,14 +91,6 @@ public:
 	void chooseDefaultLocalCandidates() const;
 
 	/**
-	 * Choose the default remote candidates of an ICE session.
-	 * This function SHOULD not be used. Instead, the default remote candidates MUST be defined as default
-	 * when creating them with IceCheckList::addRemoteCandidate().
-	 * However, this function is used by mediastream for testing purpose.
-	 */
-	void chooseDefaultRemoteCandidates() const;
-
-	/**
 	 * Compute the foundations of the local candidates of an ICE session.
 	 * This function is to be called at the end of the local candidates gathering process, before sending
 	 * the SDP to the remote agent.
@@ -152,10 +144,10 @@ public:
 
 	/**
 	 * Gather ICE local candidates for an ICE session.
-	 * @param stunServerAddressMap The STUN server address for each transport.
+	 * @param stunServerAddressMap The list of STUN server addresses to try for each transport.
 	 * @return true if the gathering is in progress, false if no gathering is happening.
 	 */
-	bool gatherCandidates(const std::map<TurnTransport, SockAddr> &stunServerAddressMap);
+	bool gatherCandidates(const std::map<TurnTransport, std::list<SockAddr>> &stunServerAddressMap);
 
 	/**
 	 * Tell the average round trip time during the gathering process for an ICE session in milliseconds.
@@ -344,6 +336,8 @@ public:
 		mStunAuthListener = listener;
 	}
 
+	void setTurnAllocateTimeout(std::chrono::milliseconds timeout);
+
 	/**
 	 * Set TURN CN when using TLS.
 	 * @param cn The CN.
@@ -355,6 +349,24 @@ public:
 	 * @param rootCertificatePath The path of the root certificate.
 	 */
 	void setTurnRootCertificatePath(const std::string &rootCertificatePath) const;
+
+	/**
+	 * Simulate late TURN allocate response from the TURN server.
+	 * @param nbLateTurnAllocateResponses The number of late TURN allocate responses to simulate.
+	 * NOTICE: This method is only to be used for tests.
+	 */
+	void simulateLateTurnAllocateResponse(uint8_t nbLateTurnAllocateResponses) {
+		mNbSimulatedLateTurnAllocateResponses = nbLateTurnAllocateResponses;
+	}
+
+	/**
+	 * Simulate connection failures to the TURN server.
+	 * @param nbConnectionFailures The number of connection failures to simulate.
+	 * NOTICE: This method is only to be used for tests.
+	 */
+	void simulateTurnServerConnectionFailure(uint8_t nbConnectionFailures) {
+		mNbSimulatedTurnServerConnectionFailures = nbConnectionFailures;
+	}
 
 	/**
 	 * Pair the local and the remote candidates for an ICE session and start sending connectivity checks.
@@ -389,12 +401,18 @@ private:
 	[[nodiscard]] size_t getMaxConnectivityChecks() const {
 		return mMaxConnectivityChecks;
 	}
-
+	[[nodiscard]] uint8_t getNbSimulatedLateTurnAllocateResponses() const {
+		return mNbSimulatedLateTurnAllocateResponses;
+	}
+	[[nodiscard]] uint8_t getNbSimulatedTurnServerConnectionFailures() const {
+		return mNbSimulatedTurnServerConnectionFailures;
+	}
 	[[nodiscard]] StunAuthListener *getStunAuthListener() const {
 		return mStunAuthListener;
 	}
+	// Used only for STUN. For TURN, the server sockaddr is taken from the TurnTransportContext.
 	[[nodiscard]] std::optional<SockAddr> getStunServerSockAddr(TurnTransport transport) const;
-	[[nodiscard]] const std::map<TurnTransport, SockAddr> &getStunServerSockAddrMap() const {
+	[[nodiscard]] const std::map<TurnTransport, std::list<SockAddr>> &getStunServerSockAddrMap() const {
 		return mStunServerSockAddrMap;
 	}
 	[[nodiscard]] std::chrono::milliseconds getTa() const {
@@ -402,6 +420,9 @@ private:
 	}
 	[[nodiscard]] uint64_t getTieBreaker() const {
 		return mTieBreaker;
+	}
+	[[nodiscard]] std::chrono::milliseconds getTurnAllocateTimeout() const {
+		return mTurnAllocateTimeout;
 	}
 	[[nodiscard]] std::set<TurnTransport> getTurnTransports() const;
 	[[nodiscard]] bool isForcedRelayEnabled() const {
@@ -445,8 +466,9 @@ private:
 	    kIceDefaultTaDuration;                        /**< Duration of timer for sending connectivity checks in ms */
 	OrtpEventType mEventType = 0;                     /** Value of the event to send */
 	std::chrono::steady_clock::time_point mEventTime; /**< Time when an event must be sent */
-	std::map<TurnTransport, SockAddr> mStunServerSockAddrMap; /**< STUN server address for each transport, to use for
-	                                                             the candidates gathering process */
+	std::map<TurnTransport, std::list<SockAddr>>
+	    mStunServerSockAddrMap; /**< List of STUN server addresses for each transport, to
+	                    use for the candidates gathering process */
 	std::chrono::steady_clock::time_point mGatheringStartTs;
 	std::chrono::steady_clock::time_point mGatheringEndTs;
 	std::chrono::steady_clock::time_point mConnectivityChecksStartTs;
@@ -463,6 +485,9 @@ private:
 	bool mShortTurnRefresh = false;           /**< Short TURN refresh for tests */
 	bool mDefaultCandidatesPreferIpv6 = true; /** < Whether ipv6 candidates should be preferred compared to their ipv4
 	                                          equivalent as "default candidate" */
+	std::chrono::milliseconds mTurnAllocateTimeout = kIceDefaultTurnAllocateTimeout;
+	uint8_t mNbSimulatedTurnServerConnectionFailures = 0;
+	uint8_t mNbSimulatedLateTurnAllocateResponses = 0;
 };
 
 } // namespace mediastreamer::nat

@@ -62,6 +62,8 @@ public:
 	bool turn_tcp = false;
 	bool turn_tls = false;
 	bool wrong_password = false;
+	bool simulated_turn_server_connection_failures = false;
+	bool simulated_late_turn_allocate_response = false;
 	LinphoneMediaEncryption mode = LinphoneMediaEncryptionNone;
 };
 } // namespace
@@ -152,6 +154,9 @@ static void configure_nat_policy(
 		linphone_nat_policy_enable_tls_turn_transport(nat_policy, turn_tls ? TRUE : FALSE);
 	} else {
 		linphone_nat_policy_enable_stun(nat_policy, TRUE);
+		// Ignore Scheme if TURN is not enabled because the FlexAPI configuration returns an URI with the "turn:" scheme
+		// and we want to use STUN
+		linphone_nat_policy_set_ignore_scheme_from_configuration(nat_policy, TRUE);
 	}
 	linphone_core_set_nat_policy(lc, nat_policy);
 	linphone_nat_policy_unref(nat_policy);
@@ -217,6 +222,30 @@ static void check_turn_context_other_statistics(const TurnContext *turnContext1,
 	}
 }
 
+static void check_turn_context_nb_connection_failures(const TurnContext *turnContext1,
+                                                      const TurnContext *turnContext2,
+                                                      const TurnTransport turnTransport,
+                                                      const bool turnTransportEnabled) {
+	if (turnTransportEnabled) {
+		const auto *turnTransportContext1 = turnContext1->getTransportContext(turnTransport);
+		const auto *turnTransportContext2 = turnContext2->getTransportContext(turnTransport);
+		BC_ASSERT_TRUE(turnTransportContext1->getStatistics().nbConnectionFailure > 0);
+		BC_ASSERT_TRUE(turnTransportContext2->getStatistics().nbConnectionFailure > 0);
+	}
+}
+
+static void check_turn_context_nb_deallocation_success(const TurnContext *turnContext1,
+                                                       const TurnContext *turnContext2,
+                                                       const TurnTransport turnTransport,
+                                                       const bool turnTransportEnabled) {
+	if (turnTransportEnabled) {
+		const auto *turnTransportContext1 = turnContext1->getTransportContext(turnTransport);
+		const auto *turnTransportContext2 = turnContext2->getTransportContext(turnTransport);
+		BC_ASSERT_TRUE(turnTransportContext1->getStatistics().nbSuccessfulDeallocation > 0);
+		BC_ASSERT_TRUE(turnTransportContext2->getStatistics().nbSuccessfulDeallocation > 0);
+	}
+}
+
 static void check_turn_context_statistics(const TurnContext *turnContext1,
                                           const TurnContext *turnContext2,
                                           const CallConfig *config) {
@@ -242,6 +271,14 @@ static void check_turn_context_statistics(const TurnContext *turnContext1,
 		                                    possiblySuccessfulTransports);
 		check_turn_context_other_statistics(turnContext1, turnContext2, TurnTransport::Tls, config->turn_tls,
 		                                    possiblySuccessfulTransports);
+	}
+	if (config->simulated_turn_server_connection_failures) {
+		check_turn_context_nb_connection_failures(turnContext1, turnContext2, TurnTransport::Tcp, config->turn_tcp);
+		check_turn_context_nb_connection_failures(turnContext1, turnContext2, TurnTransport::Tls, config->turn_tls);
+	}
+	if (config->simulated_late_turn_allocate_response) {
+		check_turn_context_nb_deallocation_success(turnContext1, turnContext2, TurnTransport::Tcp, config->turn_tcp);
+		check_turn_context_nb_deallocation_success(turnContext1, turnContext2, TurnTransport::Tls, config->turn_tls);
 	}
 }
 
@@ -279,6 +316,14 @@ static void ice_turn_call_base(const CallConfig *config) {
 		linphone_core_enable_short_turn_refresh(marie->lc, TRUE);
 		linphone_core_enable_short_turn_refresh(pauline->lc, TRUE);
 		expected_ice_state = LinphoneIceStateRelayConnection;
+	}
+	if (config->simulated_turn_server_connection_failures) {
+		linphone_core_simulate_turn_server_connection_failures(marie->lc, 1);
+		linphone_core_simulate_turn_server_connection_failures(pauline->lc, 1);
+	}
+	if (config->simulated_late_turn_allocate_response) {
+		linphone_core_simulate_late_turn_allocate_response(marie->lc, 1);
+		linphone_core_simulate_late_turn_allocate_response(pauline->lc, 1);
 	}
 	if (config->rtcp_mux_enabled) {
 		linphone_config_set_int(linphone_core_get_config(marie->lc), "rtp", "rtcp_mux", 1);
@@ -550,6 +595,32 @@ static void relayed_ice_turn_call_with_udp_tcp_tls() {
 	ice_turn_call_base(&cfg);
 }
 
+// This test requires that the DNS query for the TURN server returns at least two addresses, as we will simulate an
+// error for the first address, and validate that the fallback to the second one is working.
+static void relayed_ice_turn_call_with_tcp_connection_failure() {
+	CallConfig cfg{};
+	cfg.forced_relay = true;
+	cfg.caller_turn_enabled = true;
+	cfg.callee_turn_enabled = true;
+	cfg.turn_udp = false;
+	cfg.turn_tcp = true;
+	cfg.simulated_turn_server_connection_failures = true;
+	ice_turn_call_base(&cfg);
+}
+
+// This test requires that the DNS query for the TURN server returns at least two addresses, as we will simulate an
+// error for the first address, and validate that the fallback to the second one is working.
+static void relayed_ice_turn_call_with_tcp_late_allocate_response() {
+	CallConfig cfg{};
+	cfg.forced_relay = true;
+	cfg.caller_turn_enabled = true;
+	cfg.callee_turn_enabled = true;
+	cfg.turn_udp = false;
+	cfg.turn_tcp = true;
+	cfg.simulated_late_turn_allocate_response = true;
+	ice_turn_call_base(&cfg);
+}
+
 #ifdef VIDEO_ENABLED
 static void relayed_video_ice_turn_call() {
 	CallConfig cfg{};
@@ -716,7 +787,7 @@ static void ice_turn_dtls_call(const CallConfig *config) {
 
 	BC_ASSERT_TRUE(wait_for(pauline->lc, marie->lc, &pauline->stat.number_of_LinphoneCallStreamsRunning, 1));
 	BC_ASSERT_TRUE(wait_for(pauline->lc, marie->lc, &marie->stat.number_of_LinphoneCallStreamsRunning, 1));
-	liblinphone_tester_check_ice_default_candidates(marie, TesterIceCandidateRelay, pauline, TesterIceCandidateSflrx);
+	liblinphone_tester_check_ice_default_candidates(marie, TesterIceCandidateRelay, pauline, TesterIceCandidateRelay);
 
 	/* Wait for the ICE reINVITE to complete */
 	BC_ASSERT_TRUE(wait_for(pauline->lc, marie->lc, &pauline->stat.number_of_LinphoneCallStreamsRunning, 2));
@@ -772,7 +843,15 @@ static test_t stun_tests[] = {
     TEST_TWO_TAGS("Relayed ICE+TURN TLS call to ICE with SRTP", relayed_ice_turn_tls_to_ice_with_srtp, "ICE", "TURN"),
     TEST_TWO_TAGS("Relayed ICE+TURN call to ICE with DTLS-SRTP", relayed_ice_turn_to_ice_with_dtls_srtp, "ICE", "TURN"),
     TEST_TWO_TAGS(
-        "Relayed ICE+TURN relayed call with DTLS-SRTP", relayed_ice_turn_to_turn_with_dtls_srtp, "ICE", "TURN")};
+        "Relayed ICE+TURN relayed call with DTLS-SRTP", relayed_ice_turn_to_turn_with_dtls_srtp, "ICE", "TURN"),
+    TEST_TWO_TAGS("Relayed ICE+TURN call with TCP, connection failure",
+                  relayed_ice_turn_call_with_tcp_connection_failure,
+                  "ICE",
+                  "TURN"),
+    TEST_TWO_TAGS("Relayed ICE+TURN call with TCP, late allocate response",
+                  relayed_ice_turn_call_with_tcp_late_allocate_response,
+                  "ICE",
+                  "TURN")};
 
 test_suite_t stun_test_suite = {
     "Stun",     nullptr, nullptr, liblinphone_tester_before_each, liblinphone_tester_after_each, std::size(stun_tests),

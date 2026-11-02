@@ -144,9 +144,9 @@ private:
 	                                     std::string &addr,
 	                                     int &port);
 	[[nodiscard]] static const struct addrinfo *getIcePreferredStunServerAddrinfo(const struct addrinfo *ai);
-	[[nodiscard]] static std::map<mediastreamer::nat::TurnTransport, mediastreamer::nat::SockAddr>
-	getIcePreferredStunServerSockAddrMap(const std::map<mediastreamer::nat::TurnTransport, const struct addrinfo *> &aiMap);
 
+	[[nodiscard]] std::map<mediastreamer::nat::TurnTransport, std::list<mediastreamer::nat::SockAddr>>
+	getStunServerSockAddrMap(const std::map<mediastreamer::nat::TurnTransport, const struct addrinfo *> &aiMap) const;
 	[[nodiscard]] MediaSessionPrivate &getMediaSessionPrivate() const;
 	[[nodiscard]] LinphoneCore *getCCore() const;
 	void updateLocalMediaDescriptionFromIce(std::shared_ptr<SalMediaDescription> &desc) const;
@@ -165,8 +165,8 @@ private:
 	void deleteSession();
 	void checkSession(mediastreamer::nat::IceRole role, bool preferIpv6DefaultCandidates);
 	[[nodiscard]] GatheringStatus gatherIceCandidates();
-	[[nodiscard]] GatheringStatus
-	gatherSflrxIceCandidates(const std::map<mediastreamer::nat::TurnTransport, const struct addrinfo *> &stunServerAiMap);
+	[[nodiscard]] GatheringStatus gatherSflrxIceCandidates(
+	    const std::map<mediastreamer::nat::TurnTransport, const struct addrinfo *> &stunServerAiMap);
 	[[nodiscard]] int gatherLocalCandidates() const;
 	void addPredefinedSflrxCandidates(const std::shared_ptr<NatPolicy> &natPolicy) const;
 	void chooseDefaultCandidates(const OfferAnswerContext &ctx) const;

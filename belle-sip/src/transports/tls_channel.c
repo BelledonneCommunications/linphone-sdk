@@ -421,7 +421,7 @@ static int tls_channel_connect(belle_sip_channel_t *obj, const struct addrinfo *
 		/*assume ai family is the same*/
 		channel->http_proxy_resolver_ctx =
 		    belle_sip_stack_resolve_a(obj->stack, obj->stack->http_proxy_host, obj->stack->http_proxy_port,
-		                              obj->ai_family, http_proxy_res_done, obj);
+		                              obj->ai_family, FALSE, http_proxy_res_done, obj);
 		if (channel->http_proxy_resolver_ctx) belle_sip_object_ref(channel->http_proxy_resolver_ctx);
 		return 0;
 	} else {

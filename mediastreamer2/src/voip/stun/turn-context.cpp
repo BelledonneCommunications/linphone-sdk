@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <optional>
 #include <stdexcept>
 
@@ -40,14 +41,131 @@ void TurnTransportContext::allowPeerAddress(const StunAddress &address) {
 	mStatistics.nbSuccessfulCreatePermission++;
 }
 
+void TurnTransportContext::checkTurnAllocateTimeout(std::chrono::steady_clock::time_point currentTime) {
+	const auto currentClient = getClient(mServerSockAddr);
+	if ((currentClient != nullptr) && currentClient->isConnectionFailed()) {
+		connectToNextServer();
+	}
+
+	// When we get connected to a server, execute the "onConnect" action
+	for (const auto &entry : mTurnClients) {
+		const auto sockAddr = entry.first;
+		const auto &client = entry.second;
+		if (client->connected() && (mContext->mOnConnect != nullptr) && !mOnConnectExecuted[sockAddr]) {
+			mContext->mOnConnect(mTransport, sockAddr);
+			mOnConnectExecuted[sockAddr] = true;
+		}
+	}
+
+	if (!mTurnConnectAndAllocateStartTime) {
+		// No more TURN server to try
+		return;
+	}
+
+	if ((mContext->mTurnAllocateTimeout.count() != 0) &&
+	    (currentTime > (mTurnConnectAndAllocateStartTime.value() + mContext->mTurnAllocateTimeout))) {
+		connectToNextServer();
+	}
+}
+
+void TurnTransportContext::connect() {
+	switch (mTransport) {
+		case TurnTransport::Udp:
+		default:
+			mTurnClients[mServerSockAddr] = std::make_shared<TurnUdpClient>(mContext);
+			break;
+		case TurnTransport::Tcp:
+			mTurnClients[mServerSockAddr] = std::make_shared<TurnTcpClient>(mContext, mServerSockAddr);
+			break;
+		case TurnTransport::Tls:
+			mTurnClients[mServerSockAddr] = std::make_shared<TurnTlsClient>(mContext, mServerSockAddr);
+			break;
+	}
+	mTurnClients[mServerSockAddr]->connect();
+	mTurnConnectAndAllocateStartTime = std::chrono::steady_clock::now();
+}
+
+void TurnTransportContext::disconnectUnusedServer(const SockAddr &serverSockAddr) {
+	if (serverSockAddr != mServerSockAddr) {
+		mTurnClients.erase(serverSockAddr);
+	}
+}
+
+std::optional<SockAddr>
+TurnTransportContext::findServerSockAddr(const std::function<bool(const SockAddr &serverSockAddr)> &checkFunc) const {
+	for (const auto &[sockAddr, _client] : mTurnClients) {
+		if (checkFunc(sockAddr)) {
+			return sockAddr;
+		}
+	}
+	return std::nullopt;
+}
+
+std::optional<std::string> TurnTransportContext::getNonce(const SockAddr &serverSockAddr) const {
+	try {
+		return mNonces.at(serverSockAddr);
+	} catch (std::out_of_range &) {
+		return std::nullopt;
+	}
+}
+
+std::optional<std::string> TurnTransportContext::getRealm(const SockAddr &serverSockAddr) const {
+	try {
+		return mRealms.at(serverSockAddr);
+	} catch (std::out_of_range &) {
+		return std::nullopt;
+	}
+}
+
+void TurnTransportContext::giveUpUnusedConnections() {
+	// Check if some connections failed, or are not connected yet, in which cases, remove the corresponding TURN clients
+	for (auto it = mTurnClients.begin(); it != mTurnClients.end();) {
+		const auto &[sockAddr, client] = *it;
+		if (!client->running() || !client->connected()) {
+			mTurnClients.erase(it++);
+			mStatistics.nbConnectionFailure++;
+		} else {
+			++it;
+		}
+	}
+}
+
+void TurnTransportContext::setNonce(const SockAddr &serverSockAddr, const std::string &nonce) {
+	mNonces[serverSockAddr] = nonce;
+}
+
+void TurnTransportContext::setRealm(const SockAddr &serverSockAddr, const std::string &realm) {
+	mRealms[serverSockAddr] = realm;
+}
+
 void TurnTransportContext::setState(const State state) {
 	mState = state;
 	BCTBX_SLOGM << "TurnTransportContext::setState: context=" << mContext << ", type=" << mContext->getTypeStr()
 	            << ", transport=" << turnTransportAsString(mTransport) << ", state=" << getStateStr();
 	if (state == State::AllocationCreated) {
+		// Stop iteration over all the possible stun server addresses
+		mTurnConnectAndAllocateStartTime = std::nullopt;
 		mStatistics.nbSuccessfulAllocate++;
 	} else if (state == State::ChannelBound) {
 		mStatistics.nbSuccessfulChannelBind++;
+	}
+}
+
+void TurnTransportContext::connectToNextServer() {
+	// Try to connect to the next server
+	if (useNextServerSockAddr()) {
+		connect();
+	} else {
+		// Stop trying as there is no server sockaddr left
+		mTurnConnectAndAllocateStartTime = std::nullopt;
+	}
+}
+
+std::shared_ptr<TurnClient> TurnTransportContext::getClient(const SockAddr &serverSockAddr) const {
+	try {
+		return mTurnClients.at(serverSockAddr);
+	} catch (std::out_of_range &) {
+		return nullptr;
 	}
 }
 
@@ -62,6 +180,15 @@ std::string TurnTransportContext::getStateStr() const {
 bool TurnTransportContext::isPeerAddressAllowed(const StunAddress &address) const {
 	return std::any_of(mAllowedPeerAddresses.begin(), mAllowedPeerAddresses.end(),
 	                   [address](const auto &stunAddress) { return address == stunAddress; });
+}
+
+bool TurnTransportContext::useNextServerSockAddr() {
+	if (mServerSockAddrList.empty()) {
+		return false;
+	}
+	mServerSockAddr = mServerSockAddrList.front();
+	mServerSockAddrList.pop_front();
+	return true;
 }
 
 TurnContext::TurnContext(const Type type, RtpSession *rtpSession) : mRtpSession(rtpSession), mType(type) {
@@ -81,21 +208,14 @@ bool TurnContext::allStatesAreIdle() const {
 	                    });
 }
 
-void TurnContext::connect() {
-	for (auto &[transport, transportContext] : mTransportContextMap) {
-		switch (transport) {
-			case TurnTransport::Udp:
-			default:
-				transportContext.mTurnClient = std::make_shared<TurnUdpClient>(this);
-				break;
-			case TurnTransport::Tcp:
-				transportContext.mTurnClient = std::make_shared<TurnTcpClient>(this);
-				break;
-			case TurnTransport::Tls:
-				transportContext.mTurnClient = std::make_shared<TurnTlsClient>(this);
-				break;
-		}
-		transportContext.mTurnClient->connect();
+void TurnContext::connect(
+    const std::function<void(TurnTransport transport, const SockAddr &serverSockAddr)> &onConnect) {
+	mOnConnect = onConnect;
+	for (auto &[_transport, transportContext] : mTransportContextMap) {
+		transportContext.connect();
+	}
+	if (mNbSimulatedConnectionFailures > 0) {
+		mNbSimulatedConnectionFailures--;
 	}
 }
 
@@ -119,7 +239,7 @@ TurnTransportContext *TurnContext::getTransportContext(const TurnTransport trans
 	}
 }
 
-void TurnContext::setServerAddresses(const std::map<TurnTransport, SockAddr> &serverSockAddrMap) {
+void TurnContext::setServerAddresses(const std::map<TurnTransport, std::list<SockAddr>> &serverSockAddrMap) {
 	for (const auto transport : {TurnTransport::Udp, TurnTransport::Tcp, TurnTransport::Tls}) {
 		const auto it = serverSockAddrMap.find(transport);
 		if (it == serverSockAddrMap.end()) {
@@ -134,12 +254,16 @@ void TurnContext::setServerAddresses(const std::map<TurnTransport, SockAddr> &se
 		}
 		// The media sockets are bound in IPv6 so convert the TURN server destination address to IPv6 so that we do not
 		// get errors on MacOS
-		const auto sockAddr = serverSockAddrMap.at(transport);
-		if ((sockAddr.getFamily() == AF_INET) && (mRtpSession->rtp.gs.sockfamily == AF_INET6)) {
-			transportContext->mServerSockAddr = sockAddr.ipv4ToIpv6();
-		} else {
-			transportContext->mServerSockAddr = sockAddr;
+		transportContext->mServerSockAddrList.clear();
+		const auto &sockAddrList = serverSockAddrMap.at(transport);
+		for (const auto &sockAddr : sockAddrList) {
+			if ((sockAddr.getFamily() == AF_INET) && (mRtpSession->rtp.gs.sockfamily == AF_INET6)) {
+				transportContext->mServerSockAddrList.push_back(sockAddr.ipv4ToIpv6());
+			} else {
+				transportContext->mServerSockAddrList.push_back(sockAddr);
+			}
 		}
+		std::ignore = transportContext->useNextServerSockAddr();
 	}
 }
 
@@ -148,7 +272,31 @@ std::shared_ptr<TurnClient> TurnContext::getTurnClient(TurnTransport transport) 
 	if (turnTransportContext == nullptr) {
 		return nullptr;
 	}
-	return turnTransportContext->mTurnClient;
+	return getTurnClient(transport, turnTransportContext->mServerSockAddr);
+}
+
+std::shared_ptr<TurnClient> TurnContext::getTurnClient(TurnTransport transport, const SockAddr &toAddr) const {
+	const auto *turnTransportContext = getTransportContext(transport);
+	if (turnTransportContext == nullptr) {
+		return nullptr;
+	}
+	try {
+		return turnTransportContext->mTurnClients.at(toAddr);
+	} catch (std::out_of_range &) {
+		return nullptr;
+	}
+}
+
+std::vector<std::shared_ptr<TurnClient>> TurnContext::getTurnClients(TurnTransport transport) const {
+	std::vector<std::shared_ptr<TurnClient>> clients;
+	const auto *turnTransportContext = getTransportContext(transport);
+	if (turnTransportContext == nullptr) {
+		return clients;
+	}
+	for (const auto &[_sockaddr, client] : turnTransportContext->mTurnClients) {
+		clients.push_back(client);
+	}
+	return clients;
 }
 
 std::string TurnContext::getTypeStr() const {
@@ -164,31 +312,17 @@ bool TurnContext::rtpEndpointShouldBeSentToTurnServer(const SockAddr &toAddr, co
 	if (transportContext == nullptr) {
 		return false;
 	}
-	const auto serverSockAddr = transportContext->getServerSockAddr();
-	if (serverSockAddr.getFamily() != toAddr.getFamily()) {
-		return false;
-	}
-	if (serverSockAddr.getFamily() == AF_INET) {
-		const auto *turnServerSaIn = reinterpret_cast<const struct sockaddr_in *>(serverSockAddr.asStructSockAddr());
-		const auto *toSaIn = reinterpret_cast<const struct sockaddr_in *>(toAddr.asStructSockAddr());
-		return (turnServerSaIn->sin_port == toSaIn->sin_port) &&
-		       (turnServerSaIn->sin_addr.s_addr == toSaIn->sin_addr.s_addr);
-	}
-	if (serverSockAddr.getFamily() == AF_INET6) {
-		const auto *turnServerSaIn6 = reinterpret_cast<const struct sockaddr_in6 *>(serverSockAddr.asStructSockAddr());
-		const auto *toSaIn6 = reinterpret_cast<const struct sockaddr_in6 *>(toAddr.asStructSockAddr());
-		return (turnServerSaIn6->sin6_port == toSaIn6->sin6_port) &&
-		       (memcmp(&turnServerSaIn6->sin6_addr, &toSaIn6->sin6_addr, sizeof(toSaIn6->sin6_addr)) == 0);
-	}
-	return false;
+	return std::any_of(transportContext->mTurnClients.begin(), transportContext->mTurnClients.end(),
+	                   [toAddr](const auto &p) { return p.first == toAddr; });
 }
 
 /**
  * This method checks whether the specified source address requires to go through the TURN relay.
- * The convention is that when source address is the relay address of the TURN server, then it has to go through TURN.
- * One exception: if the address is INADDR_ANY or has family AF_UNSPEC, which means that the source address wasn't
- * specified by the originator of the packet, then the default policy of the context in mForcedRtpSendingViaRelay is
- * used. The code is a bit complex because we have to take into account that the source address is a V4 mapped address.
+ * The convention is that when source address is the relay address of the TURN server, then it has to go through
+ * TURN. One exception: if the address is INADDR_ANY or has family AF_UNSPEC, which means that the source address
+ * wasn't specified by the originator of the packet, then the default policy of the context in
+ * mForcedRtpSendingViaRelay is used. The code is a bit complex because we have to take into account that the source
+ * address is a V4 mapped address.
  */
 bool TurnContext::rtpEndpointShouldSendViaTurnRelay(const TurnTransport transport, const SockAddr &fromAddr) const {
 	const auto *transportContext = getTransportContext(transport);
@@ -229,19 +363,33 @@ bool TurnContext::rtpEndpointShouldSendViaTurnRelay(const TurnTransport transpor
 	return false;
 }
 
-int TurnContext::recvFrom(mblk_t *msg, int flags, struct sockaddr *from, socklen_t *fromLen) const {
+int TurnContext::recvFromTurnClients(
+    const TurnTransport transport, mblk_t *msg, int flags, struct sockaddr *from, socklen_t *fromLen) const {
+	auto clients = getTurnClients(transport);
 	int msgsize = 0;
+	for (const auto &client : clients) {
+		msgsize = client->recvfrom(msg, flags, from, fromLen);
+		if (msgsize != 0) {
+			return msgsize;
+		}
+	}
+	return msgsize;
+}
 
+int TurnContext::recvFromTurnClients(mblk_t *msg, int flags, struct sockaddr *from, socklen_t *fromLen) const {
+	int msgsize = recvFromTurnClients(TurnTransport::Tls, msg, flags, from, fromLen);
+	if (msgsize == 0) {
+		msgsize = recvFromTurnClients(TurnTransport::Tcp, msg, flags, from, fromLen);
+	}
+	if (msgsize == 0) {
+		msgsize = recvFromTurnClients(TurnTransport::Udp, msg, flags, from, fromLen);
+	}
+	return msgsize;
+}
+
+int TurnContext::recvFrom(mblk_t *msg, int flags, struct sockaddr *from, socklen_t *fromLen) const {
 	// Check first if we received a message from the TURN clients (with the priority: TLS - TCP - UDP)
-	if (getTurnClient(TurnTransport::Tls) != nullptr) {
-		msgsize = getTurnClient(TurnTransport::Tls)->recvfrom(msg, flags, from, fromLen);
-	}
-	if ((msgsize == 0) && (getTurnClient(TurnTransport::Tcp) != nullptr)) {
-		msgsize = getTurnClient(TurnTransport::Tcp)->recvfrom(msg, flags, from, fromLen);
-	}
-	if ((msgsize == 0) && (getTurnClient(TurnTransport::Udp) != nullptr)) {
-		msgsize = getTurnClient(TurnTransport::Udp)->recvfrom(msg, flags, from, fromLen);
-	}
+	int msgsize = recvFromTurnClients(msg, flags, from, fromLen);
 
 	// If not use the common way
 	if (msgsize == 0) {
@@ -315,7 +463,8 @@ int TurnContext::recvFrom(mblk_t *msg, int flags, struct sockaddr *from, socklen
 			BCTBX_SLOGW << "turn: Unknown address family in mRelayAddress";
 			msgsize = 0;
 		}
-		// Overwrite the source address of the packet so that it uses the peer address instead of the TURN server one
+		// Overwrite the source address of the packet so that it uses the peer address instead of the TURN server
+		// one
 		const auto peerSockAddr = peerAddress->toSockAddr();
 		*fromLen = peerSockAddr.getLen();
 		memcpy(from, peerSockAddr.asStructSockAddr(), *fromLen);
@@ -329,17 +478,19 @@ int TurnContext::recvFrom(mblk_t *msg, int flags, struct sockaddr *from, socklen
 int TurnContext::sendTo(mblk_t *msg, int flags, const struct sockaddr *to, socklen_t toLen) const {
 	auto toAddr = SockAddr(to, toLen);
 	const auto sourceAddr = SockAddr(&msg->recv_addr);
-	// msg->recv_addr is internally set to the TURN server for RTP/RTCP packets that need to go through the TURN server.
-	// However, this does not mean that the socket needs to use this address (which makes no sense). Hence, reset the
-	// recv_addr so that it is not taken into account by the transport layer.
+	// msg->recv_addr is internally set to the TURN server for RTP/RTCP packets that need to go through the TURN
+	// server. However, this does not mean that the socket needs to use this address (which makes no sense). Hence,
+	// reset the recv_addr so that it is not taken into account by the transport layer.
 	memset(&msg->recv_addr, 0, sizeof(msg->recv_addr));
 	auto transport = getTurnTransportFromMsg(msg);
 	auto *transportContext = getTransportContext(transport);
 
-	mblk_t *newMsg = nullptr; // If a new mblk_t is forged, it will have to be destroyed at the end of this function.
-	                          // 'msg' itself is freed by the caller.
+	mblk_t *newMsg = nullptr; // If a new mblk_t is forged, it will have to be destroyed at the end of this
+	                          // function. 'msg' itself is freed by the caller.
 	const int ret = static_cast<int>(msgdsize(msg));
+	std::shared_ptr<TurnClient> turnClient;
 	if (rtpEndpointShouldBeSentToTurnServer(toAddr, transport)) {
+		turnClient = getTurnClient(transport, toAddr);
 	} else if (rtpEndpointShouldSendViaTurnRelay(transport, sourceAddr)) {
 		if (transportContext->getState() >= TurnTransportContext::State::ChannelBound) {
 			// Use a TURN ChannelData message
@@ -373,9 +524,12 @@ int TurnContext::sendTo(mblk_t *msg, int flags, const struct sockaddr *to, sockl
 		transport = TurnTransport::Udp;
 	}
 
-	int subRet = 0;
-	if (getTurnClient(transport) != nullptr) {
-		subRet = getTurnClient(transport)->sendto(msg, flags, toAddr.asStructSockAddr(), toAddr.getLen());
+	int subRet;
+	if (turnClient == nullptr) {
+		turnClient = getTurnClient(transport);
+	}
+	if (turnClient != nullptr) {
+		subRet = turnClient->sendto(msg, flags, toAddr.asStructSockAddr(), toAddr.getLen());
 	} else {
 		subRet = rtp_session_sendto(mRtpSession, (mType == Type::Rtp) ? TRUE : FALSE, msg, flags,
 		                            toAddr.asStructSockAddr(), toAddr.getLen());
@@ -384,8 +538,8 @@ int TurnContext::sendTo(mblk_t *msg, int flags, const struct sockaddr *to, sockl
 	if (newMsg != nullptr) {
 		freemsg(newMsg);
 	}
-	return subRet > 0 ? ret : subRet; // The sendto() function shall not return more or less than requested. The same
-	                                  // amount, otherwise an error.
+	return subRet > 0 ? ret : subRet; // The sendto() function shall not return more or less than requested. The
+	                                  // same amount, otherwise an error.
 }
 
 TurnTransport TurnContext::getTurnTransportFromMsg(const mblk_t *msg) {

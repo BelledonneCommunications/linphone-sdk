@@ -26,6 +26,7 @@
 #include "core/core-p.h"
 #include "linphone/lpconfig.h"
 #include "linphone/wrapper_utils.h"
+#include "tester_utils.h"
 #include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -266,6 +267,16 @@ bool_t linphone_core_forced_ice_relay_enabled(const LinphoneCore *lc) {
 
 void linphone_core_enable_short_turn_refresh(LinphoneCore *lc, bool_t enable) {
 	lc->short_turn_refresh = enable;
+}
+
+void linphone_core_simulate_turn_server_connection_failures(
+    LinphoneCore *lc, const uint8_t nb_simulated_turn_server_connection_failures) {
+	lc->nb_simulated_turn_server_connection_failures = nb_simulated_turn_server_connection_failures;
+}
+
+void linphone_core_simulate_late_turn_allocate_response(LinphoneCore *lc,
+                                                        const uint8_t nb_late_turn_allocate_responses) {
+	lc->nb_simulated_late_turn_allocate_responses = nb_late_turn_allocate_responses;
 }
 
 const char *linphone_ice_state_to_string(LinphoneIceState state) {

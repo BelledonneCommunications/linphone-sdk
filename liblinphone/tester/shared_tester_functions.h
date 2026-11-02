@@ -64,13 +64,13 @@ void check_lime_ik(LinphoneCoreManager *mgr, LinphoneCall *call);
 
 typedef enum _TesterIceCandidateType {
 	TesterIceCandidateHost,
-	TesterIceCandidateSflrx,
+	TesterIceCandidateSrflx,
 	TesterIceCandidateRelay
 } TesterIceCandidateType;
-void liblinphone_tester_check_ice_default_candidates(LinphoneCoreManager *marie,
-                                                     TesterIceCandidateType marie_expected_type,
-                                                     LinphoneCoreManager *pauline,
-                                                     TesterIceCandidateType pauline_expected_type);
+void liblinphone_tester_check_ice_default_candidates(LinphoneCoreManager *cm1,
+                                                     TesterIceCandidateType expected_type1,
+                                                     LinphoneCoreManager *cm2,
+                                                     TesterIceCandidateType expected_type2);
 bool_t is_srtp_secured(LinphoneCall *call, LinphoneStreamType ctype);
 void check_media_stream(LinphoneCall *call, bool_t is_null);
 void check_local_desc_stream(LinphoneCall *call);

@@ -22,6 +22,8 @@
 #define NOMINMAX
 #endif
 
+#include <chrono>
+
 #include "bctoolbox/defs.h"
 
 #include "mediastreamer2/ice-credentials.h"
@@ -300,8 +302,9 @@ int IceService::gatherLocalCandidates() const {
 
 #if defined(__APPLE__) && TARGET_OS_MAC
 	if ((TARGET_OS_OSX || getPlatformHelpers(getCCore())->getNetworkType() == PlatformHelpers::NetworkType::Wifi) &&
-	    !hasLocalNetworkPermission(localAddrs))
+	    !hasLocalNetworkPermission(localAddrs)) {
 		return -1;
+	}
 #endif
 	const auto &streams = mStreamsGroup.getStreams();
 	for (const auto &stream : streams) {
@@ -388,11 +391,11 @@ void IceService::addPredefinedSflrxCandidates(const std::shared_ptr<NatPolicy> &
 IceService::GatheringStatus
 IceService::gatherSflrxIceCandidates(const std::map<TurnTransport, const struct addrinfo *> &stunServerAiMap) {
 	auto status = GatheringStatus::Done;
-	std::map<TurnTransport, SockAddr> stunServerSockAddrMap;
+	std::map<TurnTransport, std::list<SockAddr>> stunServerSockAddrMap;
 	if (stunServerAiMap.empty()) {
 		lWarning() << "Failed to resolve STUN server for ICE gathering, continuing without STUN";
 	} else {
-		stunServerSockAddrMap = getIcePreferredStunServerSockAddrMap(stunServerAiMap);
+		stunServerSockAddrMap = getStunServerSockAddrMap(stunServerAiMap);
 	}
 	if (stunServerSockAddrMap.empty()) {
 		lInfo() << "ICE: bypass server-reflexive candidates gathering";
@@ -406,11 +409,15 @@ IceService::gatherSflrxIceCandidates(const std::map<TurnTransport, const struct 
 		mIceSession->enableTurn(natPolicy->turnEnabled());
 		if (natPolicy->turnEnabled()) {
 			mIceSession->setTurnRootCertificatePath(linphone_core_get_root_ca(core));
-
-			char host[NI_MAXHOST];
-			int port = 0;
-			linphone_parse_host_port(server.c_str(), host, sizeof(host), &port);
-			mIceSession->setTurnCn(host);
+			mIceSession->setTurnAllocateTimeout(std::chrono::milliseconds(
+			    linphone_config_get_int(core->config, "net", "turn_allocate_timeout_ms",
+			                            static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
+			                                                 mediastreamer::nat::kIceDefaultTurnAllocateTimeout)
+			                                                 .count()))));
+			const auto stunServerUri = natPolicy->getStunServerUri();
+			if (stunServerUri.has_value()) {
+				mIceSession->setTurnCn(stunServerUri.value().mHost);
+			}
 		}
 		mIceSession->setStunAuthListener(&getMediaSessionPrivate());
 		status =
@@ -432,6 +439,8 @@ IceService::GatheringStatus IceService::gatherIceCandidates() {
 	}
 	mIceSession->enableForcedRelay(core->forced_ice_relay != FALSE);
 	mIceSession->enableShortTurnRefresh(core->short_turn_refresh != FALSE);
+	mIceSession->simulateTurnServerConnectionFailure(core->nb_simulated_turn_server_connection_failures);
+	mIceSession->simulateLateTurnAllocateResponse(core->nb_simulated_late_turn_allocate_responses);
 
 	const auto &natPolicy = getMediaSessionPrivate().getNatPolicy();
 	addPredefinedSflrxCandidates(natPolicy);
@@ -900,17 +909,24 @@ const struct addrinfo *IceService::getIcePreferredStunServerAddrinfo(const struc
 	return nullptr;
 }
 
-std::map<TurnTransport, SockAddr>
-IceService::getIcePreferredStunServerSockAddrMap(const std::map<TurnTransport, const struct addrinfo *> &aiMap) {
-	std::map<TurnTransport, SockAddr> preferredSockAddrMap;
-	for (const auto [turnTransport, ai] : aiMap) {
-		const auto *preferredAi = getIcePreferredStunServerAddrinfo(ai);
-		if (preferredAi != nullptr) {
-			preferredSockAddrMap[turnTransport] =
-			    SockAddr(preferredAi->ai_addr, static_cast<socklen_t>(preferredAi->ai_addrlen));
+std::map<TurnTransport, std::list<SockAddr>>
+IceService::getStunServerSockAddrMap(const std::map<TurnTransport, const struct addrinfo *> &aiMap) const {
+	std::map<TurnTransport, std::list<SockAddr>> sockAddrMap;
+	const auto &natPolicy = getMediaSessionPrivate().getNatPolicy();
+	for (auto [turnTransport, ai] : aiMap) {
+		if (natPolicy->turnEnabled()) {
+			while (ai != nullptr) {
+				sockAddrMap[turnTransport].emplace_back(ai->ai_addr, static_cast<socklen_t>(ai->ai_addrlen));
+				ai = ai->ai_next;
+			}
+		} else {
+			ai = getIcePreferredStunServerAddrinfo(ai);
+			if (ai != nullptr) {
+				sockAddrMap[turnTransport].emplace_back(ai->ai_addr, static_cast<socklen_t>(ai->ai_addrlen));
+			}
 		}
 	}
-	return preferredSockAddrMap;
+	return sockAddrMap;
 }
 
 void IceService::finishPrepare() {

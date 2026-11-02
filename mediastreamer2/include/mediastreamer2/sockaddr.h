@@ -36,6 +36,12 @@ public:
 	explicit SockAddr(const ortp_recv_addr *ortpRecvAddr);
 	~SockAddr() = default;
 
+	[[nodiscard]] bool operator<(const SockAddr &other) const;
+	[[nodiscard]] bool operator==(const SockAddr &other) const;
+	[[nodiscard]] bool operator!=(const SockAddr &other) const {
+		return !(*this == other);
+	}
+
 	[[nodiscard]] std::string asString() const;
 	[[nodiscard]] const struct sockaddr *asStructSockAddr() const {
 		return reinterpret_cast<const struct sockaddr *>(&mAddr);

@@ -138,6 +138,8 @@ set(BELLE_SIP_SOURCE_FILES_CXX
 	generic-uri.cc
 	message.cc
 	http-message.cc
+	stun-uri.cc
+	dns/happy_eyeball.cc
 )
 set(GRAMMAR_FILES
 	sdp/sdp_grammar.belr

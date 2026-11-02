@@ -195,3 +195,7 @@ const char *linphone_nat_policy_get_turn_configuration_endpoint(const LinphoneNa
 void linphone_nat_policy_set_turn_configuration_endpoint(LinphoneNatPolicy *policy, const char *endpoint) {
 	NatPolicy::toCpp(policy)->setTurnConfigurationEndpoint(L_C_TO_STRING(endpoint));
 }
+
+void linphone_nat_policy_set_ignore_scheme_from_configuration(LinphoneNatPolicy *policy, const bool_t ignore) {
+	NatPolicy::toCpp(policy)->ignoreSchemeFromConfiguration(ignore != FALSE);
+}

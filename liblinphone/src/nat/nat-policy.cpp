@@ -20,12 +20,16 @@
 
 #include "nat-policy.h"
 
+#include <optional>
 #include <regex>
 #include <stdexcept>
 
+#include "belle-sip/stun-uri.h"
+#include "mediastreamer2/turn-transport.h"
+
 #include "auth-info/auth-info.h"
 #include "core/core.h"
-#include "mediastreamer2/turn-transport.h"
+#include "logger/logger.h"
 #include "private.h"
 
 using namespace mediastreamer::nat;
@@ -238,65 +242,76 @@ void NatPolicy::stunServerResolved(const TurnTransport transport, belle_sip_reso
 	}
 }
 
+void NatPolicy::startResolution(const TurnTransport transport,
+                                const StunUri::Scheme scheme,
+                                const TurnTransport srvTransport,
+                                const StunUri &uri,
+                                const int family) {
+	const auto callback = [this, transport](belle_sip_resolver_results_t *results) {
+		stunServerResolved(transport, results);
+	};
+	if (uri.mPort == 0) {
+		// Use default port and perform SRV query
+		const auto port = (transport == TurnTransport::Tls)   ? sDefaultTurnTlsServerPort
+		                  : (scheme == StunUri::Scheme::Stun) ? sDefaultStunServerPort
+		                                                      : sDefaultTurnServerPort;
+		mStunResolverContexts[transport] =
+		    getCore()->getCCore()->sal->resolve(StunUri::schemeToString(scheme), turnTransportAsString(srvTransport),
+		                                        uri.mHost, port, family, true, callback);
+	} else {
+		// Perform A/AAAA queries directly
+		mStunResolverContexts[transport] =
+		    getCore()->getCCore()->sal->resolveA(uri.mHost, uri.mPort, family, true, callback);
+	}
+}
+
 bool NatPolicy::resolveStunServer() {
 	LinphoneCore *lc = getCore()->getCCore();
 
-	if (stunServerActivated() && (lc->sal != nullptr) && mStunResolverContexts.empty()) {
-		const char *service = nullptr;
-		char host[NI_MAXHOST];
-		int port = 0;
-		linphone_parse_host_port(mStunServer.c_str(), host, sizeof(host), &port);
-		if (mTurnEnabled) {
-			service = "turn";
-		} else if (mStunEnabled) {
-			service = "stun";
-		}
-		if (service != nullptr) {
-			int family = AF_INET;
-			if (linphone_core_ipv6_enabled(lc) == TRUE) {
-				family = AF_INET6;
-			}
-			lInfo() << "Starting " << service << " server resolution [" << host << "]";
-			const auto lambda = [this](belle_sip_resolver_results_t *results) {
-				this->stunServerResolved(TurnTransport::Udp, results);
-			};
-			if (port == 0) {
-				// Use default ports
-				if (mTurnEnabled) {
-					for (const auto transport : mTurnTransports) {
-						const auto turnLambda = [this, transport](belle_sip_resolver_results_t *results) {
-							this->stunServerResolved(transport, results);
-						};
-						mStunResolverContexts[transport] = lc->sal->resolve(
-						    service, turnTransportAsString(transport), host,
-						    (transport == TurnTransport::Tls) ? sDefaultTurnTlsServerPort : sDefaultTurnServerPort,
-						    family, turnLambda);
-					}
-				} else if (mStunEnabled) {
-					mStunResolverContexts[TurnTransport::Udp] =
-					    lc->sal->resolve(service, turnTransportAsString(TurnTransport::Udp), host,
-					                     sDefaultStunServerPort, family, lambda);
-				}
-			} else {
-				mStunResolverContexts[TurnTransport::Udp] = lc->sal->resolveA(host, port, family, lambda);
-			}
-			return true;
-		}
+	if (!stunServerActivated() || (lc->sal == nullptr) || !mStunResolverContexts.empty()) {
+		return false;
 	}
+
+	mStunServerUri = parseStunServerUri();
+	if (!mStunServerUri) {
+		return false;
+	}
+
+	const auto &uri = mStunServerUri.value();
+	const int family = (linphone_core_ipv6_enabled(lc) == TRUE) ? AF_INET6 : AF_INET;
+	lInfo() << "Starting " << StunUri::schemeToString(uri.mScheme) << " server resolution [" << uri.mHost << "]";
+
+	if (mTurnEnabled && ((uri.mScheme == StunUri::Scheme::Turn) || (uri.mScheme == StunUri::Scheme::Turns))) {
+		for (const auto transport : uri.mTransports) {
+			// SRV queries for the TLS transport are performed with the TCP transport of the "turns" scheme.
+			auto scheme = uri.mScheme;
+			if ((uri.mScheme == StunUri::Scheme::Turn) && (transport == TurnTransport::Tls)) {
+				scheme = StunUri::Scheme::Turns;
+			}
+			const auto srvTransport = (transport == TurnTransport::Tls) ? TurnTransport::Tcp : transport;
+			startResolution(transport, scheme, srvTransport, uri, family);
+		}
+		return !uri.mTransports.empty();
+	}
+	if (mStunEnabled && (uri.mScheme == StunUri::Scheme::Stun)) {
+		startResolution(TurnTransport::Udp, uri.mScheme, TurnTransport::Udp, uri, family);
+		return true;
+	}
+
 	return false;
 }
 
 std::map<TurnTransport, const struct addrinfo *> NatPolicy::getStunServerAddrinfo() {
 	/*
-	 * It is critical not to block for a long time if it can't be resolved, otherwise this stucks the main thread when
-	 * making a call. On the contrary, a fully asynchronous call initiation is complex to develop. The compromise is
-	 * then:
+	 * It is critical not to block for a long time if it can't be resolved, otherwise this stucks the main thread
+	 * when making a call. On the contrary, a fully asynchronous call initiation is complex to develop. The
+	 * compromise is then:
 	 *  - have a cache of the stun server addrinfo
 	 *  - this cached value is returned when it is non-null
 	 *  - an asynchronous resolution is asked each time this function is called to ensure frequent refreshes of the
 	 * cached value.
-	 *  - if no cached value exists, block for a short time; this case must be unprobable because the resolution will be
-	 * asked each time the stun server value is changed.
+	 *  - if no cached value exists, block for a short time; this case must be unprobable because the resolution
+	 * will be asked each time the stun server value is changed.
 	 */
 	if (stunServerActivated() && !resolutionCompletedForAllTransports()) {
 		int wait_ms = 0;
@@ -314,14 +329,21 @@ std::map<TurnTransport, const struct addrinfo *> NatPolicy::getStunServerAddrinf
 NatPolicy::AsyncHandle NatPolicy::getStunServerAddrinfoAsync(const ResolverResultsFn &onResults) {
 	if (stunServerActivated() && !resolutionCompletedForAllTransports()) {
 		/* need to request resolution */
-		mResolverResultsFunctions[++sAsyncHandleGenerator] = onResults;
-		if (resolveStunServer()) {
-			return sAsyncHandleGenerator;
+		const auto handle = ++sAsyncHandleGenerator;
+		mResolverResultsFunctions[handle] = onResults;
+		resolveStunServer();
+		if (mStunResolverContexts.empty()) {
+			/* No resolution started and none in flight: the registered callback would never be invoked.
+			 * Drop it and report the failure synchronously (empty results map). */
+			mResolverResultsFunctions.erase(handle);
+			onResults({});
+			return 0;
 		}
-	} else {
-		/* results already available, invoke the lambda immediately.*/
-		onResults(getResolutionResults());
+		return handle;
 	}
+
+	/* results already available, invoke the lambda immediately.*/
+	onResults(getResolutionResults());
 	return 0;
 }
 
@@ -416,15 +438,11 @@ bool NatPolicy::processJsonConfigurationResponse(const HttpResponse &response) {
 			auto firstUri = root[urisKey].begin();
 			if (firstUri->isString()) {
 				auto uri = firstUri->asString();
-				/* This regex pattern extracts the part after "turn:" and before "?" in a TURN URI.
-				 * ^turn:      -> Matches the literal "turn:" at the beginning of the string.
-				 * ([^?]+)     -> Captures everything after "turn:" up to (but not including) the first "?".
-				 * The captured group (match[1]) contains the desired hostname and port.
-				 * */
-				std::regex pattern(R"(^turn:([^?]+))");
+				// This regex pattern checks that the TURN URI starts by "turn:" or "turns:".
+				std::regex pattern(R"(^turn[s]?:([^?]+))");
 				std::smatch match;
 				if (std::regex_search(uri, match, pattern)) {
-					mStunServer = match[1].str();
+					mStunServer = uri;
 				}
 			}
 		}
@@ -494,6 +512,85 @@ void NatPolicy::enableTurnTransport(const TurnTransport transport, const bool en
 			mTurnTransports.erase(it);
 		}
 	}
+}
+
+std::optional<NatPolicy::StunUri> NatPolicy::parseStunServerUri() const {
+	NatPolicy::StunUri parsedUri{};
+	auto *uri = belle_stun_uri_parse(mStunServer.c_str());
+	if (uri == nullptr) {
+		lError() << "Invalid STUN/TURN URI";
+		return std::nullopt;
+	}
+
+	// The scheme from FlexAPI configuration can be ignored if needed (used in testers)
+	if (!mIgnoreSchemeFromConfiguration) {
+		const auto *scheme = belle_stun_uri_get_scheme(uri);
+		if (scheme != nullptr) {
+			const auto schemeStr = Utils::stringToLower(scheme);
+			if (schemeStr == "stun") {
+				parsedUri.mScheme = StunUri::Scheme::Stun;
+			} else if (schemeStr == "turn") {
+				parsedUri.mScheme = StunUri::Scheme::Turn;
+			} else if (schemeStr == "turns") {
+				parsedUri.mScheme = StunUri::Scheme::Turns;
+			} else if (!schemeStr.empty()) {
+				lError() << "Unsupported STUN/TURN URI scheme [" << schemeStr << "]";
+				belle_sip_object_unref(uri);
+				return std::nullopt;
+			}
+			if (!mTurnEnabled &&
+			    ((parsedUri.mScheme == StunUri::Scheme::Turn) || (parsedUri.mScheme == StunUri::Scheme::Turns))) {
+				lWarning() << "Asked to resolve a TURN server address, but TURN is not enabled";
+				belle_sip_object_unref(uri);
+				return std::nullopt;
+			}
+		}
+	}
+	if (parsedUri.mScheme == StunUri::Scheme::Unknown) {
+		if (mTurnEnabled) {
+			parsedUri.mScheme = StunUri::Scheme::Turn;
+		} else if (mStunEnabled) {
+			parsedUri.mScheme = StunUri::Scheme::Stun;
+		}
+	}
+
+	parsedUri.mHost = belle_stun_uri_get_host(uri);
+	parsedUri.mPort = belle_stun_uri_get_port(uri);
+
+	const auto *transport = belle_stun_uri_get_transport(uri);
+	if (transport == nullptr) {
+		// If no transport is specified, use all the transports that have been activated in the configuration,
+		// except for the "turns" scheme that forces the use of the TLS transport.
+		if (parsedUri.mScheme == StunUri::Scheme::Turns) {
+			parsedUri.mTransports.insert(TurnTransport::Tls);
+		} else {
+			for (const auto turnTransport : mTurnTransports) {
+				parsedUri.mTransports.insert(turnTransport);
+			}
+		}
+	} else {
+		auto turnTransport = turnTransportFromString(Utils::stringToLower(transport));
+		if (turnTransport) {
+			if (parsedUri.mScheme == StunUri::Scheme::Turns) {
+				// With the "turns" scheme, force the transport to TLS, except if UDP transport is asked, which is
+				// not supported.
+				if (turnTransport == TurnTransport::Udp) {
+					lError() << "Unsupported secure UDP transport for TURN";
+					belle_sip_object_unref(uri);
+					return std::nullopt;
+				}
+				turnTransport = TurnTransport::Tls;
+			}
+			parsedUri.mTransports.insert(turnTransport.value());
+		}
+	}
+	belle_sip_object_unref(uri);
+
+	if (parsedUri.mTransports.empty()) {
+		// If no transport has been specified, use UDP.
+		parsedUri.mTransports.insert(TurnTransport::Udp);
+	}
+	return parsedUri;
 }
 
 bool NatPolicy::turnTransportEnabled(const TurnTransport transport) const {

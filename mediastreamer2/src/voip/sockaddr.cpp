@@ -18,7 +18,13 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#ifdef _MSC_VER
+#define NOMINMAX
+#endif
+
 #include <algorithm>
+#include <cstring>
+#include <tuple>
 
 #include "bctoolbox/port.h"
 
@@ -35,6 +41,70 @@ SockAddr::SockAddr(const ortp_recv_addr *ortpRecvAddr) {
 
 SockAddr::SockAddr(const struct sockaddr *addr, const socklen_t addrLen) : mLen(addrLen) {
 	memcpy(&mAddr, addr, addrLen);
+}
+
+bool SockAddr::operator<(const SockAddr &other) const {
+	const int family = mAddr.ss_family;
+	const int otherFamily = other.mAddr.ss_family;
+	if (family != otherFamily) {
+		return family < otherFamily;
+	}
+
+	switch (family) {
+		case AF_INET: {
+			const auto *a = reinterpret_cast<const struct sockaddr_in *>(&mAddr);
+			const auto *b = reinterpret_cast<const struct sockaddr_in *>(&other.mAddr);
+			// Byte order doesn't matter here: we only need a consistent strict weak ordering.
+			return std::make_tuple(a->sin_addr.s_addr, a->sin_port) < std::make_tuple(b->sin_addr.s_addr, b->sin_port);
+		}
+		case AF_INET6: {
+			const auto *a = reinterpret_cast<const struct sockaddr_in6 *>(&mAddr);
+			const auto *b = reinterpret_cast<const struct sockaddr_in6 *>(&other.mAddr);
+			const int cmp = std::memcmp(&a->sin6_addr, &b->sin6_addr, sizeof(a->sin6_addr));
+			if (cmp != 0) {
+				return cmp < 0;
+			}
+			return std::make_tuple(a->sin6_port, a->sin6_scope_id) < std::make_tuple(b->sin6_port, b->sin6_scope_id);
+		}
+		default: {
+			// Unknown family (or AF_UNSPEC for a default-constructed object):
+			// fall back to comparing the raw bytes covered by mLen.
+			const size_t len = std::min<size_t>(mLen, sizeof(mAddr));
+			const size_t otherLen = std::min<size_t>(other.mLen, sizeof(other.mAddr));
+			const int cmp = std::memcmp(&mAddr, &other.mAddr, std::min(len, otherLen));
+			if (cmp != 0) {
+				return cmp < 0;
+			}
+			return len < otherLen;
+		}
+	}
+}
+
+bool SockAddr::operator==(const SockAddr &other) const {
+	if (mAddr.ss_family != other.mAddr.ss_family) {
+		return false;
+	}
+
+	switch (mAddr.ss_family) {
+		case AF_INET: {
+			const auto *a = reinterpret_cast<const struct sockaddr_in *>(&mAddr);
+			const auto *b = reinterpret_cast<const struct sockaddr_in *>(&other.mAddr);
+			return (a->sin_addr.s_addr == b->sin_addr.s_addr) && (a->sin_port == b->sin_port);
+		}
+		case AF_INET6: {
+			const auto *a = reinterpret_cast<const struct sockaddr_in6 *>(&mAddr);
+			const auto *b = reinterpret_cast<const struct sockaddr_in6 *>(&other.mAddr);
+			return (std::memcmp(&a->sin6_addr, &b->sin6_addr, sizeof(a->sin6_addr)) == 0) &&
+			       (a->sin6_port == b->sin6_port) && (a->sin6_scope_id == b->sin6_scope_id);
+		}
+		default: {
+			// Unknown family (or AF_UNSPEC for a default-constructed object):
+			// fall back to comparing the raw bytes covered by mLen.
+			const size_t len = std::min<size_t>(mLen, sizeof(mAddr));
+			const size_t otherLen = std::min<size_t>(other.mLen, sizeof(other.mAddr));
+			return (len == otherLen) && (std::memcmp(&mAddr, &other.mAddr, len) == 0);
+		}
+	}
 }
 
 std::string SockAddr::asString() const {
