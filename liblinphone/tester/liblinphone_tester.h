@@ -1042,6 +1042,14 @@ LinphoneChatRoom *create_chat_room_client_side_with_expected_number_of_participa
                                                                                     int expectedParticipantSize,
                                                                                     bool_t encrypted,
                                                                                     LinphoneChatRoomEphemeralMode mode);
+LinphoneChatRoom *check_creation_chat_room_client_side_2(bctbx_list_t *lcs,
+                                                         LinphoneCoreManager *lcm,
+                                                         stats *initialStats,
+                                                         const LinphoneAddress *confAddr,
+                                                         const char *subject,
+                                                         int participantNumber,
+                                                         bool_t isAdmin,
+                                                         bool_t isPresent);
 LinphoneChatRoom *check_creation_chat_room_client_side(bctbx_list_t *lcs,
                                                        LinphoneCoreManager *lcm,
                                                        stats *initialStats,
@@ -1049,6 +1057,7 @@ LinphoneChatRoom *check_creation_chat_room_client_side(bctbx_list_t *lcs,
                                                        const char *subject,
                                                        int participantNumber,
                                                        bool_t isAdmin);
+
 void check_create_chat_room_client_side(bctbx_list_t *lcs,
                                         LinphoneCoreManager *lcm,
                                         LinphoneChatRoom *chatRoom,

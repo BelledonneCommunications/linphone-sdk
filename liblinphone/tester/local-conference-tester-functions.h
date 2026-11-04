@@ -384,7 +384,13 @@ struct ExhumeOneOnOneChatRoomMigrationParams {
 void legacy_secure_one_on_one_chatroom_exhumed_after_migration_base(
     ExhumeOneOnOneChatRoomMigrationParams const &params);
 
-void group_chat_room_with_client_removed_while_stopped_base(const bool_t use_remote_event_list_handler, bool encrypted);
+struct GroupChatRoomWithClientRemovedWhileStoppedParams {
+	bool setConferenceFactoryOnRestart;
+	bool encrypted;
+	bool sendInviteToNewDevices;
+};
+void group_chat_room_with_client_removed_while_stopped_base(
+    const GroupChatRoomWithClientRemovedWhileStoppedParams &testParams);
 
 void sendEphemeralMessageInAdminMode(Focus &focus,
                                      ClientConference &sender,
@@ -409,7 +415,8 @@ void setParticipantDevicesToChatroom(std::initializer_list<std::reference_wrappe
 
 void deleteChatRoomsOnServer(Focus &focus,
                              std::initializer_list<std::reference_wrapper<CoreManager>> cores,
-                             std::chrono::seconds timeout = std::chrono::seconds(10));
+                             std::chrono::seconds timeout = std::chrono::seconds(10),
+                             bool stopNewCreation = true);
 
 // Conference
 struct SimpleConferenceMergingCallsParams {

@@ -108,6 +108,13 @@ public:
 		return mAllowOneParticipantConference;
 	}
 
+	void enableInviteNewDevices(bool enable) {
+		mInviteNewDevices = enable;
+	}
+	bool inviteNewDevicesEnabled() const {
+		return mInviteNewDevices;
+	}
+
 	void setAlternativeConferenceAddress(const std::shared_ptr<Address> &conferenceAddress);
 	std::shared_ptr<Address> getAlternativeConferenceAddress() const {
 		return mAlternativeConferenceAddress;
@@ -212,6 +219,7 @@ private:
 	bool mEnableChat = false;
 	bool mLocalParticipantEnabled = true;
 	bool mAllowOneParticipantConference = false;
+	bool mInviteNewDevices = true;
 	ParticipantListType mParticipantListType = ParticipantListType::Open;
 	JoiningMode mJoinMode = JoiningMode::DialIn;
 	std::shared_ptr<Address> mAlternativeConferenceAddress;

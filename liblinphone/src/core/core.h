@@ -332,6 +332,13 @@ public:
 	 */
 	std::shared_ptr<Conference> getCurrentLocalConference() const;
 
+	/**
+	 * When the core is notified that a new device just registered, send or not INVITE to invite into the chatrooms.
+	 * Applicable only when the core is used as conference server
+	 */
+	void enableConferenceInviteNewDevices(bool invite);
+	bool conferenceInviteNewDevicesEnabled() const;
+
 	// ---------------------------------------------------------------------------
 	// Paths.
 	// ---------------------------------------------------------------------------

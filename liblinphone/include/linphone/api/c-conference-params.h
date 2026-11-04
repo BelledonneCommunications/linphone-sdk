@@ -316,6 +316,26 @@ LINPHONE_PUBLIC bool_t
 linphone_conference_params_one_participant_conference_enabled(const LinphoneConferenceParams *params);
 
 /**
+ * Enable the conference server to sends an INVITE message to new devices when they are registering.
+ * Use linphone_core_enable_conference_invite_new_devices() for setting default value.
+ * @note Applicable only when the core is used as conference server.
+ * @param params A #LinphoneConferenceParams @notnil
+ * @param enabled TRUE if enabled, FALSE otherwise.
+ * @ingroup group_conference
+ **/
+LINPHONE_PUBLIC void linphone_conference_params_enable_invite_new_devices(LinphoneConferenceParams *params,
+                                                                          bool_t enable);
+
+/**
+ * Return if the conference server sends an INVITE message to new devices when they are registering.
+ * @note Applicable only when the core is used as conference server.
+ * @param params A #LinphoneConferenceParams @notnil
+ * @param enabled TRUE if enabled, FALSE otherwise.
+ * @ingroup group_conference
+ **/
+LINPHONE_PUBLIC bool_t linphone_conference_params_invite_new_devices_enabled(const LinphoneConferenceParams *params);
+
+/**
  * Retrieve the desired security level of the conference.
  * @param params The #LinphoneConferenceParams object. @notnil
  * @return The desired security level of the conference.

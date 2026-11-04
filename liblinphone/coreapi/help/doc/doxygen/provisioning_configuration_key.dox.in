@@ -227,6 +227,7 @@ Table \ref chat_parameters "chat parameters" lists all parameters one may find u
 	<tr><td>imdn_to_everybody_threshold</td><td>integer</td><td>any positive integer</td><td>5</td><td>linphone_core_set_imdn_to_everybody_threshold()</td><td>\copybrief linphone_core_set_imdn_to_everybody_threshold</td></tr>
 	<tr><td>max_participants_per_chatroom</td><td>integer</td><td>any integer</td><td>-1</td><td>linphone_core_set_max_participants_per_chatroom()</td><td>\copybrief linphone_core_set_max_participants_per_chatroom</td></tr>
 	<tr><td>chat_room_handling_set</td><td>integer</td><td>enumeration #LinphoneChatRoomHandlingSet</td><td>LinphoneChatRoomHandlingSetAll</td><td>linphone_core_set_chat_rooms_handling_set()</td><td>\copybrief linphone_core_set_chat_rooms_handling_set</td></tr>
+	<tr><td>conference_invite_new_devices</td><td>integer</td><td>0 or 1</td><td>1</td><td>linphone_core_enable_conference_invite_new_devices()</td><td>\copybrief linphone_core_enable_conference_invite_new_devices</td></tr>
 </table>
 \if DOXYFILE_USE_DETAILS
 <details>

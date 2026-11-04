@@ -2376,11 +2376,20 @@ static void group_chat_room_with_client_restart_removed_from_server() {
 }
 
 static void group_chat_room_with_client_removed_while_stopped_with_conference_factory_defined() {
-	group_chat_room_with_client_removed_while_stopped_base(TRUE, FALSE);
+	group_chat_room_with_client_removed_while_stopped_base({TRUE, FALSE, TRUE});
 }
 
 static void group_chat_room_with_client_removed_while_stopped_with_conference_factory_not_defined_at_restart() {
-	group_chat_room_with_client_removed_while_stopped_base(FALSE, FALSE);
+	group_chat_room_with_client_removed_while_stopped_base({FALSE, FALSE, TRUE});
+}
+
+static void group_chat_room_with_client_removed_while_stopped_with_conference_factory_defined_no_invite() {
+	group_chat_room_with_client_removed_while_stopped_base({TRUE, FALSE, FALSE});
+}
+
+static void
+group_chat_room_with_client_removed_while_stopped_with_conference_factory_not_defined_at_restart_no_invite() {
+	group_chat_room_with_client_removed_while_stopped_base({FALSE, FALSE, FALSE});
 }
 
 static void group_chat_room_with_creator_without_groupchat_capability_in_register() {
@@ -6672,8 +6681,17 @@ static test_t local_conference_chat_advanced_tests[] = {
                  LinphoneTest::group_chat_room_with_client_removed_while_stopped_with_conference_factory_defined,
                  "LeaksMemory"), /* beacause of coreMgr restart*/
     TEST_ONE_TAG(
+        "Group chat with client removed while stopped (Conference factory defined) no invite",
+        LinphoneTest::group_chat_room_with_client_removed_while_stopped_with_conference_factory_defined_no_invite,
+        "LeaksMemory"), /* beacause of coreMgr restart*/
+    TEST_ONE_TAG(
         "Group chat with client removed while stopped (Conference factory not defined at retart)",
         LinphoneTest::group_chat_room_with_client_removed_while_stopped_with_conference_factory_not_defined_at_restart,
+        "LeaksMemory"), /* beacause of coreMgr restart*/
+    TEST_ONE_TAG(
+        "Group chat with client removed while stopped (Conference factory not defined at retart) no invite",
+        LinphoneTest::
+            group_chat_room_with_client_removed_while_stopped_with_conference_factory_not_defined_at_restart_no_invite,
         "LeaksMemory"), /* beacause of coreMgr restart*/
     TEST_NO_TAG("Group chat with creator without groupchat capability",
                 LinphoneTest::group_chat_room_with_creator_without_groupchat_capability),

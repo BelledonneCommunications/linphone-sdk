@@ -268,7 +268,8 @@ void setParticipantDevicesToChatroom(std::initializer_list<std::reference_wrappe
 
 void deleteChatRoomsOnServer(Focus &focus,
                              std::initializer_list<std::reference_wrapper<CoreManager>> cores,
-                             std::chrono::seconds timeout /* = 10s */) {
+                             std::chrono::seconds timeout, /* = 10s */
+                             bool stopNewCreation) {
 	// force deletion by removing devices
 	for (auto chatRoom : focus.getCore().getChatRooms()) {
 		for (auto participant : chatRoom->getParticipants()) {
@@ -285,11 +286,13 @@ void deleteChatRoomsOnServer(Focus &focus,
 	CoreManagerAssert(cores).waitUntil(chrono::seconds(2), [] { return false; });
 
 	// to avoid creation attempt of a new chatroom
-	LinphoneAccount *focusAccount = focus.getDefaultAccount();
-	LinphoneAccountParams *params = linphone_account_params_clone(linphone_account_get_params(focusAccount));
-	linphone_account_params_set_conference_factory_address(params, NULL);
-	linphone_account_set_params(focusAccount, params);
-	linphone_account_params_unref(params);
+	if (stopNewCreation) {
+		LinphoneAccount *focusAccount = focus.getDefaultAccount();
+		LinphoneAccountParams *params = linphone_account_params_clone(linphone_account_get_params(focusAccount));
+		linphone_account_params_set_conference_factory_address(params, NULL);
+		linphone_account_set_params(focusAccount, params);
+		linphone_account_params_unref(params);
+	}
 }
 
 static const std::string message_begin("Network came back so I can chat again on chatroom ");
@@ -2493,20 +2496,22 @@ void one_on_one_chat_room_deletion_by_server_client_base(bool encrypted) {
 	}
 }
 
-void group_chat_room_with_client_removed_while_stopped_base(const bool_t set_conference_factory_on_restart,
-                                                            bool encrypted) {
+void group_chat_room_with_client_removed_while_stopped_base(
+    const GroupChatRoomWithClientRemovedWhileStoppedParams &testParams) {
+
 	Focus focus("chloe_rc");
 	{ // to make sure focus is destroyed after clients.
-		const LinphoneTesterLimeAlgo lime_algo = encrypted ? C25519 : UNSET;
+		const LinphoneTesterLimeAlgo lime_algo = testParams.encrypted ? C25519 : UNSET;
 		ClientConference marie("marie_rc", focus.getConferenceFactoryAddress(), lime_algo);
 		ClientConference michelle("michelle_rc", focus.getConferenceFactoryAddress(), lime_algo);
 		ClientConference berthe("berthe_rc", focus.getConferenceFactoryAddress(), lime_algo);
+		ClientConference pauline("pauline_rc", focus.getConferenceFactoryAddress(), lime_algo);
 
 		focus.registerAsParticipantDevice(marie);
 		focus.registerAsParticipantDevice(michelle);
 		focus.registerAsParticipantDevice(berthe);
 
-		if (encrypted) {
+		if (testParams.encrypted) {
 			BC_ASSERT_TRUE(linphone_core_lime_x3dh_enabled(marie.getLc()));
 			BC_ASSERT_TRUE(linphone_core_lime_x3dh_enabled(michelle.getLc()));
 			BC_ASSERT_TRUE(linphone_core_lime_x3dh_enabled(berthe.getLc()));
@@ -2521,16 +2526,27 @@ void group_chat_room_with_client_removed_while_stopped_base(const bool_t set_con
 		participantsAddresses = bctbx_list_append(participantsAddresses, linphone_address_ref(michelleAddr.toC()));
 		Address bertheAddr = berthe.getIdentity();
 		participantsAddresses = bctbx_list_append(participantsAddresses, linphone_address_ref(bertheAddr.toC()));
+		// Need another list because of create_chat_room_client_side_with_expected_number_of_participants that take
+		// ownership
+		bctbx_list_t *participantsAddressesBis = NULL;
+		if (!testParams.sendInviteToNewDevices) {
+			participantsAddressesBis =
+			    bctbx_list_append(participantsAddressesBis, linphone_address_ref(bertheAddr.toC()));
+		}
 
 		stats initialMarieStats = marie.getStats();
 		stats initialMichelleStats = michelle.getStats();
 		stats initialBertheStats = berthe.getStats();
-		//
+
 		// Marie creates a new group chat room
 		const char *initialSubject = "Colleagues (characters: $ £ çà)";
+
+		initialMarieStats = marie.getStats();
+		initialMichelleStats = michelle.getStats();
+		initialBertheStats = berthe.getStats();
 		LinphoneChatRoom *marieCr = create_chat_room_client_side_with_expected_number_of_participants(
-		    coresList, marie.getCMgr(), &initialMarieStats, participantsAddresses, initialSubject, 2, encrypted,
-		    LinphoneChatRoomEphemeralModeDeviceManaged);
+		    coresList, marie.getCMgr(), &initialMarieStats, participantsAddresses, initialSubject, 2,
+		    testParams.encrypted, LinphoneChatRoomEphemeralModeDeviceManaged);
 		const LinphoneAddress *confAddr = linphone_chat_room_get_conference_address(marieCr);
 
 		// Check that the chat room is correctly created on Michelle's side and that the participants are added
@@ -2560,7 +2576,6 @@ void group_chat_room_with_client_removed_while_stopped_base(const bool_t set_con
 		BC_ASSERT_TRUE(wait_for_list(coresList, &berthe.getStats().number_of_LinphoneChatRoomStateCreated,
 		                             initialBertheStats.number_of_LinphoneChatRoomStateCreated + 1,
 		                             liblinphone_tester_sip_timeout));
-
 		// Marie now changes the subject
 		const char *newSubject = "Let's go drink a beer";
 		linphone_chat_room_set_subject(marieCr, newSubject);
@@ -2671,8 +2686,8 @@ void group_chat_room_with_client_removed_while_stopped_base(const bool_t set_con
 		ms_message("%s starts again its core", michelleIdentity);
 		ms_free(michelleIdentity);
 		linphone_core_manager_configure(michelle.getCMgr());
-		michelle.configure((!!set_conference_factory_on_restart) ? focus.getConferenceFactoryAddress() : Address(),
-		                   lime_algo);
+		michelle.configure(
+		    (!!testParams.setConferenceFactoryOnRestart) ? focus.getConferenceFactoryAddress() : Address(), lime_algo);
 		// Make sure gruu is preserved
 		linphone_config_set_string(linphone_core_get_config(michelle.getLc()), "misc", "uuid", uuid_copy);
 		linphone_core_manager_start(michelle.getCMgr(), TRUE);
@@ -2680,7 +2695,14 @@ void group_chat_room_with_client_removed_while_stopped_base(const bool_t set_con
 		if (uuid_copy) {
 			bctbx_free(uuid_copy);
 		}
+		focus.getCore().enableConferenceInviteNewDevices(testParams.sendInviteToNewDevices);
 
+		LinphoneConference *focusConference = linphone_core_search_conference_2(focus.getLc(), confAddr);
+		LinphoneConferenceParams *focusConferenceParams =
+		    linphone_conference_params_clone(linphone_conference_get_current_params(focusConference));
+		linphone_conference_params_enable_invite_new_devices(focusConferenceParams, testParams.sendInviteToNewDevices);
+		linphone_conference_update_params(focusConference, focusConferenceParams);
+		linphone_conference_params_unref(focusConferenceParams);
 		// Notify chat room that a participant has registered
 		LinphoneChatRoom *focusCr = focus.searchChatRoom(confAddr, confAddr);
 		BC_ASSERT_PTR_NOT_NULL(focusCr);
@@ -2728,7 +2750,7 @@ void group_chat_room_with_client_removed_while_stopped_base(const bool_t set_con
 		stats initialBerthe2Stats = berthe2.getStats();
 		coresList = bctbx_list_append(coresList, berthe2.getLc());
 
-		if (encrypted) {
+		if (testParams.encrypted) {
 			BC_ASSERT_TRUE(linphone_core_lime_x3dh_enabled(marie.getLc()));
 			BC_ASSERT_TRUE(linphone_core_lime_x3dh_enabled(michelle.getLc()));
 			BC_ASSERT_TRUE(linphone_core_lime_x3dh_enabled(berthe.getLc()));
@@ -2745,65 +2767,127 @@ void group_chat_room_with_client_removed_while_stopped_base(const bool_t set_con
 		focusCr = focus.searchChatRoom(confAddr, confAddr);
 		BC_ASSERT_PTR_NOT_NULL(focusCr);
 		setParticipantDevicesToChatroom({berthe, berthe2}, focusCr);
+		if (testParams.sendInviteToNewDevices) {
+			LinphoneChatRoom *berthe2Cr = check_creation_chat_room_client_side(
+			    coresList, berthe2.getCMgr(), &initialBerthe2Stats, confAddr, newSubject, 1, FALSE);
+			BC_ASSERT_PTR_NOT_NULL(berthe2Cr);
+			BC_ASSERT_TRUE(wait_for_list(coresList, &berthe2.getStats().number_of_LinphoneChatRoomStateCreated,
+			                             initialBerthe2Stats.number_of_LinphoneChatRoomStateCreated + 1,
+			                             liblinphone_tester_sip_timeout));
 
-		LinphoneChatRoom *berthe2Cr = check_creation_chat_room_client_side(
-		    coresList, berthe2.getCMgr(), &initialBerthe2Stats, confAddr, newSubject, 1, FALSE);
-		BC_ASSERT_PTR_NOT_NULL(berthe2Cr);
-		BC_ASSERT_TRUE(wait_for_list(coresList, &berthe2.getStats().number_of_LinphoneChatRoomStateCreated,
-		                             initialBerthe2Stats.number_of_LinphoneChatRoomStateCreated + 1,
-		                             liblinphone_tester_sip_timeout));
+			BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_participant_devices_added,
+			                             initialMarieStats.number_of_participant_devices_added + 1,
+			                             liblinphone_tester_sip_timeout));
+			BC_ASSERT_TRUE(wait_for_list(coresList, &berthe.getStats().number_of_participant_devices_added,
+			                             initialBertheStats.number_of_participant_devices_added + 1,
+			                             liblinphone_tester_sip_timeout));
+			BC_ASSERT_FALSE(wait_for_list(coresList, &michelle.getStats().number_of_participant_devices_added,
+			                              initialMichelleStats.number_of_participant_devices_added + 1, 2000));
 
-		BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_participant_devices_added,
-		                             initialMarieStats.number_of_participant_devices_added + 1,
-		                             liblinphone_tester_sip_timeout));
-		BC_ASSERT_TRUE(wait_for_list(coresList, &berthe.getStats().number_of_participant_devices_added,
-		                             initialBertheStats.number_of_participant_devices_added + 1,
-		                             liblinphone_tester_sip_timeout));
-		BC_ASSERT_FALSE(wait_for_list(coresList, &michelle.getStats().number_of_participant_devices_added,
-		                              initialMichelleStats.number_of_participant_devices_added + 1, 2000));
-
-		const std::initializer_list<std::reference_wrapper<ConfCoreManager>> cores{focus, marie, berthe, berthe2};
-		for (const ConfCoreManager &core : cores) {
-			BC_ASSERT_TRUE(
-			    CoreManagerAssert({focus, marie, michelle, berthe}).waitUntil(chrono::seconds(10), [&focus, &core] {
-				    return checkChatroom(focus, core, -1);
-			    }));
-			for (auto chatRoom : core.getCore().getChatRooms()) {
-				BC_ASSERT_EQUAL(chatRoom->getParticipants().size(), ((focus.getLc() == core.getLc())) ? 2 : 1, size_t,
-				                "%zu");
-				BC_ASSERT_STRING_EQUAL(chatRoom->getSubject().c_str(), newSubject);
+			const std::initializer_list<std::reference_wrapper<ConfCoreManager>> cores{focus, marie, berthe, berthe2};
+			for (const ConfCoreManager &core : cores) {
+				BC_ASSERT_TRUE(
+				    CoreManagerAssert({focus, marie, michelle, berthe}).waitUntil(chrono::seconds(10), [&focus, &core] {
+					    return checkChatroom(focus, core, -1);
+				    }));
+				for (auto chatRoom : core.getCore().getChatRooms()) {
+					BC_ASSERT_EQUAL(chatRoom->getParticipants().size(), ((focus.getLc() == core.getLc())) ? 2 : 1,
+					                size_t, "%zu");
+					BC_ASSERT_STRING_EQUAL(chatRoom->getSubject().c_str(), newSubject);
+				}
 			}
-		};
-
-		initialMichelleStats = michelle.getStats();
-		LinphoneChatMessage *msg = ClientConference::sendTextMsg({focus, marie, michelle, berthe, berthe2}, michelleCr,
-		                                                         "back with you", false);
-		BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, michelle, berthe, berthe2}).wait([msg] {
-			return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateNotDelivered);
-		}));
-
-		BC_ASSERT_FALSE(wait_for_list(coresList, &michelle.getStats().number_of_LinphoneChatRoomMessageEarlyFailure,
-		                              initialMichelleStats.number_of_LinphoneChatRoomMessageEarlyFailure + 1, 3000));
-
-		linphone_chat_message_unref(msg);
-		msg = NULL;
-
-		msg = ClientConference::sendTextMsg({focus, marie, michelle, berthe, berthe2}, marieCr,
-		                                    "Michelle, I can't receive your messages .... :(", true);
-		BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, michelle, berthe, berthe2}).wait([bertheCr] {
-			return linphone_chat_room_get_unread_messages_count(bertheCr) == 1;
-		}));
-		if (berthe2Cr) {
-			BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, michelle, berthe, berthe2}).wait([berthe2Cr] {
-				return linphone_chat_room_get_unread_messages_count(berthe2Cr) == 1;
+			initialMichelleStats = michelle.getStats();
+			LinphoneChatMessage *msg = ClientConference::sendTextMsg({focus, marie, michelle, berthe, berthe2},
+			                                                         michelleCr, "back with you", false);
+			BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, michelle, berthe, berthe2}).wait([msg] {
+				return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateNotDelivered);
 			}));
-		}
-		linphone_chat_message_unref(msg);
-		msg = NULL;
 
+			BC_ASSERT_FALSE(wait_for_list(coresList, &michelle.getStats().number_of_LinphoneChatRoomMessageEarlyFailure,
+			                              initialMichelleStats.number_of_LinphoneChatRoomMessageEarlyFailure + 1,
+			                              3000));
+
+			linphone_chat_message_unref(msg);
+			msg = NULL;
+
+			msg = ClientConference::sendTextMsg({focus, marie, michelle, berthe, berthe2}, marieCr,
+			                                    "Michelle, I can't receive your messages .... :(", true);
+			BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, michelle, berthe, berthe2}).wait([bertheCr] {
+				return linphone_chat_room_get_unread_messages_count(bertheCr) == 1;
+			}));
+			if (berthe2Cr) {
+				BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, michelle, berthe, berthe2}).wait([berthe2Cr] {
+					return linphone_chat_room_get_unread_messages_count(berthe2Cr) == 1;
+				}));
+			}
+			linphone_chat_message_unref(msg);
+			msg = NULL;
+		} else { // Check that no INVITE has been sent for Berthe2
+			BC_ASSERT_PTR_NULL(check_creation_chat_room_client_side_2(
+			    coresList, berthe2.getCMgr(), &initialBerthe2Stats, confAddr, newSubject, 1, FALSE, FALSE));
+		}
 		CoreManagerAssert({focus, marie, michelle, berthe}).waitUntil(std::chrono::seconds(2), [] { return false; });
 
-		deleteChatRoomsOnServer(focus, {focus, marie, michelle, berthe, berthe2});
+		stats initialPaulineStats = pauline.getStats();
+		coresList = bctbx_list_append(coresList, pauline.getLc());
+
+		if (!testParams.sendInviteToNewDevices) { // Check no INVITE on creation
+			focus.getCore().enableConferenceInviteNewDevices(false);
+			// There are only Marie and Berthe
+			marieCr = create_chat_room_client_side_with_expected_number_of_participants(
+			    coresList, marie.getCMgr(), &initialMarieStats, participantsAddressesBis, initialSubject, 1,
+			    testParams.encrypted, LinphoneChatRoomEphemeralModeDeviceManaged);
+
+			confAddr = linphone_chat_room_get_conference_address(marieCr);
+
+			// Check for adding participant after creation.
+			linphone_chat_room_add_participant(marieCr, pauline.getIdentity().toC());
+
+			// Check that the chat room is not created on participant's side
+			BC_ASSERT_PTR_NULL(check_creation_chat_room_client_side_2(coresList, berthe.getCMgr(), &initialBertheStats,
+			                                                          confAddr, initialSubject, 0, FALSE, FALSE));
+
+			BC_ASSERT_PTR_NULL(check_creation_chat_room_client_side_2(
+			    coresList, pauline.getCMgr(), &initialPaulineStats, confAddr, initialSubject, 0, FALSE, FALSE));
+
+			focusConference = linphone_core_search_conference_2(focus.getLc(), confAddr);
+			BC_ASSERT_PTR_NOT_NULL(focusConference);
+			BC_ASSERT_FALSE(linphone_conference_params_invite_new_devices_enabled(
+			    linphone_conference_get_current_params(focusConference)));
+		}
+
+		// Check loadChatRooms on server
+		coresList = bctbx_list_remove(coresList, focus.getLc());
+		ms_message("%s is restarting its core", linphone_core_get_identity(focus.getLc()));
+		// Restart flexisip manually to preserve configuration
+		linphone_core_manager_reinit(focus.getCMgr());
+		focus.getCore().enableConferenceInviteNewDevices(testParams.sendInviteToNewDevices);
+		focus.configureFocus();
+		linphone_core_manager_start(focus.getCMgr(), TRUE);
+		coresList = bctbx_list_append(coresList, focus.getLc());
+		// Load only chat rooms that have ScheduledForJoining ou Joining devices
+		if (!testParams.sendInviteToNewDevices) {
+			auto chatRooms = focus.getCore().getChatRooms();
+			BC_ASSERT_EQUAL(chatRooms.size(), 2, size_t, "%zu");
+			for (auto chatRoom : chatRooms) {
+				bool haveJoining = false;
+				for (auto participant : chatRoom->getParticipants()) {
+					for (auto device : participant->getDevices()) {
+						haveJoining |= (device->getState() == ParticipantDevice::State::Joining ||
+						                device->getState() == ParticipantDevice::State::ScheduledForJoining);
+					}
+				}
+				BC_ASSERT_TRUE(haveJoining);
+			}
+			// Cleanup chatrooms
+			linphone_core_delete_chat_room(marie.getLc(), marieCr);
+			BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneChatRoomStateDeleted,
+			                             initialMarieStats.number_of_LinphoneChatRoomStateDeleted + 1,
+			                             liblinphone_tester_sip_timeout));
+		} else // Load all chat rooms
+			BC_ASSERT_EQUAL(focus.getCore().getChatRooms().size(), 1, size_t, "%zu");
+
+		deleteChatRoomsOnServer(focus, {focus, marie, michelle, berthe, berthe2, pauline});
 		linphone_address_unref(michelleContact);
 		bctbx_list_free(coresList);
 	}

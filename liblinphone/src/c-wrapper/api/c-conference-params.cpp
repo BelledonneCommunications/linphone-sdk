@@ -150,6 +150,14 @@ bool_t linphone_conference_params_one_participant_conference_enabled(const Linph
 	return ConferenceParams::toCpp(params)->oneParticipantConferenceEnabled();
 }
 
+void linphone_conference_params_enable_invite_new_devices(LinphoneConferenceParams *params, bool_t enable) {
+	ConferenceParams::toCpp(params)->enableInviteNewDevices(enable);
+}
+
+bool_t linphone_conference_params_invite_new_devices_enabled(const LinphoneConferenceParams *params) {
+	return ConferenceParams::toCpp(params)->inviteNewDevicesEnabled();
+}
+
 void linphone_conference_params_set_subject(LinphoneConferenceParams *params, const char *subject) {
 	ConferenceParams::toCpp(params)->setSubject(L_C_TO_STRING(subject));
 }

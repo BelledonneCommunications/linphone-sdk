@@ -2768,6 +2768,17 @@ std::shared_ptr<Conference> Core::getCurrentLocalConference() const {
 	return conference;
 }
 
+void Core::enableConferenceInviteNewDevices(bool invite) {
+	LinphoneConfig *config = linphone_core_get_config(getCCore());
+	linphone_config_set_bool(config, "chat", "conference_invite_new_devices", invite);
+	lInfo() << "Set server conference to " << (invite ? "" : "not ") << "invite new devices";
+}
+
+bool Core::conferenceInviteNewDevicesEnabled() const {
+	return linphone_config_get_bool(linphone_core_get_config(getCCore()), "chat", "conference_invite_new_devices",
+	                                true);
+}
+
 void Core::removeConferencePendingCreation(const std::shared_ptr<Conference> &conference) {
 	mConferencesPendingCreation.remove(conference);
 }

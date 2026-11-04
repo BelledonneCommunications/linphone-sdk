@@ -441,7 +441,10 @@ void CorePrivate::loadChatRooms() {
 	auto read_chunk_size = (isServer) ? 100 : -1;
 	linphone_core_set_chat_room_load_chunk_size(q->getCCore(), read_chunk_size);
 	bool unifyChatRoomAddress = q->chatRoomAddressUnificationEnabled();
-	for (auto &chatRoom : mainDb->getChatRooms()) {
+
+	for (auto &chatRoom : isServer && !q->conferenceInviteNewDevicesEnabled()
+	                          ? mainDb->selectJoiningParticipantChatRooms()
+	                          : mainDb->getChatRooms()) {
 		insertChatRoom(chatRoom);
 		if (isServer) {
 			if (unifyChatRoomAddress) {

@@ -35,6 +35,7 @@ ConferenceParams::ConferenceParams(const std::shared_ptr<Core> &core) : CoreAcce
 	if (core) {
 		setHidden(
 		    !!linphone_config_get_bool(linphone_core_get_config(core->getCCore()), "misc", "hide_conferences", 0));
+		mInviteNewDevices = core->conferenceInviteNewDevicesEnabled();
 	}
 }
 
@@ -53,6 +54,7 @@ ConferenceParams::ConferenceParams(const ConferenceParams &other)
 	mJoinMode = other.mJoinMode;
 	mAlternativeConferenceAddress =
 	    other.mAlternativeConferenceAddress ? other.mAlternativeConferenceAddress->clone()->toSharedPtr() : nullptr;
+	mInviteNewDevices = other.mInviteNewDevices;
 	mConferenceAddress = other.mConferenceAddress ? other.mConferenceAddress->clone()->toSharedPtr() : nullptr;
 	mFactoryAddress = other.mFactoryAddress ? other.mFactoryAddress->clone()->toSharedPtr() : nullptr;
 	mSecurityLevel = other.mSecurityLevel;

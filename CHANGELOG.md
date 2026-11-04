@@ -22,9 +22,10 @@ From the 5.6 SDK release, all changes are tracked in this changelog. Changelogs 
 - New methods linphone_core_add_dns_srv_entry(), linphone_core_add_dns_a_entry() and linphone_core_add_dns_aaaa_entry() to assign custom
   DNS entry overrides. These are intended for testing or workaround DNS server issues.
 - Exponential retry backoff with jitter for REGISTER.
-- New linphone_conference_get_play_volume()/linphone_conference_get_record_volume() to obtain volumes for local participant.
+- New `linphone_conference_get_play_volume()`/`linphone_conference_get_record_volume()` to obtain volumes for local participant.
 - Support of permanent activities in the presence. This enables the ability for the presence server to store
   activities permanently, even if the PUBLISH expires.
+- `[chat]/conference_invite_new_devices`: Enable the conference server to send INVITE to new devices when they are registering.
 
 ### Changed
 - Refactor ICE and STUN/TURN from C to C++

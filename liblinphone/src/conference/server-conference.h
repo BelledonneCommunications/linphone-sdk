@@ -213,7 +213,7 @@ public:
 	                               ParticipantDevice::State state,
 	                               bool notify = true);
 	void updateParticipantDevicesSession(const std::list<std::shared_ptr<ParticipantDevice>> devices,
-	                                     bool freslyRegistered = false);
+	                                     bool freshlyRegistered = false);
 
 	static bool allDevicesLeft(const std::shared_ptr<Participant> &participant);
 

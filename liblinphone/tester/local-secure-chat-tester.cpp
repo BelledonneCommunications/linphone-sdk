@@ -2944,11 +2944,20 @@ static void secure_group_chat_message_sent_during_conference_creation(void) {
 }
 
 static void secure_group_chat_room_with_client_removed_while_stopped_with_conference_factory_defined() {
-	group_chat_room_with_client_removed_while_stopped_base(TRUE, TRUE);
+	group_chat_room_with_client_removed_while_stopped_base({TRUE, TRUE, TRUE});
 }
 
 static void secure_group_chat_room_with_client_removed_while_stopped_with_conference_factory_not_defined_at_restart() {
-	group_chat_room_with_client_removed_while_stopped_base(FALSE, TRUE);
+	group_chat_room_with_client_removed_while_stopped_base({FALSE, TRUE, TRUE});
+}
+
+static void secure_group_chat_room_with_client_removed_while_stopped_with_conference_factory_defined_no_invite() {
+	group_chat_room_with_client_removed_while_stopped_base({TRUE, TRUE, FALSE});
+}
+
+static void
+secure_group_chat_room_with_client_removed_while_stopped_with_conference_factory_not_defined_at_restart_no_invite() {
+	group_chat_room_with_client_removed_while_stopped_base({FALSE, TRUE, FALSE});
 }
 
 static void secure_group_chat_room_with_client_removed_and_reinvinted(void) {
@@ -3887,9 +3896,21 @@ static test_t local_conference_secure_chat_tests[] = {
         "LimeX3DH",
         "LeaksMemory"), /* beacause of coreMgr restart*/
     TEST_TWO_TAGS(
+        "Secure group chat with client removed while stopped (Conference factory defined) no invite",
+        LinphoneTest::
+            secure_group_chat_room_with_client_removed_while_stopped_with_conference_factory_defined_no_invite,
+        "LimeX3DH",
+        "LeaksMemory"), /* beacause of coreMgr restart*/
+    TEST_TWO_TAGS(
         "Secure group chat with client removed while stopped (Conference factory not defined at retart)",
         LinphoneTest::
             secure_group_chat_room_with_client_removed_while_stopped_with_conference_factory_not_defined_at_restart,
+        "LimeX3DH",
+        "LeaksMemory"), /* beacause of coreMgr restart*/
+    TEST_TWO_TAGS(
+        "Secure group chat with client removed while stopped (Conference factory not defined at retart) no invite",
+        LinphoneTest::
+            secure_group_chat_room_with_client_removed_while_stopped_with_conference_factory_not_defined_at_restart_no_invite,
         "LimeX3DH",
         "LeaksMemory"), /* beacause of coreMgr restart*/
     TEST_TWO_TAGS("Secure group chat room with client with uppercase username",

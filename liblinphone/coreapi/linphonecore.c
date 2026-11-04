@@ -10224,3 +10224,11 @@ void linphone_core_enable_update_db_at_startup(LinphoneCore *lc, bool_t enable) 
 bool_t linphone_core_update_db_at_startup_enabled(LinphoneCore *lc) {
 	return linphone_config_get_bool(linphone_core_get_config(lc), "storage", "update_db_at_initialisation", true);
 }
+
+void linphone_core_enable_conference_invite_new_devices(LinphoneCore *lc, bool_t sendInvite) {
+	L_GET_CPP_PTR_FROM_C_OBJECT(lc)->enableConferenceInviteNewDevices(sendInvite);
+}
+
+bool_t linphone_core_conference_invite_new_devices_enabled(LinphoneCore *lc) {
+	return L_GET_CPP_PTR_FROM_C_OBJECT(lc)->conferenceInviteNewDevicesEnabled();
+}

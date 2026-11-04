@@ -703,6 +703,42 @@ void start_core_for_conference(bctbx_list_t *coreManagerList) {
 	bctbx_list_for_each(coreManagerList, (void (*)(void *))_start_core);
 }
 
+static LinphoneChatRoom *check_has_chat_room_client_side_2(bctbx_list_t *lcs,
+                                                           LinphoneCoreManager *lcm,
+                                                           BCTBX_UNUSED(stats *initialStats),
+                                                           const LinphoneAddress *confAddr,
+                                                           const char *subject,
+                                                           int participantNumber,
+                                                           bool_t isAdmin,
+                                                           bool_t isPresent) {
+	char *deviceIdentity = linphone_core_get_device_identity(lcm->lc);
+	LinphoneAddress *localAddr = linphone_address_new(deviceIdentity);
+	bctbx_free(deviceIdentity);
+	LinphoneChatRoom *chatRoom = linphone_core_find_chat_room(lcm->lc, confAddr, localAddr);
+	linphone_address_unref(localAddr);
+	if (isPresent) {
+		BC_ASSERT_PTR_NOT_NULL(chatRoom);
+		if (chatRoom) {
+			BC_ASSERT_TRUE(
+			    wait_for_chat_room_participants(lcs, chatRoom, participantNumber, liblinphone_tester_sip_timeout));
+			BC_ASSERT_EQUAL(linphone_chat_room_get_nb_participants(chatRoom), participantNumber, int, "%d");
+			LinphoneParticipant *participant = linphone_chat_room_get_me(chatRoom);
+			BC_ASSERT_PTR_NOT_NULL(participant);
+			if (!(linphone_chat_room_get_capabilities(chatRoom) & LinphoneChatRoomCapabilitiesOneToOne))
+				BC_ASSERT_TRUE(isAdmin == linphone_participant_is_admin(participant));
+			BC_ASSERT_STRING_EQUAL(linphone_chat_room_get_subject(chatRoom), subject);
+			if (linphone_chat_room_get_capabilities(chatRoom) & LinphoneChatRoomCapabilitiesBasic) {
+				BC_ASSERT_FALSE(linphone_chat_room_can_handle_participants(chatRoom));
+			} else {
+				BC_ASSERT_TRUE(linphone_chat_room_can_handle_participants(chatRoom));
+			}
+		}
+	} else {
+		BC_ASSERT_PTR_NULL(chatRoom);
+	}
+	return chatRoom;
+}
+
 static LinphoneChatRoom *check_has_chat_room_client_side(bctbx_list_t *lcs,
                                                          LinphoneCoreManager *lcm,
                                                          BCTBX_UNUSED(stats *initialStats),
@@ -710,29 +746,43 @@ static LinphoneChatRoom *check_has_chat_room_client_side(bctbx_list_t *lcs,
                                                          const char *subject,
                                                          int participantNumber,
                                                          bool_t isAdmin) {
-	char *deviceIdentity = linphone_core_get_device_identity(lcm->lc);
-	LinphoneAddress *localAddr = linphone_address_new(deviceIdentity);
-	bctbx_free(deviceIdentity);
-	LinphoneChatRoom *chatRoom = linphone_core_find_chat_room(lcm->lc, confAddr, localAddr);
-	linphone_address_unref(localAddr);
-	BC_ASSERT_PTR_NOT_NULL(chatRoom);
-	if (chatRoom) {
-		BC_ASSERT_TRUE(
-		    wait_for_chat_room_participants(lcs, chatRoom, participantNumber, liblinphone_tester_sip_timeout));
-		BC_ASSERT_EQUAL(linphone_chat_room_get_nb_participants(chatRoom), participantNumber, int, "%d");
-		LinphoneParticipant *participant = linphone_chat_room_get_me(chatRoom);
-		BC_ASSERT_PTR_NOT_NULL(participant);
-		if (!(linphone_chat_room_get_capabilities(chatRoom) & LinphoneChatRoomCapabilitiesOneToOne))
-			BC_ASSERT_TRUE(isAdmin == linphone_participant_is_admin(participant));
-		BC_ASSERT_STRING_EQUAL(linphone_chat_room_get_subject(chatRoom), subject);
+	return check_has_chat_room_client_side_2(lcs, lcm, initialStats, confAddr, subject, participantNumber, isAdmin,
+	                                         TRUE);
+}
 
-		if (linphone_chat_room_get_capabilities(chatRoom) & LinphoneChatRoomCapabilitiesBasic) {
-			BC_ASSERT_FALSE(linphone_chat_room_can_handle_participants(chatRoom));
-		} else {
-			BC_ASSERT_TRUE(linphone_chat_room_can_handle_participants(chatRoom));
-		}
+LinphoneChatRoom *check_creation_chat_room_client_side_2(bctbx_list_t *lcs,
+                                                         LinphoneCoreManager *lcm,
+                                                         stats *initialStats,
+                                                         const LinphoneAddress *confAddr,
+                                                         const char *subject,
+                                                         int participantNumber,
+                                                         bool_t isAdmin,
+                                                         bool_t isPresent) {
+	bool_t creationPendingStatus =
+	    wait_for_list(lcs, &lcm->stat.number_of_LinphoneChatRoomStateCreationPending,
+	                  initialStats->number_of_LinphoneChatRoomStateCreationPending + 1, liblinphone_tester_sip_timeout);
+	bool_t createdStatus =
+	    wait_for_list(lcs, &lcm->stat.number_of_LinphoneChatRoomStateCreated,
+	                  initialStats->number_of_LinphoneChatRoomStateCreated + 1,
+	                  creationPendingStatus ? liblinphone_tester_sip_timeout : liblinphone_tester_sip_timeout / 2);
+	if (isPresent) {
+		BC_ASSERT_TRUE(creationPendingStatus);
+		BC_ASSERT_TRUE(createdStatus);
+	} else {
+		BC_ASSERT_FALSE(creationPendingStatus);
+		BC_ASSERT_FALSE(createdStatus);
 	}
-	return chatRoom;
+
+	if (linphone_core_is_network_reachable(lcm->lc)) {
+		bool_t conferenceJoinedStatus =
+		    wait_for_list(lcs, &lcm->stat.number_of_LinphoneChatRoomConferenceJoined,
+		                  initialStats->number_of_LinphoneChatRoomConferenceJoined + 1,
+		                  creationPendingStatus ? liblinphone_tester_sip_timeout : liblinphone_tester_sip_timeout / 2);
+		if (isPresent) BC_ASSERT_TRUE(conferenceJoinedStatus);
+		else BC_ASSERT_FALSE(conferenceJoinedStatus);
+	}
+	return check_has_chat_room_client_side_2(lcs, lcm, initialStats, confAddr, subject, participantNumber, isAdmin,
+	                                         isPresent);
 }
 
 LinphoneChatRoom *check_creation_chat_room_client_side(bctbx_list_t *lcs,
@@ -742,18 +792,8 @@ LinphoneChatRoom *check_creation_chat_room_client_side(bctbx_list_t *lcs,
                                                        const char *subject,
                                                        int participantNumber,
                                                        bool_t isAdmin) {
-	BC_ASSERT_TRUE(wait_for_list(lcs, &lcm->stat.number_of_LinphoneChatRoomStateCreationPending,
-	                             initialStats->number_of_LinphoneChatRoomStateCreationPending + 1,
-	                             liblinphone_tester_sip_timeout));
-	BC_ASSERT_TRUE(wait_for_list(lcs, &lcm->stat.number_of_LinphoneChatRoomStateCreated,
-	                             initialStats->number_of_LinphoneChatRoomStateCreated + 1,
-	                             liblinphone_tester_sip_timeout));
-	if (linphone_core_is_network_reachable(lcm->lc)) {
-		BC_ASSERT_TRUE(wait_for_list(lcs, &lcm->stat.number_of_LinphoneChatRoomConferenceJoined,
-		                             initialStats->number_of_LinphoneChatRoomConferenceJoined + 1,
-		                             liblinphone_tester_sip_timeout));
-	}
-	return check_has_chat_room_client_side(lcs, lcm, initialStats, confAddr, subject, participantNumber, isAdmin);
+	return check_creation_chat_room_client_side_2(lcs, lcm, initialStats, confAddr, subject, participantNumber, isAdmin,
+	                                              TRUE);
 }
 
 void check_create_chat_room_client_side(bctbx_list_t *lcs,

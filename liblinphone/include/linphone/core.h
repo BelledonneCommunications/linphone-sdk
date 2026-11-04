@@ -7855,7 +7855,28 @@ LINPHONE_PUBLIC void linphone_core_set_conference_expire_period(LinphoneCore *co
 LINPHONE_PUBLIC long linphone_core_get_conference_expire_period(const LinphoneCore *core);
 
 /**
+ * Enable the conference server to sends an INVITE message to new devices when they are registering.
+ * @note Applicable only when the core is used as conference server.
+ * @param core #LinphoneCore object @notnil
+ * @param enabled TRUE if enabled, FALSE otherwise.
+ * @ingroup group_conference
+ **/
+LINPHONE_PUBLIC void linphone_core_enable_conference_invite_new_devices(LinphoneCore *lc, bool_t sendInvite);
+
+/**
+ * Return if the conference server sends an INVITE message to new devices when they are registering.
+ * Use linphone_conference_params_enable_invite_new_devices() to overwrite this default configuration for specific
+ * conference.
+ * @note Applicable only when the core is used as conference server.
+ * @param core #LinphoneCore object @notnil
+ * @param enabled TRUE if enabled, FALSE otherwise.
+ * @ingroup group_conference
+ **/
+LINPHONE_PUBLIC bool_t linphone_core_conference_invite_new_devices_enabled(LinphoneCore *lc);
+
+/**
  * Retrieve the conference information linked to the provided URI if any.
+ * @note Applicable only when the core is used as conference server.
  * @param core #LinphoneCore object. @notnil
  * @param uri Uri of the conference as provided by the CCMP server backend. @notnil
  * @return The #LinphoneConferenceInfo found if any, NULL otherwise. @tobefreed @maybenil

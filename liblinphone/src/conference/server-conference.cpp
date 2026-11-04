@@ -1890,13 +1890,15 @@ void ServerConference::resumeParticipant(BCTBX_UNUSED(const std::shared_ptr<Part
 		// 2. Add the participant back to the list and send a NOTIFY message to all clients
 		addParticipantToList(participant->getAddress());
 		// 3. Initiate an INVITE session to every device
-		for (auto device : participant->getDevices()) {
-			switch (device->getState()) {
-				case ParticipantDevice::State::ScheduledForJoining:
-					updateParticipantDevicesSession({device});
-					break;
-				default:
-					break;
+		if (getCurrentParams()->inviteNewDevicesEnabled()) {
+			for (auto device : participant->getDevices()) {
+				switch (device->getState()) {
+					case ParticipantDevice::State::ScheduledForJoining:
+						updateParticipantDevicesSession({device});
+						break;
+					default:
+						break;
+				}
 			}
 		}
 	}
@@ -3842,10 +3844,11 @@ void ServerConference::updateParticipantDevicesSession(const list<shared_ptr<Par
 	if (isChatOnly()) {
 		list<shared_ptr<Address>> addressesToInvite;
 		list<shared_ptr<ParticipantDevice>> devicesToBye;
+		bool invite = getCurrentParams()->inviteNewDevicesEnabled();
 		for (const auto &device : devices) {
 			switch (device->getState()) {
 				case ParticipantDevice::State::ScheduledForJoining:
-					addressesToInvite.push_back(device->getAddress());
+					if (invite) addressesToInvite.push_back(device->getAddress());
 					break;
 				case ParticipantDevice::State::Joining:
 					if (freshlyRegistered) {
@@ -4043,7 +4046,7 @@ void ServerConference::setParticipantDevices(BCTBX_UNUSED(const std::shared_ptr<
  * the state of all participant devices belonging to a participant.
  */
 void ServerConference::updateParticipantsSessions() {
-	updateParticipantDevicesSession(getParticipantDevices(false));
+	updateParticipantDevicesSession(getParticipantDevices(false), false);
 }
 
 void ServerConference::requestDeletion() {
