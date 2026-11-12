@@ -18,6 +18,8 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <atomic>
+#include <string>
 #include <sys/stat.h>
 #include <sys/types.h>
 
@@ -29,6 +31,7 @@
 #include "mediastreamer2/msutils.h"
 #include "mediastreamer2/msvolume.h"
 
+#include "liblinphone_tester++.h"
 #include "liblinphone_tester.h"
 #include "linphone/api/c-account-params.h"
 #include "linphone/api/c-account.h"
@@ -289,12 +292,214 @@ static void call_challenged_after_180_with_account(void) {
 	call_challenged_after_180_base(TRUE);
 }
 
+struct StatelessAckContext {
+	belle_sip_provider_t *provider = nullptr;
+	std::atomic<bool> ackSent{false};
+};
+
+/* The INVITE was sent statelessly: its 200 OK reaches the listeners of the provider, and is acknowledged the same way.
+ */
+static void send_ack_on_200_ok(void *userCtx, const belle_sip_response_event_t *event) {
+	auto context = static_cast<StatelessAckContext *>(userCtx);
+	belle_sip_response_t *response = belle_sip_response_event_get_response(event);
+	belle_sip_message_t *message = BELLE_SIP_MESSAGE(response);
+	belle_sip_header_cseq_t *cseq = belle_sip_message_get_header_by_type(message, belle_sip_header_cseq_t);
+	belle_sip_header_contact_t *contact = belle_sip_message_get_header_by_type(message, belle_sip_header_contact_t);
+	if (!cseq || !contact || belle_sip_response_get_status_code(response) != 200 ||
+	    strcmp(belle_sip_header_cseq_get_method(cseq), "INVITE") != 0)
+		return;
+	belle_sip_uri_t *contactUri = belle_sip_header_address_get_uri(BELLE_SIP_HEADER_ADDRESS(contact));
+	belle_sip_object_t *callId =
+	    BELLE_SIP_OBJECT(belle_sip_message_get_header_by_type(message, belle_sip_header_call_id_t));
+	belle_sip_object_t *from = BELLE_SIP_OBJECT(belle_sip_message_get_header_by_type(message, belle_sip_header_from_t));
+	belle_sip_object_t *to = BELLE_SIP_OBJECT(belle_sip_message_get_header_by_type(message, belle_sip_header_to_t));
+	belle_sip_request_t *ack =
+	    belle_sip_request_create(BELLE_SIP_URI(belle_sip_object_clone(BELLE_SIP_OBJECT(contactUri))), "ACK",
+	                             BELLE_SIP_HEADER_CALL_ID(belle_sip_object_clone(callId)),
+	                             belle_sip_header_cseq_create(belle_sip_header_cseq_get_seq_number(cseq), "ACK"),
+	                             BELLE_SIP_HEADER_FROM(belle_sip_object_clone(from)),
+	                             BELLE_SIP_HEADER_TO(belle_sip_object_clone(to)), belle_sip_header_via_new(), 70);
+	belle_sip_provider_send_request(context->provider, ack);
+	context->ackSent = true;
+}
+
+/*
+ * An IPBX may send an incoming call to the contact address an account registered, and put this contact address in the
+ * To header instead of the identity of the account. The requests sent in the dialog of this call then have the contact
+ * address as From. When the IPBX challenges the REFER of a call transfer, the REFER must be authenticated with the
+ * credentials of the account, whose domain is the one of its identity.
+ */
+static void call_transfer_challenged_in_call_to_contact_address(void) {
+	/* Written by the thread of the agent: declared before it, so that they outlive it. */
+	std::atomic<int> challengedReferCount{0};
+	std::atomic<int> authenticatedReferCount{0};
+	std::atomic<bool> listenerRemoved{false};
+	StatelessAckContext ackContext;
+	LinphoneCoreManager *marie = linphone_core_manager_new("empty_rc");
+	bellesip::QuickSipAgent agent("sip.example.org");
+	belle_sip_main_loop_t *agentLoop = belle_sip_stack_get_main_loop(agent.getStack());
+	ackContext.provider = agent.getProv();
+	Linphone::Tester::BcAssert asserter;
+	asserter.addCustomIterate([marie] { linphone_core_iterate(marie->lc); });
+
+	linphone_core_enable_video_capture(marie->lc, FALSE);
+	linphone_core_enable_video_display(marie->lc, FALSE);
+	/* The agent sends the call to the contact address: the core must listen on a port. */
+	LinphoneTransports *transports = linphone_core_get_transports(marie->lc);
+	linphone_transports_set_udp_port(transports, LC_SIP_TRANSPORT_RANDOM);
+	linphone_core_set_transports(marie->lc, transports);
+	linphone_transports_unref(transports);
+
+	LinphoneAuthInfo *ai = linphone_factory_create_auth_info(linphone_factory_get(), "bob", NULL, "secret", NULL,
+	                                                         "sip.example.org", "sip.example.org");
+	linphone_core_add_auth_info(marie->lc, ai);
+	linphone_auth_info_unref(ai);
+
+	LinphoneAddress *identityAddress = linphone_address_new("sip:bob@sip.example.org");
+	LinphoneAddress *serverAddress = linphone_address_new(agent.getListeningUriAsString().c_str());
+	LinphoneAccountParams *accountParams = linphone_account_params_new(marie->lc, TRUE);
+	linphone_account_params_set_identity_address(accountParams, identityAddress);
+	linphone_account_params_set_server_address(accountParams, serverAddress);
+	linphone_account_params_set_realm(accountParams, "sip.example.org");
+	linphone_account_params_enable_register(accountParams, TRUE);
+	LinphoneAccount *account = linphone_account_new(marie->lc, accountParams);
+	linphone_account_params_unref(accountParams);
+	linphone_address_unref(serverAddress);
+
+	/* The agent accepts the REGISTER, challenges the first REFER and accepts an authenticated one. */
+	agent.setRequestHandler([&challengedReferCount, &authenticatedReferCount](
+	                            bellesip::QuickSipAgent &ag, const belle_sip_request_event_t *ev) -> bool {
+		belle_sip_request_t *req = belle_sip_request_event_get_request(ev);
+		const std::string method = belle_sip_request_get_method(req);
+		if (method == "ACK") return false;
+		int code = 200;
+		if (method == "REFER") {
+			if (belle_sip_message_get_header(BELLE_SIP_MESSAGE(req), BELLE_SIP_AUTHORIZATION) ||
+			    belle_sip_message_get_header(BELLE_SIP_MESSAGE(req), BELLE_SIP_PROXY_AUTHORIZATION)) {
+				authenticatedReferCount++;
+				code = 202;
+			} else {
+				challengedReferCount++;
+				code = 401;
+			}
+		}
+		belle_sip_server_transaction_t *tr = belle_sip_provider_create_server_transaction(ag.getProv(), req);
+		belle_sip_response_t *resp = belle_sip_response_create_from_request(req, code);
+		if (code == 401) {
+			belle_sip_header_www_authenticate_t *auth = belle_sip_header_www_authenticate_new();
+			belle_sip_header_www_authenticate_set_scheme(auth, "Digest");
+			belle_sip_header_www_authenticate_set_realm(auth, "sip.example.org");
+			belle_sip_header_www_authenticate_set_algorithm(auth, "MD5");
+			belle_sip_header_www_authenticate_set_nonce(auth, "abcdefghijklmnopqrstuvwxyz");
+			belle_sip_message_add_header(BELLE_SIP_MESSAGE(resp), BELLE_SIP_HEADER(auth));
+		}
+		if (method == "REGISTER") {
+			/* As a registrar must, the agent returns the binding it saved: the account takes its contact address
+			 * from it. */
+			belle_sip_header_contact_t *contact = belle_sip_message_get_header_by_type(req, belle_sip_header_contact_t);
+			belle_sip_header_expires_t *expires = belle_sip_message_get_header_by_type(req, belle_sip_header_expires_t);
+			bool unregister = (expires && belle_sip_header_expires_get_expires(expires) == 0) ||
+			                  (contact && belle_sip_header_contact_get_expires(contact) == 0);
+			if (contact && !unregister) {
+				belle_sip_message_add_header(BELLE_SIP_MESSAGE(resp),
+				                             BELLE_SIP_HEADER(belle_sip_object_clone(BELLE_SIP_OBJECT(contact))));
+			}
+		}
+		belle_sip_server_transaction_send_response(tr, resp);
+		return false;
+	});
+
+	linphone_core_add_account(marie->lc, account);
+	BC_ASSERT_TRUE(wait_for(marie->lc, NULL, &marie->stat.number_of_LinphoneRegistrationOk, 1));
+
+	const LinphoneAddress *contactAddress = linphone_account_get_contact_address(account);
+	if (BC_ASSERT_PTR_NOT_NULL(contactAddress)) {
+		char *contact = linphone_address_as_string_uri_only(contactAddress);
+		const std::string contactUri(contact);
+		bctbx_free(contact);
+
+		/* The modules of the agent do not receive responses: a listener of its own acknowledges the 200 OK. */
+		belle_sip_listener_callbacks_t callbacks = {};
+		callbacks.process_response_event = send_ack_on_200_ok;
+		belle_sip_listener_t *listener = belle_sip_listener_create_from_callbacks(&callbacks, &ackContext);
+		belle_sip_main_loop_cpp_do_later(agentLoop, [&agent, listener, contactUri]() {
+			belle_sip_provider_t *prov = agent.getProv();
+			belle_sip_provider_add_sip_listener(prov, listener);
+			/* The contact address is both the request URI and the To of the INVITE. The To is parsed rather than
+			 * created, because belle_sip_header_to_create() would remove the port of the contact address. A port is
+			 * not allowed in the To by RFC 3261, so a client transaction would refuse to send the INVITE: it is sent
+			 * statelessly. */
+			const std::string toHeader = "To: <" + contactUri + ">";
+			belle_sip_request_t *invite = belle_sip_request_create(
+			    belle_sip_uri_parse(contactUri.c_str()), "INVITE", belle_sip_provider_create_call_id(prov),
+			    belle_sip_header_cseq_create(20, "INVITE"),
+			    belle_sip_header_from_create2("sip:alice@sip.example.org", BELLE_SIP_RANDOM_TAG),
+			    belle_sip_header_to_parse(toHeader.c_str()), belle_sip_header_via_new(), 70);
+			belle_sip_header_contact_t *inviteContact = belle_sip_header_contact_new();
+			belle_sip_header_address_set_uri(BELLE_SIP_HEADER_ADDRESS(inviteContact), belle_sip_uri_new());
+			belle_sip_uri_set_user(belle_sip_header_address_get_uri(BELLE_SIP_HEADER_ADDRESS(inviteContact)), "alice");
+			belle_sip_header_contact_set_automatic(inviteContact, TRUE);
+			belle_sip_message_add_header(BELLE_SIP_MESSAGE(invite), BELLE_SIP_HEADER(inviteContact));
+			const std::string sdp = "v=0\r\n"
+			                        "o=alice 2463217870 2463217870 IN IP4 127.0.0.1\r\n"
+			                        "s=Talk\r\n"
+			                        "c=IN IP4 127.0.0.1\r\n"
+			                        "t=0 0\r\n"
+			                        "m=audio 7078 RTP/AVP 0\r\n"
+			                        "a=inactive\r\n";
+			belle_sip_message_add_header(BELLE_SIP_MESSAGE(invite),
+			                             BELLE_SIP_HEADER(belle_sip_header_content_type_create("application", "sdp")));
+			belle_sip_message_set_body(BELLE_SIP_MESSAGE(invite), sdp.c_str(), sdp.size());
+			belle_sip_provider_send_request(prov, invite);
+		});
+
+		BC_ASSERT_TRUE(wait_for(marie->lc, NULL, &marie->stat.number_of_LinphoneCallIncomingReceived, 1));
+		const bctbx_list_t *calls = linphone_core_get_calls(marie->lc);
+		LinphoneCall *call = calls ? (LinphoneCall *)calls->data : NULL;
+		if (BC_ASSERT_PTR_NOT_NULL(call)) {
+			/* The account of the call is guessed from the username of the To, and the call is reported for its
+			 * identity. */
+			BC_ASSERT_PTR_EQUAL(linphone_call_params_get_account(linphone_call_get_current_params(call)), account);
+			BC_ASSERT_TRUE(linphone_address_weak_equal(
+			    linphone_call_log_get_to_address(linphone_call_get_call_log(call)), identityAddress));
+
+			linphone_call_accept(call);
+			BC_ASSERT_TRUE(asserter.wait([&ackContext] { return ackContext.ackSent.load(); }));
+
+			LinphoneAddress *referToAddress = linphone_address_new("sip:carol@sip.example.org");
+			BC_ASSERT_EQUAL(linphone_call_transfer_to(call, referToAddress), 0, int, "%d");
+			linphone_address_unref(referToAddress);
+			/* The REFER is challenged once, then sent again with the credentials of the account, without asking the
+			 * application for them. */
+			BC_ASSERT_TRUE(asserter.wait([&authenticatedReferCount] { return authenticatedReferCount.load() == 1; }));
+			BC_ASSERT_EQUAL(challengedReferCount.load(), 1, int, "%d");
+			BC_ASSERT_EQUAL(marie->stat.number_of_authentication_info_requested, 0, int, "%d");
+
+			linphone_call_terminate(call);
+			BC_ASSERT_TRUE(wait_for(marie->lc, NULL, &marie->stat.number_of_LinphoneCallEnd, 1));
+			BC_ASSERT_TRUE(wait_for(marie->lc, NULL, &marie->stat.number_of_LinphoneCallReleased, 1));
+		}
+
+		belle_sip_main_loop_cpp_do_later(agentLoop, [&agent, listener, &listenerRemoved]() {
+			belle_sip_provider_remove_sip_listener(agent.getProv(), listener);
+			listenerRemoved = true;
+		});
+		BC_ASSERT_TRUE(asserter.wait([&listenerRemoved] { return listenerRemoved.load(); }));
+		belle_sip_object_unref(listener);
+	}
+
+	linphone_account_unref(account);
+	linphone_address_unref(identityAddress);
+	linphone_core_manager_destroy(marie);
+}
+
 static test_t call_twisted_cases_tests[] = {
     {"Call being answered with 183 then 180", call_early_media_followed_by_ringing},
     {"Call being answered with 183 then 180 - alternate behavior",
      call_early_media_followed_by_ringing_alternate_behavior},
     {"Call challenged after 180", call_challenged_after_180},
-    {"Call challenged after 180 with account", call_challenged_after_180_with_account}};
+    {"Call challenged after 180 with account", call_challenged_after_180_with_account},
+    {"Call transfer challenged in a call to the contact address", call_transfer_challenged_in_call_to_contact_address}};
 
 test_suite_t call_twisted_cases_suite = {"Call twisted cases",
                                          NULL,
