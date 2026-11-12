@@ -54,6 +54,7 @@ From the 5.6 SDK release, all changes are tracked in this changelog. Changelogs 
 - Fixed refresher connection loss detection after a successful registration.
 - Compensate ticker offset on MSRtpRecv, typically when merging calls to a local conference.
 - Memory leak fixes.
+- Fix bug where authentication failed when receiving a call that has put the contact address in the "To" header, rather than the expected identity address. 
 
 
 
