@@ -18,6 +18,7 @@ This changelog file was started on October 2019. Previous changes were more or l
 
 ### Fixed
 - TLS Handshake failure caused by MBEDTLS_DEBUG_C conditional code when connecting to Active Directory.
+- Fix bug where authentication failed when receiving a call that has put the contact address in the "To" header, rather than the expected identity address.
 
 
 ## [5.5.42] - 2026-11-24

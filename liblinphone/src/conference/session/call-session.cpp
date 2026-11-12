@@ -1569,32 +1569,57 @@ void CallSession::assignAccount(const std::shared_ptr<Account> &account) {
 				cAccount = linphone_core_lookup_account_by_conference_factory_strict(core, toAddr);
 			}
 			if (!cAccount) {
-				auto account = getCore()->findAccountByIdentityAddress(d->log->getToAddress());
-				if (!account && !linphone_core_account_strict_matching_enabled(getCore()->getCCore())) {
-					account = getCore()->guessLocalAccountFromMalformedMessage(d->log->getToAddress(),
-					                                                           d->log->getFromAddress());
-					if (account) {
+				auto matchingAccount = getCore()->findAccountByIdentityAddress(d->log->getToAddress());
+				if (!matchingAccount) {
+					// An IPBX may send the call to the contact address that an account registered, and put it in the
+					// 'To' header. Accounts with the same username and transport share their contact address: the first
+					// one is kept.
+					int matches = 0;
+					for (const auto &candidate : getCore()->getAccounts()) {
+						const auto &contact = candidate->getContactAddress();
+						if (contact && d->log->getToAddress()->weakEqual(contact)) {
+							if (!matchingAccount) matchingAccount = candidate;
+							matches++;
+						}
+					}
+					if (matchingAccount) {
+						if (matches > 1) {
+							lError() << "To header [" << *d->log->getToAddress() << "] is the contact address of "
+							         << matches
+							         << " accounts, the call is assigned to the first one: " << *matchingAccount;
+						} else {
+							lInfo() << "The call is assigned to the account " << *matchingAccount
+							        << " whose contact address matches the To header [" << *d->log->getToAddress()
+							        << "]";
+						}
+						d->log->setToAddress(matchingAccount->getAccountParams()->getIdentityAddress());
+					}
+				}
+				if (!matchingAccount && !linphone_core_account_strict_matching_enabled(getCore()->getCCore())) {
+					matchingAccount = getCore()->guessLocalAccountFromMalformedMessage(d->log->getToAddress(),
+					                                                                   d->log->getFromAddress());
+					if (matchingAccount) {
 						// We have a match for the from domain and the to username.
 						// We may face an IPBPX that sets the To domain to our IP address, which is
 						// a terribly stupid idea.
 						lWarning() << "Applying workaround to have this call assigned to a known account.";
 						// We must "hack" the call-log so it is correctly reported for this Account.
-						d->log->setToAddress(account->getAccountParams()->getIdentityAddress());
+						d->log->setToAddress(matchingAccount->getAccountParams()->getIdentityAddress());
 					} else {
-						account = getCore()->guessLocalAccountFromMalformedMessage(getRequestAddress(),
-						                                                           d->log->getFromAddress());
-						if (account) {
+						matchingAccount = getCore()->guessLocalAccountFromMalformedMessage(getRequestAddress(),
+						                                                                   d->log->getFromAddress());
+						if (matchingAccount) {
 							// We failed to find matching local account using From & To headers but we did using the
 							// request URI.
 							lWarning() << "Applying workaround to have this call assigned to a known account using the "
 							              "request URI";
 							// We must "hack" the call-log so it is correctly reported for this Account.
-							d->log->setToAddress(account->getAccountParams()->getIdentityAddress());
+							d->log->setToAddress(matchingAccount->getAccountParams()->getIdentityAddress());
 						}
 					}
 				}
-				if (account) {
-					cAccount = account->toC();
+				if (matchingAccount) {
+					cAccount = matchingAccount->toC();
 				}
 			}
 		} else {
