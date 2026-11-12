@@ -748,7 +748,8 @@ void CallSessionPrivate::acceptOrTerminateReplacedSessionInIncomingNotification(
 	CallSession *replacedSession = nullptr;
 	if (linphone_config_get_int(linphone_core_get_config(q->getCore()->getCCore()), "sip",
 	                            "auto_answer_replacing_calls", 1)) {
-		if (auto replacedOp = op->getReplacesOp(); replacedOp) replacedSession = static_cast<CallSession *>(replacedOp->getUserPointer());
+		if (auto replacedOp = op->getReplacesOp(); replacedOp)
+			replacedSession = static_cast<CallSession *>(replacedOp->getUserPointer());
 		if (replacedSession) {
 			switch (replacedSession->getState()) {
 				/* If the replaced call is already accepted, then accept automatic replacement. */
