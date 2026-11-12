@@ -544,6 +544,7 @@ void CallSessionPrivate::replaceOp(SalCallOp *newOp) {
 	CallSession::State oldState = state;
 	op = newOp;
 	op->setUserPointer(q);
+	op->setAuthIdentityAddress(oldOp->getAuthIdentityAddress());
 	op->setLocalMediaDescription(oldOp->getLocalMediaDescription());
 	// Replace the call ID in the call log
 	log->setCallId(op->getCallId());
@@ -991,6 +992,10 @@ void CallSessionPrivate::setDestAccount(const shared_ptr<Account> &destAccount) 
 	}
 	if (currentParams) {
 		currentParams->setAccount(account);
+	}
+	if (op) {
+		const auto identity = account ? account->getAccountParams()->getIdentityAddress() : nullptr;
+		op->setAuthIdentityAddress(identity ? identity->getImpl() : nullptr);
 	}
 }
 

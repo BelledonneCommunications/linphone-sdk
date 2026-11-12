@@ -60,6 +60,7 @@ SalOp::~SalOp() {
 	if (mFromAddress) sal_address_unref(mFromAddress);
 	if (mToAddress) sal_address_unref(mToAddress);
 	if (mDiversionAddress) sal_address_unref(mDiversionAddress);
+	if (mAuthIdentityAddress) sal_address_unref(mAuthIdentityAddress);
 	if (mRequestAddress) sal_address_unref(mRequestAddress);
 	if (mServiceRoute) sal_address_unref(mServiceRoute);
 	if (mOriginAddress) sal_address_unref(mOriginAddress);
@@ -413,7 +414,9 @@ void SalOp::processAuthentication() {
 	auto fromHeader = belle_sip_message_get_header_by_type(initialRequest, belle_sip_header_from_t);
 	auto fromUri = belle_sip_header_address_get_uri(BELLE_SIP_HEADER_ADDRESS(fromHeader));
 
-	if (strcasecmp(belle_sip_uri_get_host(fromUri), "anonymous.invalid") == 0) {
+	if (mAuthIdentityAddress) {
+		fromUri = belle_sip_header_address_get_uri(BELLE_SIP_HEADER_ADDRESS(mAuthIdentityAddress));
+	} else if (strcasecmp(belle_sip_uri_get_host(fromUri), "anonymous.invalid") == 0) {
 		// Prefer using the from from the SalOp
 		fromUri = belle_sip_header_address_get_uri(BELLE_SIP_HEADER_ADDRESS(getFromAddress()));
 	}
@@ -1154,6 +1157,11 @@ void SalOp::addMessageAccept(belle_sip_message_t *message) {
 void SalOp::setServiceRoute(const SalAddress *value) {
 	if (mServiceRoute) sal_address_unref(mServiceRoute);
 	mServiceRoute = value ? sal_address_clone(value) : nullptr;
+}
+
+void SalOp::setAuthIdentityAddress(const SalAddress *value) {
+	if (mAuthIdentityAddress) sal_address_unref(mAuthIdentityAddress);
+	mAuthIdentityAddress = value ? sal_address_clone(value) : nullptr;
 }
 
 unsigned int SalOp::getRemoteCSeq() {

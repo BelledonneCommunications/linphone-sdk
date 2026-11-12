@@ -129,6 +129,12 @@ public:
 		return mServiceRoute;
 	}
 
+	// Address whose credentials answer a challenge, instead of the From of the challenged request.
+	void setAuthIdentityAddress(const SalAddress *value);
+	const SalAddress *getAuthIdentityAddress() const {
+		return mAuthIdentityAddress;
+	}
+
 	void setManualRefresherMode(bool value) {
 		mManualRefresher = value;
 	}
@@ -378,6 +384,7 @@ protected:
 	std::string mResponsePAI;
 	std::string mRealm;
 	SalAddress *mServiceRoute = nullptr; // As defined by rfc3608, might be a list
+	SalAddress *mAuthIdentityAddress = nullptr;
 	SalCustomHeader *mSentCustomHeaders = nullptr;
 	SalCustomHeader *mRecvCustomHeaders = nullptr;
 	std::string mEntityTag; // As defined by rfc3903 (I.E publih)
