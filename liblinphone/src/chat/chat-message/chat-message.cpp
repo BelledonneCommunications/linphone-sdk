@@ -2029,12 +2029,6 @@ void ChatMessagePrivate::storeInDb() {
 	} else {
 		lInfo() << "ChatMessage [" << q << "] has been stored in database with storage id " << storageId;
 	}
-	const auto &chatRoomParams = chatRoom->getCurrentParams();
-	const bool isFlexisipChatRoom =
-	    (chatRoomParams->getChatParams()->getBackend() == ChatParams::Backend::FlexisipChat);
-	if (isFlexisipChatRoom) {
-		setParticipantState(q->getMeAddress(), state, ::ms_time(nullptr));
-	}
 
 	if (direction == ChatMessage::Direction::Incoming) {
 		if (hasFileTransferContent()) {
