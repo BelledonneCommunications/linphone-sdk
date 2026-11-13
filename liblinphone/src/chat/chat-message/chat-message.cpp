@@ -2001,12 +2001,6 @@ void ChatMessagePrivate::storeInDb() {
 
 	chatRoom->addEvent(eventLog); // From this point going forward the chat message will have a valid dbKey
 	lInfo() << "ChatMessage [" << q << "] has been stored in database with storage id " << storageId;
-	const auto &chatRoomParams = chatRoom->getCurrentParams();
-	const bool isFlexisipChatRoom =
-	    (chatRoomParams->getChatParams()->getBackend() == ChatParams::Backend::FlexisipChat);
-	if (isFlexisipChatRoom) {
-		setParticipantState(q->getMeAddress(), state, ::ms_time(nullptr));
-	}
 
 	if (direction == ChatMessage::Direction::Incoming) {
 		if (hasFileTransferContent()) {

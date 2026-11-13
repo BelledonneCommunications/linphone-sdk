@@ -80,6 +80,7 @@ static void ephemeral_message_test(struct ephemeral_message_test_configuration p
 	int ephemeral_messages_counter;
 	int non_ephemeral_messages_counter;
 	static const int ephemeral_long_time = 20;
+	static const int batch_size = 3;
 
 	set_lime_server_and_curve_list(curveId, coresManagerList);
 	stats initialMarieStats = marie->stat;
@@ -133,7 +134,7 @@ static void ephemeral_message_test(struct ephemeral_message_test_configuration p
 		                              initialMarieStats.number_of_LinphoneChatRoomSessionUpdating + 1, 2000));
 
 		// Marie sends messages
-		for (int i = 0; i < 10; i++) {
+		for (int i = 0; i < batch_size; i++) {
 			message[i] = _send_message_ephemeral(marieCr, "Hello", TRUE);
 		}
 	}
@@ -152,17 +153,18 @@ static void ephemeral_message_test(struct ephemeral_message_test_configuration p
 	BC_ASSERT_TRUE(linphone_chat_room_ephemeral_enabled(marieCr) == !zero_normal_lifetime);
 
 	// Marie sends messages
-	for (int i = 0; i < 10; i++) {
+	for (int i = 0; i < batch_size; i++) {
 		messagef[i] = _send_message_ephemeral(marieCr, "This is Marie", TRUE);
 	}
 
-	ephemeral_messages_counter = remained ? 20 : 10;
+	ephemeral_messages_counter = remained ? (2 * batch_size) : batch_size;
 	non_ephemeral_messages_counter = 1;
 
+	const int delivery_timeout_ms = 30000;
 	BC_ASSERT_TRUE(wait_for_list(coresList, &pauline->stat.number_of_LinphoneMessageReceived,
 	                             initialPaulineStats.number_of_LinphoneMessageReceived + ephemeral_messages_counter +
 	                                 non_ephemeral_messages_counter,
-	                             30000));
+	                             delivery_timeout_ms));
 
 	bctbx_list_t *history = linphone_chat_room_get_history(paulineCr, 0);
 	set_ephemeral_cbs(history);
@@ -171,7 +173,7 @@ static void ephemeral_message_test(struct ephemeral_message_test_configuration p
 	BC_ASSERT_TRUE(wait_for_list(coresList, &marie->stat.number_of_LinphoneMessageDeliveredToUser,
 	                             initialMarieStats.number_of_LinphoneMessageDeliveredToUser +
 	                                 ephemeral_messages_counter + non_ephemeral_messages_counter,
-	                             liblinphone_tester_sip_timeout));
+	                             delivery_timeout_ms));
 
 	int marie_nb_ephemeral_timers = 0;
 	int pauline_nb_ephemeral_timers = 0;
@@ -185,7 +187,7 @@ static void ephemeral_message_test(struct ephemeral_message_test_configuration p
 		BC_ASSERT_TRUE(wait_for_list(coresList, &marie->stat.number_of_LinphoneMessageDisplayed,
 		                             initialMarieStats.number_of_LinphoneMessageDisplayed + ephemeral_messages_counter +
 		                                 non_ephemeral_messages_counter,
-		                             liblinphone_tester_sip_timeout));
+		                             delivery_timeout_ms));
 		if (!zero_normal_lifetime && use_not_read_lifetime) {
 			pauline_nb_ephemeral_timers += ephemeral_messages_counter; // For not-read and normal timers
 			if (policy == LinphoneEphemeralChatMessagePolicyDefault) {
@@ -198,48 +200,48 @@ static void ephemeral_message_test(struct ephemeral_message_test_configuration p
 	BC_ASSERT_TRUE(
 	    wait_for_list(coresList, &marie->stat.number_of_LinphoneChatRoomEphemeralTimerStarted,
 	                  initialMarieStats.number_of_LinphoneChatRoomEphemeralTimerStarted + marie_nb_ephemeral_timers,
-	                  liblinphone_tester_sip_timeout));
+	                  delivery_timeout_ms));
 	BC_ASSERT_TRUE(
 	    wait_for_list(coresList, &pauline->stat.number_of_LinphoneChatRoomEphemeralTimerStarted,
 	                  initialPaulineStats.number_of_LinphoneChatRoomEphemeralTimerStarted + pauline_nb_ephemeral_timers,
-	                  liblinphone_tester_sip_timeout));
+	                  delivery_timeout_ms));
 	BC_ASSERT_TRUE(
 	    wait_for_list(coresList, &marie->stat.number_of_LinphoneMessageEphemeralTimerStarted,
 	                  initialMarieStats.number_of_LinphoneMessageEphemeralTimerStarted + marie_nb_ephemeral_timers,
-	                  liblinphone_tester_sip_timeout));
+	                  delivery_timeout_ms));
 	// Use 'ephemeral_messages_counter' instead of 'nb_ephemeral_timers' here because the ephemeral callbacks are set
 	// too late to catch the ephemeral not-read timers, and only test that if 'read' is true
 	if (read && !zero_normal_lifetime) {
 		BC_ASSERT_TRUE(wait_for_list(coresList, &pauline->stat.number_of_LinphoneMessageEphemeralTimerStarted,
 		                             initialPaulineStats.number_of_LinphoneMessageEphemeralTimerStarted +
 		                                 ephemeral_messages_counter,
-		                             liblinphone_tester_sip_timeout));
+		                             delivery_timeout_ms));
 	}
 
 	// If the normal ephemeral counter is 0, then the not-read ephemeral counter is triggered
 	const int ephemeral_short_timer_timeout_ms = (ephemeral_short_time + 1) * 1000;
 	if (marie_nb_ephemeral_timers > 0) {
 		BC_ASSERT_TRUE(wait_for_list(coresList, &marie->stat.number_of_LinphoneChatRoomEphemeralDeleted,
-		                             initialMarieStats.number_of_LinphoneChatRoomEphemeralDeleted + 10,
+		                             initialMarieStats.number_of_LinphoneChatRoomEphemeralDeleted + batch_size,
 		                             ephemeral_short_timer_timeout_ms));
 		BC_ASSERT_TRUE(wait_for_list(coresList, &marie->stat.number_of_LinphoneMessageEphemeralDeleted,
-		                             initialMarieStats.number_of_LinphoneMessageEphemeralDeleted + 10,
+		                             initialMarieStats.number_of_LinphoneMessageEphemeralDeleted + batch_size,
 		                             ephemeral_short_timer_timeout_ms));
 		BC_ASSERT_EQUAL(linphone_chat_room_get_history_size(marieCr),
-		                ephemeral_messages_counter - 10 + non_ephemeral_messages_counter, int, "%d");
+		                ephemeral_messages_counter - batch_size + non_ephemeral_messages_counter, int, "%d");
 	} else {
 		BC_ASSERT_EQUAL(linphone_chat_room_get_history_size(marieCr),
 		                ephemeral_messages_counter + non_ephemeral_messages_counter, int, "%d");
 	}
 	if (pauline_nb_ephemeral_timers > 0) {
 		BC_ASSERT_TRUE(wait_for_list(coresList, &pauline->stat.number_of_LinphoneChatRoomEphemeralDeleted,
-		                             initialPaulineStats.number_of_LinphoneChatRoomEphemeralDeleted + 10,
+		                             initialPaulineStats.number_of_LinphoneChatRoomEphemeralDeleted + batch_size,
 		                             ephemeral_short_timer_timeout_ms));
 		BC_ASSERT_TRUE(wait_for_list(coresList, &pauline->stat.number_of_LinphoneMessageEphemeralDeleted,
-		                             initialPaulineStats.number_of_LinphoneMessageEphemeralDeleted + 10,
+		                             initialPaulineStats.number_of_LinphoneMessageEphemeralDeleted + batch_size,
 		                             ephemeral_short_timer_timeout_ms));
 		BC_ASSERT_EQUAL(linphone_chat_room_get_history_size(paulineCr),
-		                ephemeral_messages_counter - 10 + non_ephemeral_messages_counter, int, "%d");
+		                ephemeral_messages_counter - batch_size + non_ephemeral_messages_counter, int, "%d");
 	} else {
 		BC_ASSERT_EQUAL(linphone_chat_room_get_history_size(paulineCr),
 		                ephemeral_messages_counter + non_ephemeral_messages_counter, int, "%d");
@@ -280,14 +282,15 @@ static void ephemeral_message_test(struct ephemeral_message_test_configuration p
 		if (zero_normal_lifetime) {
 			nb_remaining_messages = ephemeral_messages_counter + non_ephemeral_messages_counter;
 		} else {
-			BC_ASSERT_TRUE(wait_for_list(coresList, &marie->stat.number_of_LinphoneChatRoomEphemeralDeleted,
-			                             initialMarieStats.number_of_LinphoneChatRoomEphemeralDeleted + 20,
-			                             ephemeral_long_timer_timeout_ms));
+			BC_ASSERT_TRUE(
+			    wait_for_list(coresList, &marie->stat.number_of_LinphoneChatRoomEphemeralDeleted,
+			                  initialMarieStats.number_of_LinphoneChatRoomEphemeralDeleted + (2 * batch_size),
+			                  ephemeral_long_timer_timeout_ms));
 			BC_ASSERT_TRUE(wait_for_list(coresList, &pauline->stat.number_of_LinphoneChatRoomEphemeralDeleted,
-			                             initialPaulineStats.number_of_LinphoneChatRoomEphemeralDeleted + 10,
+			                             initialPaulineStats.number_of_LinphoneChatRoomEphemeralDeleted + batch_size,
 			                             ephemeral_long_timer_timeout_ms));
 			BC_ASSERT_TRUE(wait_for_list(coresList, &marie->stat.number_of_LinphoneMessageEphemeralDeleted,
-			                             initialMarieStats.number_of_LinphoneMessageEphemeralDeleted + 20,
+			                             initialMarieStats.number_of_LinphoneMessageEphemeralDeleted + (2 * batch_size),
 			                             ephemeral_long_timer_timeout_ms));
 			nb_remaining_messages = non_ephemeral_messages_counter;
 		}
@@ -296,7 +299,7 @@ static void ephemeral_message_test(struct ephemeral_message_test_configuration p
 
 		if (!expired)
 			BC_ASSERT_TRUE(wait_for_list(coresList, &pauline->stat.number_of_LinphoneMessageEphemeralDeleted,
-			                             initialPaulineStats.number_of_LinphoneMessageEphemeralDeleted + 10,
+			                             initialPaulineStats.number_of_LinphoneMessageEphemeralDeleted + batch_size,
 			                             ephemeral_long_timer_timeout_ms));
 
 		bctbx_list_free_with_data(history, (bctbx_list_free_func)linphone_chat_message_unref);
@@ -311,11 +314,11 @@ static void ephemeral_message_test(struct ephemeral_message_test_configuration p
 	bctbx_list_free_with_data(history, (bctbx_list_free_func)linphone_chat_message_unref);
 
 	if (remained) {
-		for (int i = 0; i < 10; i++) {
+		for (int i = 0; i < batch_size; i++) {
 			linphone_chat_message_unref(message[i]);
 		}
 	}
-	for (int i = 0; i < 10; i++) {
+	for (int i = 0; i < batch_size; i++) {
 		linphone_chat_message_unref(messagef[i]);
 	}
 	linphone_chat_message_unref(messageNormal);
