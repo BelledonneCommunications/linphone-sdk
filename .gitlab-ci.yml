@@ -98,6 +98,8 @@ include:
 
   - '.gitlab-ci-files/check-orphan-commits.yml'
 
+  - '.gitlab-ci-files/auto-tag-release.yml'
+
   - '.gitlab-ci-files/send-email.yml'
 
   - '.gitlab-ci-files/docker-image-update/update-ubuntu-rolling.yml'
@@ -108,6 +110,7 @@ include:
   - '.gitlab-ci-files/docker-image-update/update-rocky8.yml'
 
 stages:
+ - auto-tag
  - init-recache
  - recache
  - prior-wait-cache-synchro
