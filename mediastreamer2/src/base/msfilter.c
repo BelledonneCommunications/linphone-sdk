@@ -250,7 +250,7 @@ void ms_filter_task_process(MSFilterTask *task) {
 	MSTimeSpec start, stop;
 	MSFilter *f = task->f;
 	/*ms_message("Executing task of filter %s:%p",f->desc->name,f);*/
-
+	if (!f) return;
 	if (f->stats) ms_get_cur_time(&start);
 
 	task->taskfunc(f);
