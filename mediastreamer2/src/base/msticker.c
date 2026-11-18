@@ -185,7 +185,6 @@ int ms_ticker_attach_multiple(MSTicker *ticker, MSFilter *f, ...) {
 }
 
 static void call_postprocess(MSFilter *f) {
-	if (f->postponed_task) remove_tasks_for_filter(f->ticker, f);
 	ms_filter_postprocess(f);
 }
 
@@ -207,7 +206,7 @@ int ms_ticker_detach(MSTicker *ticker, MSFilter *f) {
 	}
 
 	ms_mutex_lock(&ticker->lock);
-
+	remove_tasks_for_filter(ticker, f);
 	filters = ms_filter_find_neighbours(f);
 	sources = get_sources(filters);
 	if (sources == NULL) {
@@ -331,12 +330,14 @@ static void run_tasks(MSTicker *ticker) {
 
 static void remove_tasks_for_filter(MSTicker *ticker, MSFilter *f) {
 	bctbx_list_t *elem, *nextelem;
+	if (f->postponed_task == 0) return;
 	for (elem = ticker->task_list; elem != NULL; elem = nextelem) {
 		MSFilterTask *t = (MSFilterTask *)elem->data;
 		nextelem = elem->next;
 		if (t->f == f) {
 			ticker->task_list = bctbx_list_erase_link(ticker->task_list, elem);
 			ms_free(t);
+			if (--(f->postponed_task) == 0) break;
 		}
 	}
 }
