@@ -1,0 +1,38 @@
+# Tags the commit of a release branch nightly with the next MAJOR.MINOR.PATCH version of its line
+# (auto_tag_release.sh), so that the nightly builds and publishes a final version.
+# auto-tag is the first stage: every job of the pipeline but check-orphan-commits (needs: [])
+# waits for this one, directly or through its needs, and sees the new tag when it fetches.
+# The tag is pushed over ssh with AUTO_TAG_SSH_KEY, a CI/CD variable holding the private key of a
+# deploy key with write access, allowed to create tags in this project.
+
+auto-tag-release:
+  stage: auto-tag
+  tags: [ "docker-flat" ]
+  image: !reference [.debian13_image_version, image]
+  extends: [ .job-prepare, .no-cache ]
+  variables:
+    GIT_SUBMODULE_STRATEGY: none
+    GIT_DEPTH: 1
+  # Only the schedules that define AUTO_TAG_RELEASE, whatever its value, tag: set it in the nightly
+  # schedule, never as a project variable, which would reach every schedule of the branch.
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH =~ /^release\/[0-9]+\.[0-9]+$/ && $AUTO_TAG_RELEASE != null
+  allow_failure: true
+  # The whole pipeline waits for this job: a hung connection must not hold it until the default
+  # timeout.
+  timeout: 10 minutes
+  script:
+    - eval $(ssh-agent -s)
+    - echo "$AUTO_TAG_SSH_KEY" | tr -d '\r' | ssh-add - > /dev/null
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    - echo -e "Host $CI_SERVER_HOST\n\tStrictHostKeyChecking no\n\n" > ~/.ssh/config
+    - chmod 700 ~/.ssh/config
+    # The image runs as bc: git refuses a clone that belongs to another user, unless told otherwise
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    # The tagger is the owner of the schedule
+    - export GIT_COMMITTER_NAME="$GITLAB_USER_NAME" GIT_COMMITTER_EMAIL="$GITLAB_USER_EMAIL"
+    - >-
+      ./.gitlab-ci-files/auto_tag_release.sh
+      --remote "git@$CI_SERVER_HOST:$CI_PROJECT_PATH.git"
+      --branch "$CI_COMMIT_BRANCH"
+      --commit "$CI_COMMIT_SHA"
