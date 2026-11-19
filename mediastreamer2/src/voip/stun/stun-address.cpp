@@ -18,6 +18,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <tuple>
 #include <variant>
 
 #include "bctoolbox/port.h"
@@ -39,6 +40,32 @@ StunAddress::StunAddress(const int aiFamily, const int sockType, const std::stri
 	if (res != nullptr) {
 		init(res->ai_addr);
 		bctbx_freeaddrinfo(res);
+	}
+}
+
+bool StunAddress::operator<(const StunAddress &other) const {
+	const auto family = getFamily();
+	const auto otherFamily = other.getFamily();
+	if (family != otherFamily) {
+		return family < otherFamily;
+	}
+	switch (family) {
+		case Family::IpV4: {
+			const auto a = std::get<StunAddressV4>(mAddress);
+			const auto b = std::get<StunAddressV4>(other.mAddress);
+			return std::make_tuple(a, mPort) < std::make_tuple(b, other.mPort);
+		}
+		case Family::IpV6: {
+			const auto a = std::get<StunAddressV6>(mAddress);
+			const auto b = std::get<StunAddressV6>(other.mAddress);
+			const int cmp = memcmp(&a, &b, sizeof(StunAddressV6));
+			if (cmp != 0) {
+				return cmp < 0;
+			}
+			return mPort < other.mPort;
+		}
+		default:
+			return false;
 	}
 }
 
@@ -134,6 +161,17 @@ void StunAddress::init(const struct sockaddr *addr) {
 		UInt128 v6Addr{};
 		memcpy(&v6Addr, reinterpret_cast<const struct sockaddr_in6 *>(addr)->sin6_addr.s6_addr, sizeof(UInt128));
 		mAddress = v6Addr;
+	}
+}
+
+std::string stunAddressFamilyAsString(const StunAddress::Family family) {
+	switch (family) {
+		case StunAddress::Family::IpV4:
+			return "IpV4";
+		case StunAddress::Family::IpV6:
+			return "IpV6";
+		default:
+			return "unknown";
 	}
 }
 

@@ -116,6 +116,8 @@ LINPHONE_PUBLIC const MSTurnContext *linphone_call_get_ice_checklist_rtp_turn_co
                                                                                       unsigned int index);
 LINPHONE_PUBLIC const MSTurnContext *linphone_call_get_ice_checklist_rtcp_turn_context(const LinphoneCall *call,
                                                                                        unsigned int index);
+LINPHONE_PUBLIC int linphone_call_get_ice_checklist_selected_candidate_family(const LinphoneCall *call,
+                                                                              unsigned int index);
 LINPHONE_PUBLIC const struct addrinfo *linphone_core_get_stun_server_addrinfo(LinphoneCore *lc);
 LINPHONE_PUBLIC void linphone_core_enable_send_call_stats_periodical_updates(LinphoneCore *lc, bool_t enabled);
 LINPHONE_PUBLIC LinphoneAccount *linphone_core_lookup_known_account(LinphoneCore *lc, const LinphoneAddress *uri);

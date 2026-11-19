@@ -51,6 +51,7 @@ public:
 	StunAddress(int aiFamily, int sockType, const std::string &hostname, int port);
 	~StunAddress() = default;
 
+	bool operator<(const StunAddress &other) const;
 	bool operator==(const StunAddress &other) const;
 	bool operator!=(const StunAddress &other) const {
 		return !(*this == other);
@@ -80,5 +81,7 @@ private:
 	uint16_t mPort = 0;
 	std::variant<StunAddressV4, StunAddressV6> mAddress = StunAddressV4{};
 };
+
+MS2_PUBLIC std::string stunAddressFamilyAsString(StunAddress::Family family);
 
 }; // namespace mediastreamer::nat

@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <sstream>
 #include <stdexcept>
 
 #include "mediastreamer2/ice-checklist.h"
@@ -70,7 +71,7 @@ void IceCheckList::addLosingPair(const ComponentId componentId,
 	const auto itLocalCandidate = std::find_if(mLocalCandidates.begin(), mLocalCandidates.end(),
 	                                           [componentId, localTransportAddress](const auto &candidate) {
 		                                           return (candidate->getComponentId() == componentId) &&
-		                                                  (candidate->getTransportAddress() == localTransportAddress);
+												          (candidate->getTransportAddress() == localTransportAddress);
 	                                           });
 	if (itLocalCandidate == mLocalCandidates.end()) {
 		// Workaround to detect if the local candidate that has not been found has been added by the proxy server.
@@ -83,7 +84,7 @@ void IceCheckList::addLosingPair(const ComponentId componentId,
 			const auto itSrflxCandidate =
 			    std::find_if(mRemoteCandidates.begin(), mRemoteCandidates.end(), [componentId](const auto &candidate) {
 				    return (candidate->getComponentId() == componentId) &&
-				           (candidate->getType() == IceCandidate::Type::ServerReflexive);
+					       (candidate->getType() == IceCandidate::Type::ServerReflexive);
 			    });
 			if (itSrflxCandidate == mRemoteCandidates.end()) {
 				BCTBX_SLOGW << "ice: Local candidate " << localTransportAddress.asString() << " should have been found";
@@ -102,7 +103,7 @@ void IceCheckList::addLosingPair(const ComponentId componentId,
 	const auto itRemoteCandidate = std::find_if(mRemoteCandidates.begin(), mRemoteCandidates.end(),
 	                                            [componentId, remoteTransportAddress](const auto &candidate) {
 		                                            return (candidate->getComponentId() == componentId) &&
-		                                                   (candidate->getTransportAddress() == remoteTransportAddress);
+													       (candidate->getTransportAddress() == remoteTransportAddress);
 	                                            });
 	if (itRemoteCandidate == mRemoteCandidates.end()) {
 		BCTBX_SLOGW << "ice: Remote candidate " << remoteTransportAddress.asString() << " should have been found";
@@ -934,10 +935,10 @@ void IceCheckList::computeCandidateFoundation(const std::shared_ptr<IceCandidate
 	const auto it =
 	    std::find_if(mLocalCandidates.begin(), mLocalCandidates.end(), [candidate](const auto &otherCandidate) {
 		    return (candidate != otherCandidate) && candidate->getBase() && otherCandidate->getBase() &&
-		           (candidate->getType() == otherCandidate->getType()) &&
-		           (candidate->getTurnTransport() == otherCandidate->getTurnTransport()) &&
-		           (candidate->getBase()->getTransportAddress().getIp() ==
-		            otherCandidate->getBase()->getTransportAddress().getIp());
+			       (candidate->getType() == otherCandidate->getType()) &&
+			       (candidate->getTurnTransport() == otherCandidate->getTurnTransport()) &&
+			       (candidate->getBase()->getTransportAddress().getIp() ==
+			        otherCandidate->getBase()->getTransportAddress().getIp());
 	    });
 	if (it != mLocalCandidates.end()) {
 		// We found a candidate that should have the same foundation, so copy it from this candidate.
@@ -1055,7 +1056,7 @@ void IceCheckList::concludeProcessing(RtpSession *rtpSession, bool nominationDel
 		const auto it =
 		    std::find_if(mValidList.begin(), mValidList.end(), [componentId](const auto &validCandidatePair) {
 			    return validCandidatePair->getValid()->isNominated() &&
-			           (validCandidatePair->getValid()->getLocalCandidate()->getComponentId() == componentId);
+				       (validCandidatePair->getValid()->getLocalCandidate()->getComponentId() == componentId);
 		    });
 		if (it == mValidList.end()) {
 			// This component ID is not present in the valid list, stop here.
@@ -1097,9 +1098,9 @@ void IceCheckList::concludeProcessing(RtpSession *rtpSession, bool nominationDel
 			    (rtpLocalCandidate == nullptr) ? "" : rtpLocalCandidate->getTransportAddress().getIp().c_str(),
 			    (rtcpLocalCandidate == nullptr) ? "" : rtcpLocalCandidate->getTransportAddress().getIp().c_str(),
 			    toOrtpTurnTransport((rtpLocalCandidate == nullptr) ? TurnTransport::Udp
-			                                                       : rtpLocalCandidate->getTurnTransport()),
+				                                                   : rtpLocalCandidate->getTurnTransport()),
 			    toOrtpTurnTransport((rtcpLocalCandidate == nullptr) ? TurnTransport::Udp
-			                                                        : rtcpLocalCandidate->getTurnTransport()));
+				                                                    : rtcpLocalCandidate->getTurnTransport()));
 		}
 		if (session->isTurnEnabled()) {
 			rtpLocalCandidate = getSelectedValidLocalCandidateForRtp();
@@ -1163,7 +1164,7 @@ IceCheckList::constructValidPair(RtpSession *rtpSession,
 	const auto itCandidatePair =
 	    std::find_if(mCheckList.begin(), mCheckList.end(), [candidate, succeededPair](const auto &pair) {
 		    return (*pair->getLocalCandidate() == *candidate) &&
-		           (*pair->getRemoteCandidate() == *succeededPair->getRemoteCandidate());
+			       (*pair->getRemoteCandidate() == *succeededPair->getRemoteCandidate());
 	    });
 	if (itCandidatePair == mCheckList.end()) {
 		// The candidate pair is not a known candidate pair, compute its priority and add it to the valid list.
@@ -1198,7 +1199,7 @@ IceCheckList::constructValidPair(RtpSession *rtpSession,
 		const auto itLosingPair =
 		    std::find_if(mLosingPairs.begin(), mLosingPairs.end(), [candidate, succeededPair](const auto &losingPair) {
 			    return (losingPair->getLocalCandidate() == candidate) &&
-			           (losingPair->getRemoteCandidate() == succeededPair->getRemoteCandidate());
+				       (losingPair->getRemoteCandidate() == succeededPair->getRemoteCandidate());
 		    });
 		if (itLosingPair != mLosingPairs.end()) {
 			mLosingPairs.erase(itLosingPair);
@@ -1271,7 +1272,7 @@ void IceCheckList::createTurnPermissions() {
 	for (const auto &remoteCandidate : mRemoteCandidates) {
 		const auto localCandidate =
 		    findCandidate(mLocalCandidates, IceCandidate::Type::Relayed, remoteCandidate->getComponentId(),
-		                  remoteCandidate->getTransportAddress().getFamily());
+			              remoteCandidate->getTransportAddress().getFamily());
 		if (localCandidate == nullptr) {
 			BCTBX_SLOGM << "ice: No relay candidate to reach " << remoteCandidate->getTransportAddress().getIp()
 			            << " for checklist [" << this << "]";
@@ -1405,8 +1406,8 @@ IceCheckList::discoverPeerReflexiveCandidate(const std::shared_ptr<IceCandidateP
 	const auto itCandidate = std::find_if(mLocalCandidates.begin(), mLocalCandidates.end(),
 	                                      [candidatePair, transportAddress](const auto &localCandidate) {
 		                                      return (localCandidate->getComponentId() ==
-		                                              candidatePair->getLocalCandidate()->getComponentId()) &&
-		                                             (localCandidate->getTransportAddress() == transportAddress);
+											          candidatePair->getLocalCandidate()->getComponentId()) &&
+											         (localCandidate->getTransportAddress() == transportAddress);
 	                                      });
 	if (itCandidate == mLocalCandidates.end()) {
 		BCTBX_SLOGM << "ice: Discovered peer reflexive candidate " << transportAddress.asString() << " for componentID "
@@ -1432,12 +1433,12 @@ void IceCheckList::eliminateRedundantCandidates() {
 	for (const auto &candidate : mLocalCandidates) {
 		const auto itOtherCandidate =
 		    std::find_if(mLocalCandidates.begin(), mLocalCandidates.end(),
-		                 [candidate, &candidatesToRemove](const auto &otherCandidate) {
+			             [candidate, &candidatesToRemove](const auto &otherCandidate) {
 			                 return (std::find(candidatesToRemove.begin(), candidatesToRemove.end(), otherCandidate) ==
-			                         candidatesToRemove.end()) &&
-			                        (candidate != otherCandidate) &&
-			                        (candidate->getTransportAddress() == otherCandidate->getTransportAddress()) &&
-			                        (candidate->getBase() == otherCandidate->getBase());
+							         candidatesToRemove.end()) &&
+							        (candidate != otherCandidate) &&
+							        (candidate->getTransportAddress() == otherCandidate->getTransportAddress()) &&
+							        (candidate->getBase() == otherCandidate->getBase());
 		                 });
 		if (itOtherCandidate != mLocalCandidates.end()) {
 			const auto &otherCandidate = *itOtherCandidate;
@@ -1478,7 +1479,7 @@ void IceCheckList::formCandidatePairs() {
 				const auto itCandidate =
 				    std::find_if(mPairs.begin(), mPairs.end(), [localCandidate, remoteCandidate](const auto &pair) {
 					    return (*pair->getLocalCandidate()->getEffectiveCandidate() == *localCandidate) &&
-					           (*pair->getRemoteCandidate() == *remoteCandidate);
+						       (*pair->getRemoteCandidate() == *remoteCandidate);
 				    });
 				if (itCandidate == mPairs.end()) {
 					mPairs.push_back(IceCandidatePair::create(localCandidate, remoteCandidate, session->getRole(),
@@ -1583,6 +1584,7 @@ void IceCheckList::gatherCandidates(const ComponentId componentId,
 	request->setGathering(true);
 	request->programNextTransmission(nextTransmissionTime);
 	if (session->isTurnEnabled()) {
+		request->setRequestedAddressFamilies(session->getTurnRequestedAddressFamilies());
 		TurnTransportContext *turnTransportContext = turnContext->getTransportContext(turnTransport);
 		turnTransportContext->setState(TurnTransportContext::State::CreatingAllocation);
 	}
@@ -1735,7 +1737,7 @@ void IceCheckList::handleReceivedBindingResponse(RtpSession *rtpSession,
 	const auto transactionIdStr = transactionId.asString();
 	const auto itTransaction =
 	    std::find_if(mTransactionList.begin(), mTransactionList.end(),
-	                 [transactionId](const auto &transaction) { return transaction->getId() == transactionId; });
+		             [transactionId](const auto &transaction) { return transaction->getId() == transactionId; });
 	if (itTransaction == mTransactionList.end()) {
 		// We received an a binding response concerning an unknown binding request, ignore it...
 		BCTBX_SLOGW << "ice: Received a binding response for an unknown transaction ID: " << transactionIdStr;
@@ -1777,7 +1779,7 @@ void IceCheckList::handleReceivedErrorResponse(RtpSession *rtpSession,
 	const auto transactionId = msg->getTransactionId();
 	const auto itTransaction =
 	    std::find_if(mTransactionList.begin(), mTransactionList.end(),
-	                 [transactionId](const auto &transaction) { return transaction->getId() == transactionId; });
+		             [transactionId](const auto &transaction) { return transaction->getId() == transactionId; });
 	if (itTransaction == mTransactionList.end()) {
 		// We received an error response concerning an unknown binding request, ignore it...
 		return;
@@ -1864,14 +1866,14 @@ bool IceCheckList::handleReceivedTurnAllocateSuccessResponse(RtpSession *rtpSess
 			}
 		}
 
-		const auto [serverReflexiveStunAddress, relayStunAddress] = parseStunResponse(msg);
+		const auto [serverReflexiveStunAddress, relayStunAddresses] = parseStunResponse(msg);
 		if (serverReflexiveStunAddress) {
 			const auto recvAddr = SockAddr(&eventData->packet->recv_addr).ipv6toIpv4();
 			const auto transportAddress = IceTransportAddress(recvAddr.asStructSockAddr(), recvAddr.getLen());
 			auto itBaseCandidate = std::find_if(mLocalCandidates.begin(), mLocalCandidates.end(),
 			                                    [componentId, transportAddress](const auto &candidate) {
 				                                    return (candidate->getComponentId() == componentId) &&
-				                                           (candidate->getTransportAddress() == transportAddress);
+													       (candidate->getTransportAddress() == transportAddress);
 			                                    });
 			if ((turnTransport == TurnTransport::Tcp) || (turnTransport == TurnTransport::Tls)) {
 				// Fallback code for TCP/TLS, where recvAddr is not needed
@@ -1880,9 +1882,9 @@ bool IceCheckList::handleReceivedTurnAllocateSuccessResponse(RtpSession *rtpSess
 				itBaseCandidate = std::find_if(mLocalCandidates.begin(), mLocalCandidates.end(),
 				                               [componentId, family](const auto &candidate) {
 					                               return (candidate->getType() == IceCandidate::Type::Host) &&
-					                                      (candidate->getTurnTransport() == TurnTransport::Udp) &&
-					                                      (candidate->getComponentId() == componentId) &&
-					                                      (candidate->getTransportAddress().getFamily() == family);
+												          (candidate->getTurnTransport() == TurnTransport::Udp) &&
+												          (candidate->getComponentId() == componentId) &&
+												          (candidate->getTransportAddress().getFamily() == family);
 				                               });
 				if ((itBaseCandidate == mLocalCandidates.end()) && (family == AF_INET)) {
 					// Handle NAT64 case where the local candidate is IPv6 but the reflexive candidate returned
@@ -1890,9 +1892,9 @@ bool IceCheckList::handleReceivedTurnAllocateSuccessResponse(RtpSession *rtpSess
 					itBaseCandidate = std::find_if(
 					    mLocalCandidates.begin(), mLocalCandidates.end(), [componentId](const auto &candidate) {
 						    return (candidate->getType() == IceCandidate::Type::Host) &&
-						           (candidate->getTurnTransport() == TurnTransport::Udp) &&
-						           (candidate->getComponentId() == componentId) &&
-						           (candidate->getTransportAddress().getFamily() == AF_INET6);
+							       (candidate->getTurnTransport() == TurnTransport::Udp) &&
+							       (candidate->getComponentId() == componentId) &&
+							       (candidate->getTransportAddress().getFamily() == AF_INET6);
 					    });
 				}
 			}
@@ -1933,13 +1935,13 @@ bool IceCheckList::handleReceivedTurnAllocateSuccessResponse(RtpSession *rtpSess
 							scheduleTurnAllocationRefresh(componentId, turnTransport,
 							                              msg->getLifetime() ? msg->getLifetime().value() : 0);
 						}
-						if (relayStunAddress) {
-							const auto relayTransportAddress = IceTransportAddress(relayStunAddress.value());
+						for (const auto &relayStunAddress : relayStunAddresses) {
+							const auto relayTransportAddress = IceTransportAddress(relayStunAddress);
 							if (relayTransportAddress.getPort() != 0) {
 								if (session->isTurnEnabled()) {
 									request->getTurnContext()
 									    ->getTransportContext(turnTransport)
-									    ->setAllocatedRelayAddress(relayStunAddress.value());
+									    ->setAllocatedRelayAddress(relayStunAddress.getFamily(), relayStunAddress);
 								}
 								addLocalCandidate(IceCandidate::Type::Relayed, relayTransportAddress, componentId,
 								                  turnTransport, baseCandidate);
@@ -1975,9 +1977,9 @@ bool IceCheckList::handleReceivedTurnAllocateSuccessResponse(RtpSession *rtpSess
 		return std::all_of(
 		    turnTransports.begin(), turnTransports.end(), [this, componentId](const auto &turnTransport) {
 			    return std::any_of(mLocalCandidates.begin(), mLocalCandidates.end(),
-			                       [componentId, turnTransport](const auto &candidate) {
+				                   [componentId, turnTransport](const auto &candidate) {
 				                       return (candidate->getComponentId() == componentId) &&
-				                              (candidate->getTurnTransport() == turnTransport) && !candidate->isHost();
+									          (candidate->getTurnTransport() == turnTransport) && !candidate->isHost();
 			                       });
 		    });
 	};
@@ -2101,6 +2103,23 @@ bool IceCheckList::handleStunErrorResponse(const OrtpEventData *eventData, const
 		return false;
 	}
 
+	const auto tryNextServer = [this, session, eventData, request]() {
+		if (session->isTurnEnabled() && isGatheringCandidates()) {
+			const auto componentId = getComponentIdFromEventData(eventData);
+			if (componentId) {
+				const auto turnContext = getTurnContext(componentId.value());
+				if (turnContext != nullptr) {
+					TurnTransportContext *turnTransportContext =
+					    turnContext->getTransportContext(TurnContext::getTurnTransportFromMsg(eventData->packet));
+					if (turnTransportContext != nullptr) {
+						turnTransportContext->connectToNextServer();
+					}
+				}
+			}
+		}
+		removeStunRequest(request);
+	};
+
 	switch (error->getErrorCode()) {
 		case StunError::Code::StunUnauthorized:
 			return handleStunUnauthorizedError(eventData, msg, session, request);
@@ -2110,23 +2129,19 @@ bool IceCheckList::handleStunErrorResponse(const OrtpEventData *eventData, const
 		case StunError::Code::StunTryAlternate:
 		case StunError::Code::TurnAllocationQuotaReached:
 		case StunError::Code::TurnInsufficientCapacity:
-		case StunError::Code::TurnForbidden: {
-			if (session->isTurnEnabled() && isGatheringCandidates()) {
-				// On errors telling us the server won't be able to fulfill our needs, try immediately to connect to the
-				// next available server
-				const auto componentId = getComponentIdFromEventData(eventData);
-				if (componentId) {
-					const auto turnContext = getTurnContext(componentId.value());
-					if (turnContext != nullptr) {
-						TurnTransportContext *turnTransportContext =
-						    turnContext->getTransportContext(TurnContext::getTurnTransportFromMsg(eventData->packet));
-						if (turnTransportContext != nullptr) {
-							turnTransportContext->connectToNextServer();
-						}
-					}
-				}
-			}
-			removeStunRequest(request);
+		case StunError::Code::TurnForbidden:
+			// On errors telling us the server won't be able to fulfill our needs, try immediately to connect to the
+			// next available server
+			tryNextServer();
+			return true;
+		case StunError::Code::TurnAddressFamilyNotSupported: {
+			// RFC 8656 section 7.2 and 7.3:
+			// If we requested multiple address families, the server MUST reply with 508 Insufficient Capacity if it
+			// couldn't allocate any relay address, otherwise it replies with a Success response containing an
+			// ADDRESS-ERROR-CODE attribute, which is not handled in this path.
+			// If we requested a single address family, the server cannot fulfill our needs.
+			// In any case, abandon the request, and try the next server.
+			tryNextServer();
 			return true;
 		}
 		default:
@@ -2258,7 +2273,7 @@ std::shared_ptr<IceCandidate> IceCheckList::learnPeerReflexiveCandidate(const Or
 	const auto itRemoteCandidate = std::find_if(mRemoteCandidates.begin(), mRemoteCandidates.end(),
 	                                            [componentId, transportAddress](const auto &candidate) {
 		                                            return (candidate->getComponentId() == componentId) &&
-		                                                   (candidate->getTransportAddress() == transportAddress);
+													       (candidate->getTransportAddress() == transportAddress);
 	                                            });
 	if (itRemoteCandidate == mRemoteCandidates.end()) {
 		BCTBX_SLOGM << "ice: Learned peer reflexive candidate " << transportAddress.getIp() << ":"
@@ -2554,15 +2569,16 @@ void IceCheckList::scheduleTurnAllocationRefresh(const ComponentId componentId,
                                                  const uint32_t lifetime) {
 	std::ignore = scheduleTurnRequest(componentId, turnTransport, StunMessage::Method::TurnRefresh,
 	                                  std::chrono::milliseconds(static_cast<uint32_t>((lifetime * .9f) * 1000)),
-	                                  std::chrono::seconds(5));
+	                                  std::chrono::seconds(7));
 }
 
 void IceCheckList::scheduleTurnChannelBindRefresh(const ComponentId componentId,
                                                   const TurnTransport turnTransport,
                                                   const uint16_t channelNumber,
                                                   const StunAddress &peerAddress) {
+	// The shortTurnRefreshNextTransmission is specific to our unit tests and is empirical. This is not from any RFC.
 	const auto request = scheduleTurnRequest(componentId, turnTransport, StunMessage::Method::TurnChannelBind,
-	                                         std::chrono::minutes(9), std::chrono::seconds(5));
+	                                         std::chrono::minutes(9), std::chrono::seconds(7));
 	if (request != nullptr) {
 		request->setChannelNumber(channelNumber);
 		request->setPeerAddress(peerAddress);
@@ -2572,8 +2588,9 @@ void IceCheckList::scheduleTurnChannelBindRefresh(const ComponentId componentId,
 void IceCheckList::scheduleTurnPermissionRefresh(const ComponentId componentId,
                                                  const TurnTransport turnTransport,
                                                  const StunAddress &peerAddress) {
+	// The shortTurnRefreshNextTransmission is specific to our unit tests and is empirical. This is not from any RFC.
 	const auto request = scheduleTurnRequest(componentId, turnTransport, StunMessage::Method::TurnCreatePermission,
-	                                         std::chrono::minutes(4), std::chrono::seconds(5));
+	                                         std::chrono::minutes(4), std::chrono::seconds(7));
 	if (request != nullptr) {
 		request->setPeerAddress(peerAddress);
 	}
@@ -2621,7 +2638,7 @@ void IceCheckList::selectCandidates() {
 		const auto it =
 		    std::find_if(mValidList.begin(), mValidList.end(), [componentId](const auto &validCandidatePair) {
 			    return validCandidatePair->getValid()->isNominated() &&
-			           (validCandidatePair->getValid()->getLocalCandidate()->getComponentId() == componentId);
+				       (validCandidatePair->getValid()->getLocalCandidate()->getComponentId() == componentId);
 		    });
 		if (it == mValidList.end()) {
 			continue;
@@ -2714,10 +2731,9 @@ void IceCheckList::sendBindingRequest(const std::shared_ptr<IceCandidatePair> &c
 	const auto stunRawMessage = msg->encode();
 	const auto data = stunRawMessage->getData();
 	if (!data.empty()) {
-		bool notSendingBecauseOfForcedRelay =
-		    (session->isForcedRelayEnabled() &&
-		     (candidatePair->getRemoteCandidate()->getType() != IceCandidate::Type::Relayed) &&
-		     (candidatePair->getLocalCandidate()->getType() != IceCandidate::Type::Relayed));
+		const bool localIsRelay = candidatePair->getLocalCandidate()->getType() == IceCandidate::Type::Relayed;
+		const bool remoteIsRelay = candidatePair->getRemoteCandidate()->getType() == IceCandidate::Type::Relayed;
+		const bool notSendingBecauseOfForcedRelay = session->isForcedRelayEnabled() && !(localIsRelay || remoteIsRelay);
 		std::ostringstream oss;
 		if (candidatePair->getState() == IceCandidatePair::State::InProgress) {
 			if (notSendingBecauseOfForcedRelay) {
@@ -2811,7 +2827,7 @@ void IceCheckList::sendBindingResponse(const RtpSession *rtpSession,
 		            << " [" << transactionId.asString() << "]";
 		std::ignore =
 		    sendMessageToSocket(rtpTransport, turnTransport, reinterpret_cast<const char *>(data.data()), data.size(),
-		                        sourceAddress.asStructSockAddr(), destAddress.asStructSockAddr(), destAddress.getLen());
+			                    sourceAddress.asStructSockAddr(), destAddress.asStructSockAddr(), destAddress.getLen());
 	}
 }
 
@@ -2898,8 +2914,8 @@ void IceCheckList::setBaseForSrflxCandidates(const ComponentId componentId) {
 		const auto it = std::find_if(mLocalCandidates.begin(), mLocalCandidates.end(),
 		                             [componentId, family](const auto &candidate) {
 			                             return (candidate->getType() == IceCandidate::Type::Host) &&
-			                                    (candidate->getComponentId() == componentId) &&
-			                                    (candidate->getTransportAddress().getFamily() == family);
+										        (candidate->getComponentId() == componentId) &&
+										        (candidate->getTransportAddress().getFamily() == family);
 		                             });
 		if (it != mLocalCandidates.end()) {
 			const auto &base = *it;
@@ -3020,9 +3036,9 @@ IceCheckList::triggerConnectivityCheckOnBindingRequest(const OrtpEventData *even
 	} else {
 		const auto itRemoteCandidate =
 		    std::find_if(mRemoteCandidates.begin(), mRemoteCandidates.end(),
-		                 [remoteTransportAddress, localCandidate](const auto &candidate) {
+			             [remoteTransportAddress, localCandidate](const auto &candidate) {
 			                 return (candidate->getComponentId() == localCandidate->getComponentId()) &&
-			                        (candidate->getTransportAddress() == remoteTransportAddress);
+							        (candidate->getTransportAddress() == remoteTransportAddress);
 		                 });
 		if (itRemoteCandidate == mRemoteCandidates.end()) {
 			BCTBX_SLOGE << "ice: Remote candidate " << remoteTransportAddress.asString() << " not found!";
@@ -3035,7 +3051,7 @@ IceCheckList::triggerConnectivityCheckOnBindingRequest(const OrtpEventData *even
 	auto itCandidatePair = std::find_if(mCheckList.begin(), mCheckList.end(),
 	                                    [localCandidate, remoteCandidate](const auto &candidatePair) {
 		                                    return (*candidatePair->getLocalCandidate() == *localCandidate) &&
-		                                           (*candidatePair->getRemoteCandidate() == *remoteCandidate);
+											       (*candidatePair->getRemoteCandidate() == *remoteCandidate);
 	                                    });
 	if (itCandidatePair == mCheckList.end()) {
 		// The pair is not in the check list yet.
@@ -3045,7 +3061,7 @@ IceCheckList::triggerConnectivityCheckOnBindingRequest(const OrtpEventData *even
 		itCandidatePair =
 		    std::find_if(mPairs.begin(), mPairs.end(), [localCandidate, remoteCandidate](const auto &candidatePair) {
 			    return (*candidatePair->getLocalCandidate() == *localCandidate) &&
-			           (*candidatePair->getRemoteCandidate() == *remoteCandidate);
+				       (*candidatePair->getRemoteCandidate() == *remoteCandidate);
 		    });
 		if (itCandidatePair == mPairs.end()) {
 			candidatePair = IceCandidatePair::create(localCandidate, remoteCandidate, session->getRole());
@@ -3217,14 +3233,19 @@ std::shared_ptr<IceCandidate> IceCheckList::findCandidate(const std::list<std::s
 	const auto itInet =
 	    std::find_if(candidates.begin(), candidates.end(), [type, componentId, family](const auto &candidate) {
 		    return (candidate->getType() == type) && (candidate->getComponentId() == componentId) &&
-		           (candidate->getTransportAddress().getFamily() == family);
+			       (candidate->getTransportAddress().getFamily() == family);
 	    });
 	return (itInet == candidates.end()) ? nullptr : *itInet;
 }
 
-std::pair<std::optional<StunAddress>, std::optional<StunAddress>>
+std::pair<std::optional<StunAddress>, std::set<StunAddress>>
 IceCheckList::parseStunResponse(const std::shared_ptr<StunMessage> &msg) {
-	std::pair<std::optional<StunAddress>, std::optional<StunAddress>> result = {std::nullopt, std::nullopt};
+	std::pair<std::optional<StunAddress>, std::set<StunAddress>> result = {std::nullopt, {}};
+	const auto addressError = msg->getAddressError();
+	if (addressError) {
+		BCTBX_SLOGW << "ice: TURN address error: " << stunAddressErrorAsString(*addressError) << " - "
+		            << addressError->getReason();
+	}
 	result.first = msg->getXorMappedAddress();
 	if (result.first == std::nullopt) {
 		result.first = msg->getMappedAddress();
@@ -3232,7 +3253,7 @@ IceCheckList::parseStunResponse(const std::shared_ptr<StunMessage> &msg) {
 	if (result.first == std::nullopt) {
 		return result;
 	}
-	result.second = msg->getXorRelayedAddress();
+	result.second = msg->getXorRelayedAddresses();
 	return result;
 }
 

@@ -4240,4 +4240,18 @@ void Core::clearCustomDnsEntries() {
 	if (sal) sal->clearCustomDnsEntries();
 }
 
+// ---------------------------------------------------------------------------
+// TURN
+// ---------------------------------------------------------------------------
+
+void Core::enableTurnIpv6Allocation(bool enable) {
+	linphone_config_set_bool(linphone_core_get_config(getCCore()), "net", "turn_ipv6_allocation_enabled",
+	                         enable ? TRUE : FALSE);
+}
+
+bool Core::turnIpv6AllocationEnabled() const {
+	return linphone_config_get_bool(linphone_core_get_config(getCCore()), "net", "turn_ipv6_allocation_enabled",
+	                                FALSE) != FALSE;
+}
+
 LINPHONE_END_NAMESPACE

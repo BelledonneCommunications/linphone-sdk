@@ -27,12 +27,13 @@ From the 5.6 SDK release, all changes are tracked in this changelog. Changelogs 
   activities permanently, even if the PUBLISH expires.
 - `[chat]/conference_invite_new_devices`: Enable the conference server to send INVITE to new devices when they are registering.
 - `linphone_core_create_subscribe_3()` to create an outgoing subscription from a `LinphoneAccount` instead of a `LinphoneProxyConfig`
+- Handle multiple transports for TURN at the same time during ICE processing
+- Implement TURN server address failover: try TURN allocations on all TURN servers returned by the DNS query, sorted by the Happy Eyeball algorithm.
+- Add support for TURN IPv6 relayed address allocation
 
 ### Changed
 - MagicSearch: improve UTF-8 contact matching and alphabetical sorting with locale-independent case folding, accent/diacritic normalization (Latin-1 Supplement, Latin Extended-A, ligatures, NFD combining marks), and Cyrillic support (including `Ё`/`ё` to `е`).
 - Refactor ICE and STUN/TURN from C to C++
-- Handle multiple transports for TURN at the same time during ICE processing
-- Implement TURN server address failover: try TURN allocations on all TURN servers returned by the DNS query, sorted by the Happy Eyeball algorithm.
 - iOS: network changes and the network type are now detected with Network.framework (nw_path_monitor) instead of the deprecated SCNetworkReachability API.
 - Upgrade of Opus source code to version 1.5.2 to activate OSCE (deep PLC and LACE/noLACE).
 - Update to MBedTls v3.6.7

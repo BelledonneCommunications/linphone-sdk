@@ -57,16 +57,27 @@ std::shared_ptr<StunRawMessage> StunMessage::encode() {
 		mRawMessage->addAttribute(StunRawMessage::Attribute::TurnXorPeerAddress,
 		                          mXorPeerAddress.value().toXor(mTransactionId));
 	}
-	if (mXorRelayedAddress) {
-		mRawMessage->addAttribute(StunRawMessage::Attribute::TurnXorRelayedAddress,
-		                          mXorRelayedAddress.value().toXor(mTransactionId));
+	if (!mXorRelayedAddresses.empty()) {
+		for (const auto &address : mXorRelayedAddresses) {
+			mRawMessage->addAttribute(StunRawMessage::Attribute::TurnXorRelayedAddress, address.toXor(mTransactionId));
+		}
 	}
 	if (mRequestedTransport) {
 		mRawMessage->addAttribute(StunRawMessage::Attribute::TurnRequestedTransport, mRequestedTransport.value());
 	}
-	if (mRequestedAddressFamily) {
-		mRawMessage->addAttribute(StunRawMessage::Attribute::TurnRequestedAddressFamily,
-		                          mRequestedAddressFamily.value());
+	if (mRequestedAddressFamilies && !mRequestedAddressFamilies->empty()) {
+		auto hasIpV4 = mRequestedAddressFamilies->find(StunAddress::Family::IpV4) != mRequestedAddressFamilies->end();
+		auto hasIpV6 = mRequestedAddressFamilies->find(StunAddress::Family::IpV6) != mRequestedAddressFamilies->end();
+		if (hasIpV4 && hasIpV6) {
+			mRawMessage->addAttribute(StunRawMessage::Attribute::TurnAdditionalAddressFamily,
+			                          StunRawMessage::kAdditionalAddressFamily);
+		} else if (hasIpV4) {
+			mRawMessage->addAttribute(StunRawMessage::Attribute::TurnRequestedAddressFamily,
+			                          StunRawMessage::kRequestedAddressFamilyIpv4);
+		} else if (hasIpV6) {
+			mRawMessage->addAttribute(StunRawMessage::Attribute::TurnRequestedAddressFamily,
+			                          StunRawMessage::kRequestedAddressFamilyIpv6);
+		}
 	}
 	if (mLifetime) {
 		mRawMessage->addAttribute(StunRawMessage::Attribute::TurnLifetime, mLifetime.value());

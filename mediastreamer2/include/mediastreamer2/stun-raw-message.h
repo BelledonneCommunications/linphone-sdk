@@ -76,6 +76,8 @@ private:
 		TurnDontFragment = 0x001A,
 		TurnTimerVal = 0x0021, // Deprecated, now reserved
 		TurnReservationToken = 0x0022,
+		TurnAdditionalAddressFamily = 0x8000,
+		TurnAddressErrorCode = 0x8001,
 
 		IcePriority = 0x0024,
 		IceUseCandidate = 0x0025,
@@ -85,6 +87,9 @@ private:
 
 	static constexpr uint32_t kFlagChangeIp = 0x04;
 	static constexpr uint32_t kFlagChangePort = 0x02;
+	static constexpr uint8_t kRequestedAddressFamilyIpv4 = 0x01;
+	static constexpr uint8_t kRequestedAddressFamilyIpv6 = 0x02;
+	static constexpr uint8_t kAdditionalAddressFamily = 0x02;
 	static constexpr size_t kMaxNonceLength = 127;
 	static constexpr size_t kMaxRealmLength = 127;
 	static constexpr size_t kMaxSoftwareLength =
@@ -124,6 +129,7 @@ private:
 	[[nodiscard]] uint64_t decode64();
 	[[nodiscard]] uint8_t decode8();
 	[[nodiscard]] StunAddress decodeAddress(size_t length);
+	[[nodiscard]] StunAddressError decodeAddressErrorCode(size_t length);
 	[[nodiscard]] uint32_t decodeChangeRequest(size_t length);
 	[[nodiscard]] StunError decodeErrorCode(size_t length);
 	[[nodiscard]] uint32_t decodeFingerprint(size_t length);

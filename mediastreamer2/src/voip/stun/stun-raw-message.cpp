@@ -321,6 +321,9 @@ StunAddress StunRawMessage::decodeAddress(const size_t length) {
 	std::ignore = decode8();
 	StunAddress stunAddress{};
 	const auto family = static_cast<StunAddress::Family>(decode8());
+	if ((family != StunAddress::Family::IpV4) && (family != StunAddress::Family::IpV6)) {
+		throw std::runtime_error("STUN address attribute with unsupported address family");
+	}
 	stunAddress.mPort = decode16();
 	if (family == StunAddress::Family::IpV6) {
 		StunAddressV6 addr{};
@@ -330,6 +333,23 @@ StunAddress StunRawMessage::decodeAddress(const size_t length) {
 		stunAddress.setAddress(decode32());
 	}
 	return stunAddress;
+}
+
+StunAddressError StunRawMessage::decodeAddressErrorCode(const size_t length) {
+	if ((length < 4) || (length > (StunError::MAX_REASON_LENGTH + 4))) {
+		throw std::runtime_error("STUN address error code attribute with wrong length");
+	}
+
+	const auto reasonLength = length - 4;
+	const auto family = static_cast<StunAddress::Family>(decode8());
+	if ((family != StunAddress::Family::IpV4) && (family != StunAddress::Family::IpV6)) {
+		throw std::runtime_error("STUN address error code attribute with unsupported address family");
+	}
+	std::ignore = decode8();
+	const auto errorCode = static_cast<StunError::Code>((decode8() * 100) + decode8());
+	const auto reason = std::string(reinterpret_cast<const char *>(getDecodePtr()), reasonLength);
+	mDecodeIndex += reasonLength;
+	return StunAddressError(family, errorCode, reason);
 }
 
 std::pair<StunRawMessage::Attribute, size_t> StunRawMessage::decodeAttributeHeader() {
@@ -547,13 +567,16 @@ std::shared_ptr<StunMessage> StunRawMessage::parse() {
 					stunMessage->setXorPeerAddress(decodeAddress(length).toXor(stunMessage->getTransactionId()));
 					break;
 				case Attribute::TurnXorRelayedAddress:
-					stunMessage->setXorRelayedAddress(decodeAddress(length).toXor(stunMessage->getTransactionId()));
+					stunMessage->addXorRelayedAddress(decodeAddress(length).toXor(stunMessage->getTransactionId()));
 					break;
 				case Attribute::TurnLifetime:
 					stunMessage->setLifetime(decodeLifetime(length));
 					break;
 				case Attribute::TurnData:
 					stunMessage->setData(reinterpret_cast<const char *>(decode(length)), length);
+					break;
+				case Attribute::TurnAddressErrorCode:
+					stunMessage->setAddressError(decodeAddressErrorCode(length));
 					break;
 				case Attribute::IcePriority:
 					stunMessage->setPriority(decodePriority(length));

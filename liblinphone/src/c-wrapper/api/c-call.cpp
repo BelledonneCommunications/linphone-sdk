@@ -128,6 +128,22 @@ const MSTurnContext *linphone_call_get_ice_checklist_rtcp_turn_context(const Lin
 	return nullptr;
 }
 
+int linphone_call_get_ice_checklist_selected_candidate_family(const LinphoneCall *call, unsigned int index) {
+	const auto session = Call::toCpp(call)->getIceSession();
+	if (session == nullptr) {
+		return AF_UNSPEC;
+	}
+	const auto checklist = session->getNthCheckList(index);
+	if (checklist == nullptr) {
+		return AF_UNSPEC;
+	}
+	const auto candidate = checklist->getSelectedValidLocalCandidateForRtp();
+	if (candidate == nullptr) {
+		return AF_UNSPEC;
+	}
+	return candidate->getTransportAddress().getFamily();
+}
+
 bool_t linphone_call_get_all_muted(const LinphoneCall *call) {
 	return Call::toCpp(call)->getAllMuted();
 }
@@ -361,7 +377,7 @@ LinphoneCall *linphone_call_get_replaced_call(LinphoneCall *call) {
 	return replacedCall->toC();
 }
 
-const char* linphone_call_get_replaces(const LinphoneCall *call) {
+const char *linphone_call_get_replaces(const LinphoneCall *call) {
 	return L_STRING_TO_C(Call::toCpp(call)->getReplacesHeaderValue());
 }
 

@@ -20,9 +20,11 @@
 
 #pragma once
 
+#include <string>
 #include <utility>
 
 #include "mediastreamer2/mscommon.h"
+#include "mediastreamer2/stun-address.h"
 
 namespace mediastreamer::nat {
 
@@ -38,6 +40,7 @@ public:
 
 		TurnForbidden = 403,
 		TurnAllocationMismatch = 437,
+		TurnAddressFamilyNotSupported = 440,
 		TurnWrongCredentials = 441,
 		TurnUnsupportedTransportProtocol = 442,
 		TurnAllocationQuotaReached = 486,
@@ -67,5 +70,31 @@ private:
 	Code mErrorCode{};
 	std::string mReason{};
 };
+
+class MS2_PUBLIC StunAddressError : public StunError {
+public:
+	explicit StunAddressError(const StunAddress::Family family, const Code errorCode, std::string reason = "")
+	    : StunError(errorCode, reason), mFamily(family) {
+	}
+	~StunAddressError() = default;
+
+	[[nodiscard]] StunAddress::Family getFamily() const {
+		return mFamily;
+	}
+
+private:
+	StunAddress::Family mFamily;
+};
+
+inline std::string stunAddressErrorAsString(const StunAddressError &error) {
+	switch (error.getErrorCode()) {
+		case StunError::Code::TurnAddressFamilyNotSupported:
+			return stunAddressFamilyAsString(error.getFamily()) + " address family not supported";
+		case StunError::Code::TurnInsufficientCapacity:
+			return "insufficient capacity";
+		default:
+			return "unknown error code " + std::to_string(static_cast<int>(error.getErrorCode()));
+	}
+}
 
 }; // namespace mediastreamer::nat

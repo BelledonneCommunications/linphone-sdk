@@ -8657,6 +8657,22 @@ LINPHONE_PUBLIC void linphone_core_enable_hid(LinphoneCore *core, bool_t enable)
  **/
 LINPHONE_PUBLIC bool_t linphone_core_hid_enabled(const LinphoneCore *core);
 
+/**
+ * Enable or disable TURN IPv6 allocation.
+ * @param core #LinphoneCore object. @notnil
+ * @param enable TRUE to enable TURN IPv6 allocation, FALSE to disable it.
+ * @ingroup group_network_parameters
+ */
+LINPHONE_PUBLIC void linphone_core_enable_turn_ipv6_allocation(LinphoneCore *core, bool_t enable);
+
+/**
+ * Tells whether TURN IPv6 allocation is enabled.
+ * @param core #LinphoneCore object. @notnil
+ * @return TRUE if TURN IPv6 allocation is enabled, FALSE if disabled.
+ * @ingroup group_network_parameters
+ */
+LINPHONE_PUBLIC bool_t linphone_core_turn_ipv6_allocation_enabled(const LinphoneCore *core);
+
 /************ */
 /* DEPRECATED */
 /* ********** */

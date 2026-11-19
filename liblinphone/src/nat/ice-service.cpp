@@ -33,6 +33,7 @@
 #include "conference/session/media-session-p.h"
 #include "conference/session/streams.h"
 #include "ice-service.h"
+#include "linphone/core.h"
 
 #include "utils/if-addrs.h"
 
@@ -411,9 +412,10 @@ IceService::gatherSflrxIceCandidates(const std::map<TurnTransport, const struct 
 			mIceSession->setTurnRootCertificatePath(linphone_core_get_root_ca(core));
 			mIceSession->setTurnAllocateTimeout(std::chrono::milliseconds(
 			    linphone_config_get_int(core->config, "net", "turn_allocate_timeout_ms",
-			                            static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
+				                        static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
 			                                                 mediastreamer::nat::kIceDefaultTurnAllocateTimeout)
-			                                                 .count()))));
+				                                             .count()))));
+			mIceSession->enableTurnIpv6Allocation(linphone_core_turn_ipv6_allocation_enabled(core) != FALSE);
 			const auto stunServerUri = natPolicy->getStunServerUri();
 			if (stunServerUri.has_value()) {
 				mIceSession->setTurnCn(stunServerUri.value().mHost);
@@ -452,7 +454,7 @@ IceService::GatheringStatus IceService::gatherIceCandidates() {
 			    mSflrxGatheringStatus = gatherSflrxIceCandidates(stunServerAiMap);
 			    if ((mSflrxGatheringStatus != GatheringStatus::InProgress) && !mInsideGatherIceCandidates) {
 				    /* case where ICE gathering is finally not in progress, but prepare() returned true to
-				     * indicate an in-progress operation because of the DNS resolution of stun server.*/
+					 * indicate an in-progress operation because of the DNS resolution of stun server.*/
 				    notifyEndOfPrepare();
 			    }
 		    });
@@ -696,7 +698,7 @@ void IceService::updateLocalMediaDescriptionFromIce(std::shared_ptr<SalMediaDesc
 	bool result = false;
 	const bool usePerStreamUfragPassword =
 	    linphone_config_get_bool(linphone_core_get_config(getCCore()), "sip", "ice_password_ufrag_in_media_description",
-	                             FALSE) != FALSE;
+		                         FALSE) != FALSE;
 
 	if (mIceSession->getState() == IceSession::State::Completed) {
 		std::shared_ptr<::mediastreamer::nat::IceCheckList> firstChecklist = nullptr;

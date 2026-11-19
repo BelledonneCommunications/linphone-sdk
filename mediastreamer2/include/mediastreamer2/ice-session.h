@@ -114,7 +114,7 @@ public:
 	 * @param enable A boolean value telling whether to force relay or not.
 	 * The local and reflexive candidates are changed so that these paths do not work to force the use of the relay.
 	 */
-	void enableForcedRelay(bool enable) {
+	void enableForcedRelay(const bool enable) {
 		mForcedRelay = enable;
 	}
 
@@ -123,7 +123,7 @@ public:
 	 * It is enabled by default.
 	 * @param enable Boolean value telling whether to enable message integrity check or not.
 	 */
-	void enableMessageIntegrityCheck(bool enable) {
+	void enableMessageIntegrityCheck(const bool enable) {
 		mCheckMessageIntegrity = enable;
 	}
 
@@ -132,7 +132,7 @@ public:
 	 * @param enable A boolean value telling whether to use short turn refresh.
 	 * This changes the delay to send allocation refresh, create permission, and channel bind requests.
 	 */
-	void enableShortTurnRefresh(bool enable) {
+	void enableShortTurnRefresh(const bool enable) {
 		mShortTurnRefresh = enable;
 	}
 
@@ -141,6 +141,14 @@ public:
 	 * @param enable A boolean value telling whether to enable TURN protocol or not.
 	 */
 	void enableTurn(bool enable);
+
+	/**
+	 * Enable TURN IPv6 allocation.
+	 * @param enable A boolean value telling whether to enable TURN IPv6 allocation or not.
+	 */
+	void enableTurnIpv6Allocation(const bool enable) {
+		mTurnIpv6AllocationEnabled = enable;
+	}
 
 	/**
 	 * Gather ICE local candidates for an ICE session.
@@ -424,6 +432,7 @@ private:
 	[[nodiscard]] std::chrono::milliseconds getTurnAllocateTimeout() const {
 		return mTurnAllocateTimeout;
 	}
+	[[nodiscard]] std::set<StunAddress::Family> getTurnRequestedAddressFamilies() const;
 	[[nodiscard]] std::set<TurnTransport> getTurnTransports() const;
 	[[nodiscard]] bool isForcedRelayEnabled() const {
 		return mForcedRelay;
@@ -468,7 +477,7 @@ private:
 	std::chrono::steady_clock::time_point mEventTime; /**< Time when an event must be sent */
 	std::map<TurnTransport, std::list<SockAddr>>
 	    mStunServerSockAddrMap; /**< List of STUN server addresses for each transport, to
-	                    use for the candidates gathering process */
+		                use for the candidates gathering process */
 	std::chrono::steady_clock::time_point mGatheringStartTs;
 	std::chrono::steady_clock::time_point mGatheringEndTs;
 	std::chrono::steady_clock::time_point mConnectivityChecksStartTs;
@@ -485,6 +494,7 @@ private:
 	bool mShortTurnRefresh = false;           /**< Short TURN refresh for tests */
 	bool mDefaultCandidatesPreferIpv6 = true; /** < Whether ipv6 candidates should be preferred compared to their ipv4
 	                                          equivalent as "default candidate" */
+	bool mTurnIpv6AllocationEnabled = false;
 	std::chrono::milliseconds mTurnAllocateTimeout = kIceDefaultTurnAllocateTimeout;
 	uint8_t mNbSimulatedTurnServerConnectionFailures = 0;
 	uint8_t mNbSimulatedLateTurnAllocateResponses = 0;

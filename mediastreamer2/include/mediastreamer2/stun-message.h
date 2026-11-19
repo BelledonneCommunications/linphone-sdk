@@ -23,6 +23,7 @@
 #include <array>
 #include <memory>
 #include <optional>
+#include <set>
 #include <vector>
 
 #include "mediastreamer2/mscommon.h"
@@ -79,6 +80,9 @@ public:
 		mHasMessageIntegrity = enable;
 	}
 	[[nodiscard]] std::shared_ptr<StunRawMessage> encode();
+	[[nodiscard]] const std::optional<StunAddressError> &getAddressError() const {
+		return mAddressError;
+	}
 	[[nodiscard]] std::optional<uint16_t> getChannelNumber() const {
 		return mChannelNumber;
 	}
@@ -124,8 +128,8 @@ public:
 	[[nodiscard]] const std::optional<std::string> &getRealm() const {
 		return mRealm;
 	}
-	[[nodiscard]] std::optional<uint8_t> getRequestedAddressFamily() const {
-		return mRequestedAddressFamily;
+	[[nodiscard]] std::optional<std::set<StunAddress::Family>> getRequestedAddressFamilies() const {
+		return mRequestedAddressFamilies;
 	}
 	[[nodiscard]] std::optional<uint8_t> getRequestedTransport() const {
 		return mRequestedTransport;
@@ -151,8 +155,8 @@ public:
 	[[nodiscard]] const std::optional<StunAddress> &getXorPeerAddress() const {
 		return mXorPeerAddress;
 	}
-	[[nodiscard]] const std::optional<StunAddress> &getXorRelayedAddress() const {
-		return mXorRelayedAddress;
+	[[nodiscard]] const std::set<StunAddress> &getXorRelayedAddresses() const {
+		return mXorRelayedAddresses;
 	}
 	[[nodiscard]] bool hasChangeIp() const {
 		return mHasChangeIp;
@@ -184,6 +188,9 @@ public:
 	[[nodiscard]] bool isSuccessResponse() const {
 		return mType == Type::SuccessResponse;
 	}
+	void setAddressError(const StunAddressError &error) {
+		mAddressError = error;
+	}
 	void setChannelNumber(const uint16_t channelNumber) {
 		mChannelNumber = channelNumber;
 	}
@@ -214,8 +221,8 @@ public:
 		mPriority = priority;
 	}
 	void setRealm(const std::string &realm);
-	void setRequestedAddressFamily(const uint8_t requestedAddressFamily) {
-		mRequestedAddressFamily = requestedAddressFamily;
+	void setRequestedAddressFamilies(const std::set<StunAddress::Family> &requestedAddressFamilies) {
+		mRequestedAddressFamilies = requestedAddressFamilies;
 	}
 	void setRequestedTransport(const uint8_t requestedTransport) {
 		mRequestedTransport = requestedTransport;
@@ -236,8 +243,8 @@ public:
 	void setXorPeerAddress(const StunAddress &xorPeerAddress) {
 		mXorPeerAddress = xorPeerAddress;
 	}
-	void setXorRelayedAddress(const StunAddress &xorRelayedAddress) {
-		mXorRelayedAddress = xorRelayedAddress;
+	void addXorRelayedAddress(const StunAddress &xorRelayedAddress) {
+		mXorRelayedAddresses.insert(xorRelayedAddress);
 	}
 
 	[[nodiscard]] static std::shared_ptr<StunMessage> parse(const char *data, size_t len);
@@ -277,17 +284,18 @@ private:
 	std::optional<std::string> mSoftware = std::nullopt;
 	std::optional<std::array<uint8_t, kMessageIntegrityLength>> mMessageIntegrity = std::nullopt;
 	std::optional<StunError> mError = std::nullopt;
+	std::optional<StunAddressError> mAddressError = std::nullopt;
 	std::optional<StunAddress> mMappedAddress = std::nullopt;
 	std::optional<StunAddress> mXorMappedAddress = std::nullopt;
 	std::optional<StunAddress> mXorPeerAddress = std::nullopt;
-	std::optional<StunAddress> mXorRelayedAddress = std::nullopt;
+	std::set<StunAddress> mXorRelayedAddresses;
 	std::optional<uint32_t> mPriority = std::nullopt;
 	std::optional<uint64_t> mIceControlling = std::nullopt;
 	std::optional<uint64_t> mIceControlled = std::nullopt;
 	std::optional<uint32_t> mLifetime = std::nullopt;
 	std::optional<uint16_t> mChannelNumber = std::nullopt;
 	std::optional<uint8_t> mRequestedTransport = std::nullopt;
-	std::optional<uint8_t> mRequestedAddressFamily = std::nullopt;
+	std::optional<std::set<StunAddress::Family>> mRequestedAddressFamilies = std::nullopt;
 	bool mHasChangeIp = false;
 	bool mHasChangePort = false;
 	bool mHasDummyMessageIntegrity = false;

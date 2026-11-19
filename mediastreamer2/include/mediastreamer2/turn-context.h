@@ -108,8 +108,8 @@ public:
 		return mUsername;
 	}
 	void giveUpUnusedConnections();
-	void setAllocatedRelayAddress(const StunAddress &relayAddress) {
-		mRelayAddress = relayAddress;
+	void setAllocatedRelayAddress(const StunAddress::Family family, const StunAddress &relayAddress) {
+		mRelayAddresses[family] = relayAddress;
 	}
 	void setChannelNumber(const uint16_t channelNumber) {
 		mChannelNumber = channelNumber;
@@ -136,8 +136,12 @@ public:
 private:
 	void connectToNextServer();
 	[[nodiscard]] std::shared_ptr<TurnClient> getClient(const SockAddr &serverSockAddr) const;
-	[[nodiscard]] StunAddress getRelayAddress() const {
-		return mRelayAddress;
+	[[nodiscard]] std::optional<StunAddress> getRelayAddress(const StunAddress::Family family) const {
+		const auto it = mRelayAddresses.find(family);
+		if (it == mRelayAddresses.end()) {
+			return std::nullopt;
+		}
+		return it->second;
 	}
 	[[nodiscard]] std::string getStateStr() const;
 	[[nodiscard]] bool isPeerAddressAllowed(const StunAddress &address) const;
@@ -154,7 +158,7 @@ private:
 	std::optional<uint32_t> mLifetime;
 	std::optional<uint16_t> mChannelNumber;
 	State mState = State::Idle;
-	StunAddress mRelayAddress;
+	std::map<StunAddress::Family, StunAddress> mRelayAddresses;
 	SockAddr mServerSockAddr; // Server sockaddr being used currently (from the mServerSockAddrList)
 	std::list<SockAddr> mServerSockAddrList;
 	std::map<SockAddr, std::shared_ptr<TurnClient>> mTurnClients;
