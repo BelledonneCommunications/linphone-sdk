@@ -5933,9 +5933,9 @@ LINPHONE_PUBLIC void linphone_core_set_file_transfer_server(LinphoneCore *core, 
 LINPHONE_PUBLIC const char *linphone_core_get_file_transfer_server(LinphoneCore *core);
 
 /**
- * Globally sets the default URL of the HTTP backup server used by linphone_core_post_http_backup().
- * Account params created afterwards with linphone_core_create_account_params() start with this URL. An account can use
- * another server, or none, with linphone_account_params_set_backup_server_url().
+ * Globally sets the default URL of the HTTP backup server.
+ * #LinphoneAccountParams created afterwards with #linphone_core_create_account_params() start with this URL. An account
+ * can use another server, or none, with #linphone_account_params_set_backup_server_url().
  * @param core #LinphoneCore to be modified @notnil
  * @param url URL of the backup server. @maybenil
  * @ingroup group_misc
@@ -5943,7 +5943,7 @@ LINPHONE_PUBLIC const char *linphone_core_get_file_transfer_server(LinphoneCore 
 LINPHONE_PUBLIC void linphone_core_set_backup_server_url(LinphoneCore *core, const char *url);
 
 /**
- * Gets the default URL of the HTTP backup server, set with linphone_core_set_backup_server_url().
+ * Gets the default URL of the HTTP backup server, set with #linphone_core_set_backup_server_url().
  * @param core #LinphoneCore from which to get the URL @notnil
  * @return URL of the backup server. @maybenil
  * @ingroup group_misc
@@ -5951,9 +5951,26 @@ LINPHONE_PUBLIC void linphone_core_set_backup_server_url(LinphoneCore *core, con
 LINPHONE_PUBLIC const char *linphone_core_get_backup_server_url(LinphoneCore *core);
 
 /**
+ * Globally sets the default backup refresh period applied when creating a set of #LinphoneAccountParams with
+ * linphone_core_create_account_params() start with this URL.
+ * @param core #LinphoneCore to be modified @notnil
+ * @param period the refresh period in seconds or 0 to disable automatic refreshing.
+ * @ingroup group_misc
+ */
+LINPHONE_PUBLIC void linphone_core_set_automatic_backup_refresh_period(LinphoneCore *core, int period);
+
+/**
+ * Gets the default backup refresh period applied to a #LinphoneAccount if its backup set is set.
+ * @param core #LinphoneCore from which to get the URL @notnil
+ * @return refresh period in seconds.
+ * @ingroup group_misc
+ */
+LINPHONE_PUBLIC int linphone_core_get_automatic_backup_refresh_period(LinphoneCore *core);
+
+/**
  * Backs up the list of group chat rooms of each account on its HTTP backup server.
  * One HTTP POST request is sent per account having a backup server, and it contains only the group chat rooms of this
- * account. The server of an account is the one set with linphone_account_params_set_backup_server_url(), and accounts
+ * account. The server of an account is the one set with #linphone_account_params_set_backup_server_url(), and accounts
  * without a server are skipped.
  * @param core #LinphoneCore object @notnil
  * @ingroup group_misc

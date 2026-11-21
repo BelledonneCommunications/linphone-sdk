@@ -1093,7 +1093,7 @@ static void get_chat_rooms_in_json(void) {
 	// Step == 1 -> all chat rooms
 	Json::Value json;
 	for (int step = 0; step < 2; ++step) {
-		json = account->getChatRoomsJson(step == 0);
+		auto json = account->getChatRoomsJson(step == 0);
 		std::list<std::shared_ptr<Address>> chatRoomsAddresses;
 		BC_ASSERT_TRUE(json.isMember("chat_rooms"));
 		BC_ASSERT_TRUE(json["chat_rooms"].isArray());
@@ -1123,7 +1123,7 @@ static void get_chat_rooms_in_json(void) {
 	account = core->getAccounts().back();
 	BC_ASSERT_TRUE(account->getChatRooms().size() == 0);
 	for (int step = 0; step < 2; ++step) {
-		json = account->getChatRoomsJson(step == 0);
+		auto json = account->getChatRoomsJson(step == 0);
 		BC_ASSERT_TRUE(json.isMember("chat_rooms"));
 		BC_ASSERT_TRUE(json["chat_rooms"].isArray());
 		BC_ASSERT_TRUE(json["chat_rooms"].empty());

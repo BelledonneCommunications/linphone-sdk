@@ -416,6 +416,14 @@ const char *linphone_account_params_get_backup_server_url(const LinphoneAccountP
 	return L_STRING_TO_C(AccountParams::toCpp(params)->getBackupServerUrl());
 }
 
+void linphone_account_params_set_automatic_backup_refresh_period(LinphoneAccountParams *params, int period) {
+	AccountParams::toCpp(params)->setAutomaticBackupRefreshPeriod(period);
+}
+
+int linphone_account_params_get_automatic_backup_refresh_period(const LinphoneAccountParams *params) {
+	return AccountParams::toCpp(params)->getAutomaticBackupRefreshPeriod();
+}
+
 void linphone_account_params_set_push_notification_allowed(LinphoneAccountParams *params, bool_t allow) {
 	AccountParams::toCpp(params)->setPushNotificationAllowed(allow);
 }

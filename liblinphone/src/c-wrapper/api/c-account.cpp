@@ -139,6 +139,11 @@ LinphoneAccount *linphone_account_get_dependency(LinphoneAccount *account) {
 	return NULL;
 }
 
+void linphone_account_post_http_backup(LinphoneAccount *account) {
+	AccountLogContextualizer logContextualizer(account);
+	Account::toCpp(account)->postHttpBackup();
+}
+
 LinphoneProxyConfig *linphone_account_get_proxy_config(LinphoneAccount *account) {
 	return Account::toCpp(account)->getConfig();
 }

@@ -2579,8 +2579,14 @@ void Core::deleteConference(const ConferenceId &conferenceId) {
 	L_D();
 	auto it = d->mConferenceById.find(conferenceId);
 	if (it != d->mConferenceById.cend()) {
-		lInfo() << "Delete " << *(it->second) << " in RAM with conference ID " << conferenceId << ".";
+		auto conference = it->second;
+		lInfo() << "Delete " << *conference << " in RAM with conference ID " << conferenceId << ".";
 		d->mConferenceById.erase(it);
+		if (auto params = conference->getCurrentParams(); params && params->chatEnabled() && params->isGroup()) {
+			if (const auto &account = conference->getAccount(); account) {
+				account->postHttpBackup();
+			}
+		}
 	}
 }
 
@@ -3278,6 +3284,12 @@ LinphoneCodecPriorityPolicy Core::getVideoCodecPriorityPolicy() const {
 	return d->videoCodecPriorityPolicy;
 }
 
+void Core::postHttpBackup() const {
+	for (const auto &account : getAccounts()) {
+		account->postHttpBackup();
+	}
+}
+
 void Core::setDefaultAccount(const std::shared_ptr<Account> &account) {
 	/* check if this account is in our list */
 	if (account) {
@@ -3426,7 +3438,7 @@ void Core::removeDependentAccount(const std::shared_ptr<Account> &account) {
 			lInfo() << "Updating dependent " << *accountInList << " caused by removal of 'master' account idkey["
 			        << accountIdKey << "]";
 			accountInList->setDependency(NULL);
-			account->setNeedToRegister(account->getAccountParams()->getRegisterEnabled());
+			account->setNeedToRegister(params->getRegisterEnabled());
 			accountInList->update();
 		}
 	}
@@ -3439,10 +3451,18 @@ static int log_addr_cmp(LinphoneCallLog *log, LinphoneAddress *address) {
 void Core::removeAccountWithData(const std::shared_ptr<Account> &account) {
 	L_D();
 
+	// Reset backup server URL so that chatroom deletion doesn't trigger an update on the HTTP backup server
+	const auto &params = account->getAccountParams();
+	if (!params->getBackupServerUrl().empty()) {
+		auto clonedParams = params->clone()->toSharedPtr();
+		clonedParams->setBackupServerUrl(std::string());
+		account->setAccountParams(clonedParams);
+	}
+
 	// Delete chat messages and chat rooms without leaving them
 	const auto &chatRooms = account->getChatRooms();
-
 	for (const auto &chatRoom : chatRooms) {
+		lInfo() << "Deleting history of " << *chatRoom << " because " << *account << " is removed with its data.";
 		chatRoom->deleteHistory();
 		chatRoom->deleteFromDbWithoutLeaving();
 	}

@@ -231,6 +231,13 @@ LINPHONE_PUBLIC void linphone_account_refresh_register(LinphoneAccount *account)
 LINPHONE_PUBLIC void linphone_account_pause_register(LinphoneAccount *account);
 
 /**
+ * Backs up the list of group chat rooms of this account.
+ * @param account The #LinphoneAccount object. @notnil
+ * @warning The #LinphoneAccount must have set a valid backup HTTP server.
+ **/
+LINPHONE_PUBLIC void linphone_account_post_http_backup(LinphoneAccount *account);
+
+/**
  * Get the reason why registration failed when the account state is LinphoneRegistrationFailed.
  * @param account #LinphoneAccount object. @notnil
  * @return The #LinphoneReason why registration failed for this account.

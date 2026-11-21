@@ -169,7 +169,14 @@ AccountParams::AccountParams(LinphoneCore *lc, bool useDefaultValues) {
 
 	mCcmpServerUrl =
 	    useDefaultValues ? linphone_config_get_default_string(lc->config, "proxy", "ccmp_server_url", "") : "";
-	mBackupServerUrl = useDefaultValues ? L_C_TO_STRING(linphone_core_get_backup_server_url(lc)) : "";
+	mBackupServerUrl = useDefaultValues
+	                       ? L_C_TO_STRING(linphone_config_get_default_string(lc->config, "proxy", "backup_server_url",
+	                                                                          linphone_core_get_backup_server_url(lc)))
+	                       : "";
+	mAutomaticBackupRefreshPeriod =
+	    useDefaultValues ? linphone_config_get_default_int(lc->config, "proxy", "automatic_backup_refresh_period",
+		                                                   linphone_core_get_automatic_backup_refresh_period(lc))
+		                 : -1;
 
 	if (lc && lc->push_config) {
 		mPushNotificationConfig = PushNotificationConfig::toCpp(lc->push_config)->clone();
@@ -347,6 +354,7 @@ AccountParams::AccountParams(LinphoneCore *lc, int index) : AccountParams(lc, fa
 
 	mCcmpServerUrl = linphone_config_get_string(config, key, "ccmp_server_url", "");
 	mBackupServerUrl = linphone_config_get_string(config, key, "backup_server_url", "");
+	mAutomaticBackupRefreshPeriod = linphone_config_get_int(config, key, "automatic_backup_refresh_period", -1);
 
 	mRtpBundleEnabled = !!linphone_config_get_bool(config, key, "rtp_bundle", linphone_core_rtp_bundle_enabled(lc));
 	mRtpBundleAssumption = !!linphone_config_get_bool(config, key, "rtp_bundle_assumption", FALSE);
@@ -437,6 +445,7 @@ AccountParams::AccountParams(const AccountParams &other) : HybridObject(other), 
 	mCcmpServerUrl = other.mCcmpServerUrl;
 	mCcmpUserId = other.mCcmpUserId;
 	mBackupServerUrl = other.mBackupServerUrl;
+	mAutomaticBackupRefreshPeriod = other.mAutomaticBackupRefreshPeriod;
 
 	mFileTransferServer = other.mFileTransferServer;
 
@@ -735,6 +744,10 @@ void AccountParams::setBackupServerUrl(const std::string &backupServerUrl) {
 	mBackupServerUrl = backupServerUrl;
 }
 
+void AccountParams::setAutomaticBackupRefreshPeriod(int period) {
+	mAutomaticBackupRefreshPeriod = period;
+}
+
 void AccountParams::setFileTransferServer(const std::string &fileTransferServer) {
 	mFileTransferServer = fileTransferServer;
 }
@@ -1023,6 +1036,10 @@ const std::string &AccountParams::getCcmpServerUrl() const {
 
 const std::string &AccountParams::getBackupServerUrl() const {
 	return mBackupServerUrl;
+}
+
+int AccountParams::getAutomaticBackupRefreshPeriod() const {
+	return mAutomaticBackupRefreshPeriod;
 }
 
 const std::string &AccountParams::getFileTransferServer() const {
@@ -1358,6 +1375,8 @@ void AccountParams::writeToConfigFile(LinphoneConfig *config, int index) {
 	if (!mBackupServerUrl.empty()) {
 		linphone_config_set_string(config, key, "backup_server_url", mBackupServerUrl.c_str());
 	}
+
+	linphone_config_set_int(config, key, "automatic_backup_refresh_period", mAutomaticBackupRefreshPeriod);
 
 	linphone_config_set_int(config, key, "rtp_bundle", mRtpBundleEnabled);
 	linphone_config_set_int(config, key, "rtp_bundle_assumption", mRtpBundleAssumption);

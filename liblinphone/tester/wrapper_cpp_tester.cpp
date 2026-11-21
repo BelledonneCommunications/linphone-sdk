@@ -60,9 +60,14 @@ static void create_account() {
 	accountCreator->setUsername("toto");
 	accountCreator->setDomain("sip.example.org");
 	auto account = accountCreator->createAccountInCore();
-	account = nullptr; // Clean account
 
-	core = nullptr; // C++ Core deletion
+	auto accountParams = account->getParams()->clone();
+	accountParams->setAutomaticBackupRefreshPeriod(2);
+	accountParams->setBackupServerUrl("127.0.0.1");
+	account->setParams(accountParams);
+
+	account = nullptr; // Clean account
+	core = nullptr;    // C++ Core deletion
 	wait_for_until(marie->lc, NULL, NULL, 0, 500);
 
 	// C clean
@@ -161,8 +166,8 @@ static void create_conference() {
 
 	std::list<std::shared_ptr<linphone::Address>> participants;
 
-	participants.push_back(
-	    linphone::Factory::get()->createAddress(linphone::Object::cPtrToSharedPtr<linphone::Address>(pauline->identity)->asString()));
+	participants.push_back(linphone::Factory::get()->createAddress(
+	    linphone::Object::cPtrToSharedPtr<linphone::Address>(pauline->identity)->asString()));
 
 	auto callParams = marieCore->createCallParams(nullptr);
 	callParams->enableVideo(false);
@@ -232,7 +237,8 @@ static void call_api_checks() {
 
 	paulineCore->addListener(handler);
 
-	marieCore->inviteAddress(linphone::Factory::get()->createAddress(linphone::Object::cPtrToSharedPtr<linphone::Address>(pauline->identity)->asString()));
+	marieCore->inviteAddress(linphone::Factory::get()->createAddress(
+	    linphone::Object::cPtrToSharedPtr<linphone::Address>(pauline->identity)->asString()));
 
 	wait_for_until(marie->lc, pauline->lc, NULL, 0, 2000);
 
@@ -249,7 +255,17 @@ static void call_api_checks() {
 	// C clean
 	linphone_core_manager_destroy(pauline);
 	linphone_core_manager_destroy(marie);
+}
 
+static void core_api_checks() {
+	LinphoneCoreManager *marie = linphone_core_manager_new("marie_rc");
+
+	auto core = linphone::Object::cPtrToSharedPtr<linphone::Core>(marie->lc, TRUE);
+
+	core->setAutomaticBackupRefreshPeriod(2);
+	core->setBackupServerUrl("127.0.0.1");
+
+	linphone_core_manager_destroy(marie);
 }
 
 static void displaying_payload_type(void) {
@@ -346,6 +362,7 @@ test_t wrapper_cpp_tests[] = {TEST_NO_TAG("Create account", create_account),
                               TEST_NO_TAG("Create conference", create_conference),
                               TEST_NO_TAG("Various API checks", various_api_checks),
                               TEST_NO_TAG("Call API checks", call_api_checks),
+                              TEST_NO_TAG("Core API checks", core_api_checks),
                               TEST_NO_TAG("Subscribe replaced", subscribe_replaced),
                               TEST_NO_TAG("Displaying PayloadType", displaying_payload_type)};
 

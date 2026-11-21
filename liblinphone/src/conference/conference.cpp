@@ -1693,7 +1693,13 @@ void Conference::setState(ConferenceInterface::State state) {
 			}
 		}
 
-		if (mState == ConferenceInterface::State::Terminated) {
+		if (mState == ConferenceInterface::State::Created) {
+			if (mConfParams && mConfParams->chatEnabled() && mConfParams->isGroup()) {
+				if (const auto &account = getAccount(); account) {
+					account->postHttpBackup();
+				}
+			}
+		} else if (mState == ConferenceInterface::State::Terminated) {
 			onConferenceTerminated(getConferenceAddress());
 		} else if (mState == ConferenceInterface::State::Deleted) {
 			// If core is in Global Shutdown state, then do not remove it from the map as it will be freed by

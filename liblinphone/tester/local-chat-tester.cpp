@@ -24,6 +24,8 @@
 
 #include "conference/participant.h"
 #include "core/core-p.h"
+#include "http-server-utils.h"
+#include "liblinphone_tester++.h"
 #include "linphone/api/c-chat-room.h"
 #include "linphone/chat.h"
 #include "local-conference-tester-functions.h"
@@ -31,9 +33,20 @@
 
 namespace LinphoneTest {
 
-static void group_chat_room_creation_server_base(bool_t restart_before_changing_subject, bool_t server_restart) {
+struct GroupChatRoomCreationServerParams {
+	bool restart_before_changing_subject;
+	bool server_restart;
+	bool post_backup;
+};
+
+static void group_chat_room_creation_server_base(GroupChatRoomCreationServerParams const &params) {
+	bool restart_before_changing_subject = params.restart_before_changing_subject;
+	bool server_restart = params.server_restart;
+	bool post_backup = params.post_backup;
+
 	Focus focus("chloe_rc");
 	{ // to make sure focus is destroyed after clients.
+		BackupHttpServer backupHttpServer;
 		ClientConference marie("marie_rc", focus.getConferenceFactoryAddress());
 		ClientConference pauline("pauline_rc", focus.getConferenceFactoryAddress());
 		ClientConference laure("laure_tcp_rc", focus.getConferenceFactoryAddress());
@@ -51,6 +64,37 @@ static void group_chat_room_creation_server_base(bool_t restart_before_changing_
 		Address laureAddr = laure.getIdentity();
 		bctbx_list_t *participantsAddresses = bctbx_list_append(NULL, linphone_address_ref(paulineAddr.toC()));
 		participantsAddresses = bctbx_list_append(participantsAddresses, linphone_address_ref(laureAddr.toC()));
+
+		// Set the backup server
+		const std::initializer_list<std::reference_wrapper<ClientConference>> members{marie, pauline, laure};
+		if (post_backup) {
+			for (ClientConference &client : members) {
+				backupHttpServer.addResource("/" + client.getIdentity().asStringUriOnly());
+				LinphoneAccount *account = linphone_core_get_default_account(client.getLc());
+				BC_ASSERT_PTR_NOT_NULL(account);
+				if (account) {
+					LinphoneAccountParams *account_params =
+					    linphone_account_params_clone(linphone_account_get_params(account));
+					linphone_account_params_set_backup_server_url(account_params,
+					                                              L_STRING_TO_C(backupHttpServer.getUrl()));
+					linphone_account_set_params(account, account_params);
+					linphone_account_params_unref(account_params);
+				}
+			}
+			for (ClientConference &client : members) {
+				const std::set<std::string> jsonChatRoom = {};
+				BC_ASSERT_TRUE(
+				    CoreManagerAssert({focus, marie, pauline, laure})
+				        .waitUntil(chrono::seconds(10), [&client, &backupHttpServer, &jsonChatRoom] {
+					        const auto path =
+					            BackupHttpServer::prepareUrlPath("/" + client.getIdentity().asStringUriOnly());
+					        if (!backupHttpServer.getBody(path).has_value()) {
+						        return false;
+					        }
+					        return ::getBackupChatRooms(backupHttpServer.getBody(path).value_or("")) == jsonChatRoom;
+				        }));
+			}
+		}
 
 		stats initialMarieStats = marie.getStats();
 		stats initialPaulineStats = pauline.getStats();
@@ -74,6 +118,18 @@ static void group_chat_room_creation_server_base(bool_t restart_before_changing_
 		LinphoneChatRoom *laureCr = check_creation_chat_room_client_side(coresList, laure.getCMgr(), &initialLaureStats,
 		                                                                 confAddr, initialSubject, 2, FALSE);
 		BC_ASSERT_PTR_NOT_NULL(laureCr);
+
+		if (post_backup) {
+			const std::set<std::string> jsonChatRoom = {Address::toCpp(confAddr)->asStringUriOnly()};
+			for (ClientConference &client : members) {
+				BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, laure})
+				                   .waitUntil(chrono::seconds(10), [&client, &backupHttpServer, &jsonChatRoom] {
+					                   return ::getBackupChatRooms(
+					                              backupHttpServer.getBody("/" + client.getIdentity().asStringUriOnly())
+					                                  .value_or("")) == jsonChatRoom;
+				                   }));
+			}
+		}
 
 		if (!!restart_before_changing_subject) {
 			ms_message("%s is restarting its core", linphone_core_get_identity(pauline.getLc()));
@@ -175,7 +231,7 @@ static void group_chat_room_creation_server_base(bool_t restart_before_changing_
 		                             initialFocusStats.number_of_LinphoneChatRoomSessionReleased + 1,
 		                             liblinphone_tester_sip_timeout));
 
-		// Toggle the network to make sure that Pauline received the BYE from the server. The first attempt of the
+		// Toggle the network to make sure that Laure received the BYE from the server. The first attempt of the
 		// server to BYE a device fails because the BYE is answered with a 503 Service Unavailable as the client is
 		// offline and the client turns its network on before the transaction expires, preventing it to move to the
 		// Release state on the server side
@@ -208,8 +264,36 @@ static void group_chat_room_creation_server_base(bool_t restart_before_changing_
 
 		initialFocusStats = focus.getStats();
 
+		// Backup is empty as all cores have been thrown out of the chatroom
+		if (post_backup) {
+			for (ClientConference &client : members) {
+				auto chatRooms = client.getCore().getChatRooms();
+				BC_ASSERT_EQUAL(chatRooms.size(), 1, size_t, "%zu");
+				auto it = chatRooms.begin();
+				while (it != chatRooms.end()) {
+					auto chatRoom = *it;
+					it++;
+					client.deleteChatRoomSync(*chatRoom);
+				}
+
+				const std::set<std::string> jsonChatRoom = {};
+				BC_ASSERT_TRUE(
+				    CoreManagerAssert({focus, marie, pauline, laure})
+				        .waitUntil(chrono::seconds(10), [&client, &backupHttpServer, &jsonChatRoom] {
+					        const auto path =
+					            BackupHttpServer::prepareUrlPath("/" + client.getIdentity().asStringUriOnly());
+					        if (!backupHttpServer.getBody(path).has_value()) {
+						        return false;
+					        }
+					        return ::getBackupChatRooms(backupHttpServer.getBody(path).value_or("")) == jsonChatRoom;
+				        }));
+			}
+		}
 		deleteChatRoomsOnServer(focus, {focus, marie, pauline, laure});
 
+		BC_ASSERT_TRUE(wait_for_list(coresList, &focus.getStats().number_of_LinphoneChatRoomStateDeleted,
+		                             initialFocusStats.number_of_LinphoneChatRoomStateDeleted + 1,
+		                             liblinphone_tester_sip_timeout));
 		BC_ASSERT_EQUAL(focus.getStats().number_of_LinphoneChatRoomStateDeleted,
 		                initialFocusStats.number_of_LinphoneChatRoomStateDeleted + 1, int, "%d");
 
@@ -218,15 +302,35 @@ static void group_chat_room_creation_server_base(bool_t restart_before_changing_
 }
 
 static void group_chat_room_creation_server_without_restarts() {
-	group_chat_room_creation_server_base(FALSE, FALSE);
+	struct GroupChatRoomCreationServerParams params;
+	params.restart_before_changing_subject = false;
+	params.server_restart = false;
+	params.post_backup = false;
+	group_chat_room_creation_server_base(params);
+}
+
+static void group_chat_room_creation_server_with_backup() {
+	struct GroupChatRoomCreationServerParams params;
+	params.restart_before_changing_subject = false;
+	params.server_restart = false;
+	params.post_backup = true;
+	group_chat_room_creation_server_base(params);
 }
 
 static void group_chat_room_creation_server_with_client_restart() {
-	group_chat_room_creation_server_base(TRUE, FALSE);
+	struct GroupChatRoomCreationServerParams params;
+	params.restart_before_changing_subject = true;
+	params.server_restart = false;
+	params.post_backup = false;
+	group_chat_room_creation_server_base(params);
 }
 
 static void group_chat_room_creation_server_with_server_restart() {
-	group_chat_room_creation_server_base(FALSE, TRUE);
+	struct GroupChatRoomCreationServerParams params;
+	params.restart_before_changing_subject = false;
+	params.server_restart = true;
+	params.post_backup = false;
+	group_chat_room_creation_server_base(params);
 }
 
 static void participant_invited_when_offline() {
@@ -6437,6 +6541,8 @@ static void legacy_group_chat_migrated_multiple_times_at_startup(void) {
 static test_t local_conference_chat_basic_tests[] = {
     TEST_NO_TAG("Group chat room creation local server without restarts",
 	            LinphoneTest::group_chat_room_creation_server_without_restarts),
+    TEST_NO_TAG("Group chat room creation local server with backup",
+	            LinphoneTest::group_chat_room_creation_server_with_backup),
     TEST_ONE_TAG("Group chat room creation local server with client restart",
 	             LinphoneTest::group_chat_room_creation_server_with_client_restart,
 	             "LeaksMemory"), /* because of coreMgr restart*/

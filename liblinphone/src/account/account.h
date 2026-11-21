@@ -223,14 +223,18 @@ private:
 	onAudioVideoConferenceFactoryAddressChanged(const std::shared_ptr<Address> &audioVideoConferenceFactoryAddress);
 	void onNatPolicyChanged(const std::shared_ptr<NatPolicy> &policy);
 	void onLimeServerUrlChanged(const std::string &limeServerUrl);
+	void onBackupServerUrlChanged(const std::string &backupServerUrl);
 	void onLimeAlgoChanged(const std::string &limeAlgo);
 	void onMwiServerAddressChanged();
 	bool customContactChanged();
 	std::list<SalAddress *> getOtherContacts();
 	void unsubscribeFromChatRooms();
 	void updateChatRoomList() const;
-	std::string getHttpBackupUrl() const;
+	std::optional<std::string> getHttpBackupUrl() const;
 	void readHttpBackup(const std::string &backup);
+
+	void cancelBackupRefreshTimer();
+	void restartBackupRefreshTimer();
 
 	void triggerUpdate();
 	void handleDeletion();
@@ -250,6 +254,7 @@ private:
 	std::list<std::shared_ptr<Address>> mHttpBackupConferenceAddresses;
 
 	belle_sip_source_t *mDeletionTimer = nullptr;
+	belle_sip_source_t *mBackupRefreshTimer = nullptr;
 
 	std::string mSipEtag;
 

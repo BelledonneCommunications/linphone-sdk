@@ -303,7 +303,7 @@ public:
 	virtual bool unifyConferenceAddress() = 0;
 	virtual void scheduleAddressUnification() = 0;
 
-	virtual Json::Value toJson() const;
+	virtual std::optional<Json::Value> toJson() const;
 	static Json::Value toJson(const std::list<std::shared_ptr<AbstractChatRoom>> &chatRooms);
 
 protected:

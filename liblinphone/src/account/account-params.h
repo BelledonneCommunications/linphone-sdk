@@ -87,6 +87,7 @@ public:
 	setAudioVideoConferenceFactoryAddress(const std::shared_ptr<const Address> &audioVideoConferenceFactoryAddress);
 	void setCcmpServerUrl(const std::string &ccmpServerAddress);
 	void setBackupServerUrl(const std::string &backupServerUrl);
+	void setAutomaticBackupRefreshPeriod(int period);
 	void setFileTransferServer(const std::string &fileTransferServer);
 	void setPrivacy(LinphonePrivacyMask privacy);
 	void setAvpfMode(LinphoneAVPFMode avpfMode);
@@ -148,6 +149,7 @@ public:
 	const char *getCcmpServerUrlCstr() const;
 	const std::string &getCcmpServerUrl() const;
 	const std::string &getBackupServerUrl() const;
+	int getAutomaticBackupRefreshPeriod() const;
 	const char *getCcmpUserIdCstr() const;
 	const std::string &getCcmpUserId() const;
 	const std::string &getFileTransferServer() const;
@@ -255,6 +257,7 @@ private:
 	std::string mCcmpServerUrl;
 	mutable std::string mCcmpUserId;
 	std::string mBackupServerUrl;
+	int mAutomaticBackupRefreshPeriod;
 
 	std::list<std::shared_ptr<Address>> mRoutes;
 	bctbx_list_t *mRoutesCString = nullptr;

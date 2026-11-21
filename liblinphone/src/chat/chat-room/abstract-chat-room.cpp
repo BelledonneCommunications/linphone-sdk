@@ -132,17 +132,22 @@ const std::string &AbstractChatRoom::getSubject() const {
 	return mSubject;
 }
 
-Json::Value AbstractChatRoom::toJson() const {
+std::optional<Json::Value> AbstractChatRoom::toJson() const {
 	Json::Value json;
 	auto address = getConferenceAddress();
-	json["conference_address"] = address ? address->asString() : "";
+	if (!address) {
+		return std::nullopt;
+	}
+	json["conference_address"] = address->asStringUriOnly();
 	return json;
 }
 
 Json::Value AbstractChatRoom::toJson(const list<shared_ptr<AbstractChatRoom>> &chatRooms) {
 	Json::Value json(Json::arrayValue);
 	for (auto cr : chatRooms) {
-		json.append(cr->toJson());
+		if (auto crJson = cr->toJson(); crJson.has_value()) {
+			json.append(*crJson);
+		}
 	}
 	return json;
 }

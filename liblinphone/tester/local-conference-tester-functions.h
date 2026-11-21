@@ -63,7 +63,11 @@ public:
 	}
 
 	~ClientConference() {
-		for (auto chatRoom : getCore().getChatRooms()) {
+		auto chatRooms = getCore().getChatRooms();
+		auto it = chatRooms.begin();
+		while (it != chatRooms.end()) {
+			auto chatRoom = *it;
+			it++;
 			deleteChatRoomSync(*chatRoom);
 		}
 	}

@@ -821,6 +821,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
 			nat/nat-policy.cpp
 			utils/version.cpp
 			search/magic-search.cpp
+			account/account.cpp
 			PROPERTIES COMPILE_OPTIONS "-Wno-error=maybe-uninitialized")
 endif()
 

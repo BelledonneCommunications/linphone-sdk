@@ -19,6 +19,7 @@
  */
 
 #include "http-server-utils.h"
+#include <regex>
 
 HttpServerWithBearerAuth::HttpServerWithBearerAuth(const std::string &realm, const std::string &validToken) {
 	mToken = validToken;
@@ -80,10 +81,15 @@ std::string HttpServerWithBearerAuth::loadFile(const std::string &resource) {
 	return "";
 }
 
+std::string BackupHttpServer::prepareUrlPath(const std::string &urlPath) {
+	return std::regex_replace(urlPath, std::regex("%20"), "_");
+}
+
 void BackupHttpServer::addResource(const std::string &urlPath) {
+	std::string modifiedUrlPath = BackupHttpServer::prepareUrlPath(urlPath);
 	// Returns:
 	// - 200 with a JSON payload
-	Get(urlPath, [this](const httplib::Request &req, httplib::Response &res) {
+	Get(modifiedUrlPath, [this](const httplib::Request &req, httplib::Response &res) {
 		const auto &sender = req.path;
 		const auto body = getBody(sender);
 		res.status = 200;
@@ -93,7 +99,7 @@ void BackupHttpServer::addResource(const std::string &urlPath) {
 	// - 415 if the body is not json.
 	// - 406 if the sender is empty or /
 	// - 200 if body can be set
-	Post(urlPath, [this](const httplib::Request &req, httplib::Response &res) {
+	Post(modifiedUrlPath, [this](const httplib::Request &req, httplib::Response &res) {
 		if (req.get_header_value("Content-Type").rfind("application/json", 0) != 0) {
 			res.status = 415;
 			return;
@@ -104,6 +110,7 @@ void BackupHttpServer::addResource(const std::string &urlPath) {
 		} else {
 			res.status = 406;
 		}
+		incrementNbPosts();
 	});
 }
 
@@ -114,7 +121,8 @@ const std::string &BackupHttpServer::getUrl() const {
 std::optional<std::string> BackupHttpServer::getBody(const std::string &sender) const {
 	std::lock_guard<std::mutex> lock(mMutex);
 	if (sender.empty()) return std::nullopt;
-	const auto it = mBodies.find(sender);
+	std::string modifiedSender = BackupHttpServer::prepareUrlPath(sender);
+	const auto it = mBodies.find(modifiedSender);
 	if (it == mBodies.end()) {
 		return std::nullopt;
 	}

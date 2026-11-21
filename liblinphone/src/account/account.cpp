@@ -18,7 +18,10 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <regex>
+
 #include "bctoolbox/defs.h"
+#include "bctoolbox/parser.h"
 
 #include "account.h"
 
@@ -89,7 +92,6 @@ Account::Account(LinphoneCore *lc, std::shared_ptr<AccountParams> params, Linpho
 
 Account::~Account() {
 	lInfo() << *this << " destroyed";
-	cancelDeletion();
 	if (mSentHeaders) sal_custom_header_free(mSentHeaders);
 	setDependency(nullptr);
 	if (mErrorInfo) linphone_error_info_unref(mErrorInfo);
@@ -280,6 +282,18 @@ void Account::applyParamsChanges() {
 	    ((mOldParams->mMwiServerAddress != nullptr) && (mParams->mMwiServerAddress != nullptr) &&
 	     (*mOldParams->mMwiServerAddress != *mParams->mMwiServerAddress))) {
 		onMwiServerAddressChanged();
+	}
+
+	if (mOldParams != nullptr && (mOldParams->mBackupServerUrl != mParams->mBackupServerUrl)) {
+		onBackupServerUrlChanged(mParams->mBackupServerUrl);
+		if (mOldParams->mAutomaticBackupRefreshPeriod == mParams->mAutomaticBackupRefreshPeriod) {
+			restartBackupRefreshTimer();
+		}
+	}
+
+	if ((mOldParams == nullptr) ||
+	    (mOldParams->mAutomaticBackupRefreshPeriod != mParams->mAutomaticBackupRefreshPeriod)) {
+		restartBackupRefreshTimer();
 	}
 }
 
@@ -1111,21 +1125,22 @@ list<shared_ptr<AbstractChatRoom>> Account::filterChatRooms(const string &filter
 
 Json::Value Account::getChatRoomsJson(bool onlyGroups) const {
 	std::list<std::shared_ptr<AbstractChatRoom>> filteredChatRooms;
-	Json::Value json;
 	for (auto cr : getChatRooms()) {
 		if (!onlyGroups || cr->getCurrentParams()->isGroup()) {
 			filteredChatRooms.push_back(cr);
 		}
 	}
+	Json::Value json;
 	json["chat_rooms"] = AbstractChatRoom::toJson(filteredChatRooms);
 	return json;
 }
 
-string Account::getHttpBackupUrl() const {
-	if (!mParams) return string();
+std::optional<std::string> Account::getHttpBackupUrl() const {
+	if (!mParams) return std::nullopt;
 	string serverUrl = mParams->getBackupServerUrl();
-	const auto identity = mParams->getIdentityAddress();
-	if (serverUrl.empty() || !identity) return string();
+	const auto &identity = mParams->getIdentityAddress();
+	if (serverUrl.empty() || !identity) return std::nullopt;
+	;
 
 	if (serverUrl.back() != '/') serverUrl += '/';
 	// A space in the identity, escaped as %20 in its URI, is replaced by '_' in the URL of the backup
@@ -1133,43 +1148,48 @@ string Account::getHttpBackupUrl() const {
 }
 
 void Account::postHttpBackup() const {
+	if (linphone_core_get_global_state(getCore()->getCCore()) != LinphoneGlobalOn) {
+		lDebug() << "Unable to post " << *this << "'s HTTP backup because core is not running yet";
+		return;
+	}
 	if (!mParams) {
 		lWarning() << "postHttpBackup is called but no AccountParams is set on " << *this;
 		return;
 	}
-	const string url = getHttpBackupUrl();
-	if (url.empty()) return;
+	const auto url = getHttpBackupUrl();
+	if (!url) return;
 
-	const auto identity = mParams->getIdentityAddress();
 	Json::StreamWriterBuilder builder;
 	builder["indentation"] = "";
 	try {
-		auto &request = getCore()->getHttpClient().createRequest("POST", url);
+		const auto json = getChatRoomsJson(true);
+		lInfo() << "Sending POST request to " << *url << " to store backup.";
+		auto &request = getCore()->getHttpClient().createRequest("POST", *url);
+		const auto &identity = mParams->getIdentityAddress();
 		request.setAuthInfo(identity->getUsername(), identity->getDomain());
-		request.setBody(
-		    Content(ContentType("application/json"), string(Json::writeString(builder, getChatRoomsJson(true)))));
+		request.setBody(Content(ContentType("application/json"), string(Json::writeString(builder, json))));
 		request.execute([url](const HttpResponse &response) {
 			int code = response.getHttpStatusCode();
 			if (response.getStatus() == HttpResponse::Valid && code >= 200 && code < 300) {
-				lInfo() << "HTTP backup posted to " << url;
+				lInfo() << "HTTP backup posted to " << *url;
 			} else {
-				lError() << "Failed to post HTTP backup to " << url << ": status [" << response.getStatus()
+				lError() << "Failed to post HTTP backup to " << *url << ": status [" << response.getStatus()
 				         << "], HTTP code [" << code << "]";
 			}
 		});
 	} catch (const std::exception &e) {
-		lError() << "Cannot post HTTP backup to " << url << ": " << e.what();
+		lError() << "Cannot post HTTP backup to " << *url << ": " << e.what();
 	}
 }
 
 void Account::requestHttpBackup() {
-	const string url = getHttpBackupUrl();
-	if (url.empty()) return;
+	const auto url = getHttpBackupUrl();
+	if (!url) return;
 
-	const auto identity = mParams->getIdentityAddress();
-	lInfo() << *this << " is getting its HTTP backup from " << url;
+	lInfo() << *this << " is getting its HTTP backup from " << *url;
 	try {
-		auto &request = getCore()->getHttpClient().createRequest("GET", url);
+		auto &request = getCore()->getHttpClient().createRequest("GET", *url);
+		const auto &identity = mParams->getIdentityAddress();
 		request.setAuthInfo(identity->getUsername(), identity->getDomain());
 		weak_ptr<Account> weakAccount = getSharedFromThis();
 		mGettingHttpBackup = true;
@@ -1179,7 +1199,7 @@ void Account::requestHttpBackup() {
 			account->mGettingHttpBackup = false;
 			int code = response.getHttpStatusCode();
 			if (response.getStatus() != HttpResponse::Valid || code < 200 || code >= 300) {
-				lError() << "Failed to get HTTP backup from " << url << ": status [" << response.getStatus()
+				lError() << "Failed to get HTTP backup from " << *url << ": status [" << response.getStatus()
 				         << "], HTTP code [" << code << "]";
 				return;
 			}
@@ -1187,7 +1207,7 @@ void Account::requestHttpBackup() {
 		});
 	} catch (const std::exception &e) {
 		mGettingHttpBackup = false;
-		lError() << "Cannot get HTTP backup from " << url << ": " << e.what();
+		lError() << "Cannot get HTTP backup from " << *url << ": " << e.what();
 	}
 }
 
@@ -1452,6 +1472,32 @@ int Account::done() {
 	return 0;
 }
 
+void Account::cancelBackupRefreshTimer() {
+	if (mBackupRefreshTimer) {
+		try {
+			getCore()->destroyTimer(mBackupRefreshTimer);
+		} catch (...) {
+			// ignored, this should not happen.
+		}
+		mBackupRefreshTimer = nullptr;
+	}
+}
+
+void Account::restartBackupRefreshTimer() {
+	cancelBackupRefreshTimer();
+
+	if (auto refreshPeriod = mParams->getAutomaticBackupRefreshPeriod();
+	    !mParams->getBackupServerUrl().empty() && (refreshPeriod > 0)) {
+		auto onBackupRefreshTimerExpired = [this]() -> bool {
+			postHttpBackup();
+			return BELLE_SIP_CONTINUE;
+		};
+
+		mBackupRefreshTimer = getCore()->createTimer(
+		    onBackupRefreshTimerExpired, static_cast<unsigned int>(refreshPeriod) * 1000, "Backup refresh timer");
+	}
+}
+
 LinphoneCore *Account::getCCore() const {
 	try {
 		return L_GET_C_BACK_PTR(getCore());
@@ -1691,6 +1737,7 @@ void Account::release() {
 		mPresencePublishEvent = nullptr;
 	}
 	cancelDeletion();
+	cancelBackupRefreshTimer();
 }
 
 void Account::resolveDependencies() {
@@ -1885,6 +1932,10 @@ void Account::triggerUpdate() {
 	} catch (const bad_weak_ptr &) {
 		// Core pointer is null
 	}
+}
+
+void Account::onBackupServerUrlChanged(BCTBX_UNUSED(const std::string &backupServerUrl)) {
+	postHttpBackup();
 }
 
 #ifndef _MSC_VER

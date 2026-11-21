@@ -64,7 +64,18 @@ public:
 	/* Stores the body at the given url path, replacing any previous one. Returns false if the path is empty. */
 	bool setBody(const std::string &sender, const std::string &body);
 
+	static std::string prepareUrlPath(const std::string &urlPath);
+
+	inline void incrementNbPosts() {
+		mNbPost++;
+	}
+
+	inline unsigned int getNbPosts() const {
+		return mNbPost;
+	}
+
 private:
 	mutable std::mutex mMutex;
 	std::map<std::string, std::string> mBodies;
+	unsigned int mNbPost = 0;
 };

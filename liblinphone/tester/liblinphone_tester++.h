@@ -378,3 +378,5 @@ private:
 
 } // namespace Tester
 } // namespace Linphone
+
+std::set<std::string> getBackupChatRooms(const std::string &backup);

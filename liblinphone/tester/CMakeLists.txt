@@ -382,8 +382,6 @@ set(SOURCE_FILES_CXX
 	vfs-encryption-tester.cpp
 	bearer-auth.cpp
 	call-twisted-cases.cpp
-	http-client-tester.cpp
-	http-server-utils.cpp
 	refer-tester.cpp
 	stun_tester.cpp
 	sync-tester.cpp
@@ -513,6 +511,14 @@ endforeach()
 list(REMOVE_ITEM STRICT_OPTIONS_CPP "-Wconversion" "-Werror=conversion" "-Wcast-align" "-Werror=cast-align")
 if (ANDROID AND CMAKE_C_COMPILER_ID STREQUAL "GNU") #restrict to Android as it seems to break regular linux
 	list (APPEND STRICT_OPTIONS_C "-std=c99")
+endif()
+
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
+		AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 12
+		AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 17)
+	set_source_files_properties(http-server-utils.cpp
+			http-client-tester.cpp
+			PROPERTIES COMPILE_OPTIONS "-Wno-error=maybe-uninitialized")
 endif()
 
 bc_apply_compile_flags(SOURCE_FILES_C STRICT_OPTIONS_CPP STRICT_OPTIONS_C)

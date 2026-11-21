@@ -776,12 +776,6 @@ const bctbx_list_t *Core::getChatRoomsCList() const {
 	return mChatRooms.getCList();
 }
 
-void Core::postHttpBackup() const {
-	for (const auto &account : getAccounts()) {
-		account->postHttpBackup();
-	}
-}
-
 std::shared_ptr<AbstractChatRoom> Core::searchChatRoom(const std::shared_ptr<ConferenceParams> &params,
                                                        const std::shared_ptr<const Address> &localAddress,
                                                        const std::shared_ptr<const Address> &remoteAddress,
@@ -970,7 +964,7 @@ void Core::deleteChatRoom(const shared_ptr<AbstractChatRoom> &chatRoom) {
 	const ConferenceId &conferenceId = chatRoom->getConferenceId();
 	auto chatRoomInCoreMap = searchChatRoom(nullptr, conferenceId.getLocalAddress(), conferenceId.getPeerAddress(), {});
 	if (chatRoomInCoreMap) {
-		d->mConferenceById.erase(conferenceId);
+		deleteConference(conferenceId);
 		d->mBasicChatRoomsById.erase(conferenceId);
 		if (auto db = getDatabase()) {
 			db.value().get().deleteChatRoom(conferenceId);

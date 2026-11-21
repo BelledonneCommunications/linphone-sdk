@@ -738,13 +738,22 @@ LINPHONE_PUBLIC void linphone_account_params_set_audio_video_conference_factory_
 LINPHONE_PUBLIC void linphone_account_params_set_ccmp_server_url(LinphoneAccountParams *params, const char *url);
 
 /**
- * Set the URL of the HTTP backup server used by linphone_core_post_http_backup() for this account.
+ * Set the URL of the HTTP backup server for this account.
  * An empty or NULL URL disables the backup of this account. Params created with linphone_core_create_account_params()
  * start with the URL set with linphone_core_set_backup_server_url().
  * @param params The #LinphoneAccountParams object @notnil
  * @param url The URL of the backup server. @maybenil
  */
 LINPHONE_PUBLIC void linphone_account_params_set_backup_server_url(LinphoneAccountParams *params, const char *url);
+
+/**
+ * Sets the backup refresh period for this account.
+ * @param params The #LinphoneAccountParams object @notnil
+ * @param period the refresh period in seconds or 0 to disable automatic refreshing.
+ * @warning This setting is only useful to be set if a #LinphoneAccountParams has a HTTP backup server set.
+ */
+LINPHONE_PUBLIC void linphone_account_params_set_automatic_backup_refresh_period(LinphoneAccountParams *params,
+                                                                                 int period);
 
 /**
  * If enabled, the proxy will be used as the only route.
@@ -823,11 +832,18 @@ LINPHONE_PUBLIC const char *linphone_account_params_get_ccmp_user_id(const Linph
 LINPHONE_PUBLIC const char *linphone_account_params_get_ccmp_server_url(const LinphoneAccountParams *params);
 
 /**
- * Get the URL of the HTTP backup server used by linphone_core_post_http_backup() for this account.
+ * Get the URL of the HTTP backup server for this account.
  * @param params The #LinphoneAccountParams object @notnil
  * @return The URL of the backup server set on this account. @maybenil
  */
 LINPHONE_PUBLIC const char *linphone_account_params_get_backup_server_url(const LinphoneAccountParams *params);
+
+/**
+ * Get the backup refresh period in seconds.
+ * @param params The #LinphoneAccountParams object @notnil
+ * @return The backup refresh period set on this account.
+ */
+LINPHONE_PUBLIC int linphone_account_params_get_automatic_backup_refresh_period(const LinphoneAccountParams *params);
 
 /**
  * Indicates whether to add to the contact parameters the push notification information. For IOS, it indicates for VOIP

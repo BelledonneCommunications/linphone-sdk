@@ -9123,6 +9123,14 @@ const char *linphone_core_get_backup_server_url(LinphoneCore *core) {
 	return linphone_config_get_string(core->config, "misc", "backup_server_url", NULL);
 }
 
+void linphone_core_set_automatic_backup_refresh_period(LinphoneCore *core, int period) {
+	linphone_config_set_int(core->config, "misc", "automatic_backup_refresh_period", period);
+}
+
+int linphone_core_get_automatic_backup_refresh_period(LinphoneCore *core) {
+	return linphone_config_get_int(core->config, "misc", "automatic_backup_refresh_period", -1);
+}
+
 void linphone_core_set_supported_tag(LinphoneCore *lc, const char *tags) {
 	lc->sal->setSupportedTags(tags);
 	linphone_config_set_string(lc->config, "sip", "supported", tags);

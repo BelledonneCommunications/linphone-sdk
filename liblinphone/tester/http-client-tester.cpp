@@ -17,6 +17,8 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
+#include <set>
+
 #include "http/http-client.h"
 #include "liblinphone_tester.h"
 
@@ -28,8 +30,6 @@
 #include "liblinphone_tester++.h"
 #include "linphone/api/c-account-params.h"
 #include "linphone/api/c-account.h"
-
-#include <set>
 
 // =============================================================================
 
@@ -416,7 +416,8 @@ static BackupResponse sendBackupRequest(LinphoneCoreManager *lcm,
 	BackupResponse result;
 	int gotResponse = 0;
 	HttpClient &httpClient = L_GET_CPP_PTR_FROM_C_OBJECT(lcm->lc)->getHttpClient();
-	auto &httpRequest = httpClient.createRequest(method, server.getUrl() + path.value_or(""));
+	std::string modifiedPath = BackupHttpServer::prepareUrlPath(path.value_or(""));
+	auto &httpRequest = httpClient.createRequest(method, server.getUrl() + modifiedPath);
 	if (body) httpRequest.setBody(*body);
 	httpRequest.execute([&](const HttpResponse &response) {
 		result.code = response.getHttpStatusCode();
@@ -435,7 +436,7 @@ static Content jsonContent(const std::string &json) {
 static void post_and_get_chatroom_backup() {
 	BackupHttpServer backupHttpServer;
 	LinphoneCoreManager *lcm = linphone_core_manager_new("empty_rc");
-	const std::string sender = "sip:marie@sip.example.org";
+	const std::string sender = "sip:marie%20test_dbfjuvgds@sip.example.org";
 	const std::string backup = R"({"chatrooms":["sip:chatroom-1@sip.example.org"]})";
 
 	auto urlPath = std::string("/") + sender;
@@ -443,6 +444,7 @@ static void post_and_get_chatroom_backup() {
 
 	auto res = sendBackupRequest(lcm, backupHttpServer, "POST", urlPath, jsonContent(backup));
 	BC_ASSERT_EQUAL(res.code, 200, int, "%i");
+	BC_ASSERT_EQUAL(backupHttpServer.getNbPosts(), 1, unsigned int, "%u");
 	const auto stored = backupHttpServer.getBody(urlPath);
 	BC_ASSERT_TRUE(stored.has_value());
 	if (stored) BC_ASSERT_STRING_EQUAL(stored->c_str(), backup.c_str());
@@ -479,6 +481,7 @@ static void chatroom_backup_errors() {
 	// POST without path
 	auto res = sendBackupRequest(lcm, backupHttpServer, "POST", std::nullopt, jsonContent(backup));
 	BC_ASSERT_EQUAL(res.code, 406, int, "%i");
+	BC_ASSERT_EQUAL(backupHttpServer.getNbPosts(), 1, unsigned int, "%u");
 	BC_ASSERT_FALSE(backupHttpServer.getBody(urlPath).has_value());
 
 	// GET without path (defined in belle-sip/tester/belle_sip_tester_utils.cc)
@@ -488,6 +491,7 @@ static void chatroom_backup_errors() {
 
 	// POST with a non json body
 	res = sendBackupRequest(lcm, backupHttpServer, "POST", urlPath, Content(ContentType("text", "plain"), "hello"));
+	BC_ASSERT_EQUAL(backupHttpServer.getNbPosts(), 1, unsigned int, "%u");
 	BC_ASSERT_EQUAL(res.code, 415, int, "%i");
 	BC_ASSERT_FALSE(backupHttpServer.getBody(urlPath).has_value());
 
@@ -506,6 +510,7 @@ static void chatroom_backup_errors() {
 
 	// POST to / is not supported
 	res = sendBackupRequest(lcm, backupHttpServer, "POST", std::string("/"), jsonContent(backup));
+	BC_ASSERT_EQUAL(backupHttpServer.getNbPosts(), 2, unsigned int, "%u");
 	BC_ASSERT_EQUAL(res.code, 406, int, "%i");
 
 	// GET from / is defined in belle-sip/tester/belle_sip_tester_utils.cc
@@ -515,6 +520,7 @@ static void chatroom_backup_errors() {
 
 	// POST to a path not starting with ? is not supported
 	res = sendBackupRequest(lcm, backupHttpServer, "POST", urlPath2, jsonContent(backup));
+	BC_ASSERT_EQUAL(backupHttpServer.getNbPosts(), 3, unsigned int, "%u");
 	BC_ASSERT_EQUAL(res.code, 406, int, "%i");
 
 	// GET from a path not starting with ? defined in belle-sip/tester/belle_sip_tester_utils.cc
@@ -573,8 +579,10 @@ static LinphoneCoreManager *createCoreManagerWithChatRooms(const char *database)
  * Adds an account that does not register. Its backup server is the given one or, when empty, the default one of the
  * core. The core holds the returned account.
  */
-static LinphoneAccount *
-addBackupAccount(LinphoneCoreManager *lcm, const std::string &identity, const std::string &backupServerUrl = "") {
+static LinphoneAccount *addBackupAccount(LinphoneCoreManager *lcm,
+                                         const std::string &identity,
+                                         const std::optional<std::string> &backupServerUrl = std::nullopt,
+                                         std::optional<int> refreshPeriod = std::nullopt) {
 	LinphoneAccountParams *params = linphone_account_params_new(lcm->lc, TRUE);
 	LinphoneAddress *identityAddress = linphone_address_new(identity.c_str());
 	linphone_account_params_set_identity_address(params, identityAddress);
@@ -584,8 +592,11 @@ addBackupAccount(LinphoneCoreManager *lcm, const std::string &identity, const st
 	linphone_address_unref(serverAddress);
 	linphone_address_unref(identityAddress);
 	linphone_account_params_enable_register(params, FALSE);
-	if (!backupServerUrl.empty()) {
-		linphone_account_params_set_backup_server_url(params, backupServerUrl.c_str());
+	if (backupServerUrl) {
+		linphone_account_params_set_backup_server_url(params, L_STRING_TO_C(*backupServerUrl));
+	}
+	if (refreshPeriod) {
+		linphone_account_params_set_automatic_backup_refresh_period(params, *refreshPeriod);
 	}
 	LinphoneAccount *account = linphone_core_create_account(lcm->lc, params);
 	linphone_account_params_unref(params);
@@ -602,7 +613,7 @@ static bool waitForBackup(LinphoneCoreManager *lcm, const BackupHttpServer &serv
 /*
  * Returns the URI of each conference address listed in a backup, with its parameters such as the GRUU.
  */
-static std::set<std::string> getBackupChatRooms(const std::string &backup) {
+std::set<std::string> getBackupChatRooms(const std::string &backup) {
 	const JsonDocument document(jsonContent(backup));
 	const Json::Value &chatRoomsJson = document.getRoot()["chat_rooms"];
 	BC_ASSERT_TRUE(chatRoomsJson.isArray());
@@ -632,6 +643,7 @@ static void push_chatroom_list() {
 
 	linphone_core_post_http_backup(lcm->lc);
 	BC_ASSERT_TRUE(waitForBackup(lcm, backupHttpServer, urlPath));
+	BC_ASSERT_EQUAL(backupHttpServer.getNbPosts(), 1, unsigned int, "%u");
 
 	const auto stored = backupHttpServer.getBody(urlPath);
 	BC_ASSERT_TRUE(stored.has_value());
@@ -647,6 +659,55 @@ static void push_chatroom_list() {
 	linphone_core_manager_destroy(lcm);
 }
 
+static void automatic_push_chatroom_list() {
+	BackupHttpServer backupHttpServer;
+	LinphoneCoreManager *lcm = createCoreManagerWithChatRooms("db/chatrooms.db");
+	const std::string identity = "sip:user_124@sip.example.org";
+	backupHttpServer.addResource("/" + identity);
+
+	LinphoneAccount *account = addBackupAccount(lcm, identity, "");
+
+	// Add backup server URL that trigger an automatic post
+	LinphoneAccountParams *params = linphone_account_params_clone(linphone_account_get_params(account));
+	linphone_account_params_set_backup_server_url(params, backupHttpServer.getUrl().c_str());
+	linphone_account_set_params(account, params);
+	linphone_account_params_unref(params);
+
+	BC_ASSERT_TRUE(waitForBackup(lcm, backupHttpServer, "/" + identity));
+	BC_ASSERT_EQUAL(backupHttpServer.getNbPosts(), 1, unsigned int, "%u");
+
+	// Each request contains only the chat rooms of its account, with their GRUU
+	const std::set<std::string> chatRooms = {
+	    "sip:chatroom-1d~jyR59Fl~gxhbC@conf.example.org;gr=b3ab8653-8a3e-00d3-973f-dd158e277bdf",
+	    "sip:chatroom-WtRDzvBYXZSYK9sL@conf.example.org;gr=b3ab8653-8a3e-00d3-973f-dd158e277bdf"};
+	BC_ASSERT_TRUE(getBackupChatRooms(backupHttpServer.getBody("/" + identity).value_or("")) == chatRooms);
+
+	// Wait a little bit to verify that no periodic POST request is sent
+	int dummy = 0;
+	wait_for_until(lcm->lc, NULL, &dummy, 1, 2500);
+	BC_ASSERT_EQUAL(backupHttpServer.getNbPosts(), 1, unsigned int, "%u");
+
+	params = linphone_account_params_clone(linphone_account_get_params(account));
+	linphone_account_params_set_automatic_backup_refresh_period(params, 2);
+	linphone_account_set_params(account, params);
+	linphone_account_params_unref(params);
+
+	// Set backup refresh period. POST requests must be sent on timer expiration
+	BC_ASSERT_EQUAL(backupHttpServer.getNbPosts(), 1, unsigned int, "%u");
+
+	wait_for_until(lcm->lc, NULL, &dummy, 1, 2500);
+	// Periodic timer expired. A POST request is sent
+	BC_ASSERT_EQUAL(backupHttpServer.getNbPosts(), 2, unsigned int, "%u");
+	BC_ASSERT_TRUE(getBackupChatRooms(backupHttpServer.getBody("/" + identity).value_or("")) == chatRooms);
+
+	wait_for_until(lcm->lc, NULL, &dummy, 1, 2000);
+	// Periodic timer expired again. Another POST request is sent
+	BC_ASSERT_EQUAL(backupHttpServer.getNbPosts(), 3, unsigned int, "%u");
+	BC_ASSERT_TRUE(getBackupChatRooms(backupHttpServer.getBody("/" + identity).value_or("")) == chatRooms);
+
+	linphone_core_manager_destroy(lcm);
+}
+
 static void push_chatroom_list_multiple_accounts() {
 	BackupHttpServer backupHttpServer;
 	LinphoneCoreManager *lcm = createCoreManagerWithChatRooms("db/chatrooms.db");
@@ -658,15 +719,16 @@ static void push_chatroom_list_multiple_accounts() {
 		backupHttpServer.addResource("/" + identity);
 	}
 
-	addBackupAccount(lcm, firstIdentity, backupHttpServer.getUrl());
+	LinphoneAccount *account = addBackupAccount(lcm, firstIdentity, backupHttpServer.getUrl(), 2);
 	addBackupAccount(lcm, noServerIdentity);
 	addBackupAccount(lcm, secondIdentity, backupHttpServer.getUrl());
-	addBackupAccount(lcm, noChatRoomIdentity, backupHttpServer.getUrl());
+	addBackupAccount(lcm, noChatRoomIdentity, backupHttpServer.getUrl(), 2);
 
 	linphone_core_post_http_backup(lcm->lc);
 	BC_ASSERT_TRUE(waitForBackup(lcm, backupHttpServer, "/" + firstIdentity));
 	BC_ASSERT_TRUE(waitForBackup(lcm, backupHttpServer, "/" + secondIdentity));
 	BC_ASSERT_TRUE(waitForBackup(lcm, backupHttpServer, "/" + noChatRoomIdentity));
+	BC_ASSERT_EQUAL(backupHttpServer.getNbPosts(), 3, unsigned int, "%u");
 
 	// Each request contains only the chat rooms of its account, with their GRUU
 	const std::set<std::string> firstChatRooms = {
@@ -683,6 +745,24 @@ static void push_chatroom_list_multiple_accounts() {
 	int dummy = 0;
 	wait_for_until(lcm->lc, NULL, &dummy, 1, 500);
 	BC_ASSERT_FALSE(backupHttpServer.getBody("/" + noServerIdentity).has_value());
+
+	// refresh sent twice as the refresh period of firstIdentity and noChatRoomIdentity's account is 2s
+	wait_for_until(lcm->lc, NULL, &dummy, 1, 4500);
+	BC_ASSERT_EQUAL(backupHttpServer.getNbPosts(), 7, unsigned int, "%u");
+
+	// removal of firstIdentity's account
+	linphone_core_remove_account_with_data(lcm->lc, account);
+	wait_for_until(lcm->lc, NULL, &lcm->stat.number_of_LinphoneAccountRemoved, 1, liblinphone_tester_sip_timeout);
+	wait_for_until(lcm->lc, NULL, &dummy, 1, 2000);
+	BC_ASSERT_TRUE(getBackupChatRooms(backupHttpServer.getBody("/" + firstIdentity).value_or("")) == firstChatRooms);
+	BC_ASSERT_TRUE(getBackupChatRooms(backupHttpServer.getBody("/" + noChatRoomIdentity).value_or("")).empty());
+
+	unsigned int initialNbPost = backupHttpServer.getNbPosts();
+	// refresh sent once the refresh period of noChatRoomIdentity's account is 2s
+	wait_for_until(lcm->lc, NULL, &dummy, 1, 2000);
+	BC_ASSERT_EQUAL(backupHttpServer.getNbPosts(), initialNbPost + 1, unsigned int, "%u");
+	BC_ASSERT_TRUE(getBackupChatRooms(backupHttpServer.getBody("/" + firstIdentity).value_or("")) == firstChatRooms);
+	BC_ASSERT_TRUE(getBackupChatRooms(backupHttpServer.getBody("/" + noChatRoomIdentity).value_or("")).empty());
 
 	linphone_core_manager_destroy(lcm);
 }
@@ -713,11 +793,7 @@ static void backup_server_of_core_and_account() {
 	                       accountServer.getUrl().c_str());
 
 	// The third account also gets the server of the core, then the application disables its backup
-	LinphoneAccount *disabledAccount = addBackupAccount(lcm, disabledPath.substr(1));
-	LinphoneAccountParams *disabledParams = linphone_account_params_clone(linphone_account_get_params(disabledAccount));
-	linphone_account_params_set_backup_server_url(disabledParams, "");
-	linphone_account_set_params(disabledAccount, disabledParams);
-	linphone_account_params_unref(disabledParams);
+	LinphoneAccount *disabledAccount = addBackupAccount(lcm, disabledPath.substr(1), "");
 	BC_ASSERT_PTR_NULL(linphone_account_params_get_backup_server_url(linphone_account_get_params(disabledAccount)));
 
 	linphone_core_post_http_backup(lcm->lc);
@@ -825,10 +901,10 @@ static void get_invalid_backup() {
 	    {"sip:invalid_json@sip.example.org", R"({"chat_rooms":[)", {}},
 	    // Only the chat room with a valid conference address is kept
 	    {"sip:invalid_chat_rooms@sip.example.org",
-	     R"({"chat_rooms":[{},{"conference_address":42},{"conference_address":"not a SIP address"},)"
-	     R"("sip:chatroom-2@conf.example.org",{"conference_address":")" +
-	         validAddress + R"("}]})",
-	     {validAddress}}};
+		 R"({"chat_rooms":[{},{"conference_address":42},{"conference_address":"not a SIP address"},)"
+		 R"("sip:chatroom-2@conf.example.org",{"conference_address":")" +
+		     validAddress + R"("}]})",
+		 {validAddress}}};
 
 	// For each invalid backup: add it to the backup server, add a matching account,
 	// and check that the invalid content of the backup141111111 does not block anything and is
@@ -901,6 +977,7 @@ static test_t backup_http_client_tests[] = {
     {"Chatroom backup updated", chatroom_backup_updated},
     {"Push chatroom list", push_chatroom_list},
     {"Push chatroom list with multiple accounts", push_chatroom_list_multiple_accounts},
+    {"Automatic push chatroom list", automatic_push_chatroom_list},
     {"Backup server of core and account", backup_server_of_core_and_account},
     {"Get backup of an added account", get_backup_of_added_account},
     {"Get invalid backup", get_invalid_backup},
