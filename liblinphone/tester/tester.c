@@ -96,7 +96,6 @@ void *system_context = 0;
 #endif
 
 static char *liblinphone_tester_empty_rc_path = NULL;
-static int liblinphone_tester_keep_accounts_flag = 0;
 static bool_t liblinphone_tester_keep_record_files = FALSE;
 static bool_t liblinphone_tester_leak_detector_disabled = FALSE;
 static bool_t disable_CU_environment =
@@ -3277,10 +3276,6 @@ char *liblinphone_tester_make_unique_file_path(const char *name, const char *ext
 	bctbx_free(filename);
 	bc_free(path);
 	return ret;
-}
-
-void liblinphone_tester_keep_accounts(int keep) {
-	liblinphone_tester_keep_accounts_flag = keep;
 }
 
 void liblinphone_tester_keep_recorded_files(int keep) {

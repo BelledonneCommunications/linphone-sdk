@@ -178,10 +178,6 @@ JNIEXPORT jint JNICALL Java_org_linphone_tester_Tester_run(JNIEnv *env, jobject 
 	return ret;
 }
 
-JNIEXPORT void JNICALL Java_org_linphone_tester_Tester_keepAccounts(JNIEnv *env, jclass c, jboolean keep) {
-	liblinphone_tester_keep_accounts((int)keep);
-}
-
 JNIEXPORT void JNICALL Java_org_linphone_tester_Tester_clearAccounts(JNIEnv *env, jclass c) {
 	liblinphone_tester_clear_accounts();
 }
@@ -387,8 +383,8 @@ int wait_chat_room_creation(bctbx_list_t *coresList, LinphoneCoreManager *mgr) {
 
 	ret &= BC_ASSERT_TRUE(
 	    wait_for_list(coresList, &mgr->stat.number_of_LinphoneConferenceStateCreationPending,
-	                  initialStats.number_of_LinphoneConferenceStateCreationPending + nb_instance_participants,
-	                  nb_participants * 2000));
+		              initialStats.number_of_LinphoneConferenceStateCreationPending + nb_instance_participants,
+		              nb_participants * 2000));
 
 	// Wait as long as needed to join the chat room
 	ret &= BC_ASSERT_TRUE(wait_for_list(
@@ -420,7 +416,7 @@ int get_or_create_chat_rooms(LinphoneCoreManager *mgr, bctbx_list_t *coresList, 
 			for (unsigned int j = index; j < index + nb_participants_per_room; j++) {
 				participantsAddressesForThisRoom =
 				    bctbx_list_append(participantsAddressesForThisRoom,
-				                      bctbx_list_nth_data(participantsAddresses, (index + j) % nb_participants));
+					                  bctbx_list_nth_data(participantsAddresses, (index + j) % nb_participants));
 			}
 			ret &= create_chat_room(coresList, mgr, subject, participantsAddressesForThisRoom);
 		} else {

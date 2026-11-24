@@ -425,12 +425,6 @@ JNIEXPORT jstring JNICALL Java_org_linphone_tester_Tester_run2(JNIEnv *env, jobj
 	return failedAsserts;
 }
 
-JNIEXPORT void JNICALL Java_org_linphone_tester_Tester_keepAccounts(BCTBX_UNUSED(JNIEnv *env),
-                                                                    BCTBX_UNUSED(jclass c),
-                                                                    jboolean keep) {
-	liblinphone_tester_keep_accounts((int)keep);
-}
-
 JNIEXPORT void JNICALL Java_org_linphone_tester_Tester_clearAccounts(BCTBX_UNUSED(JNIEnv *env),
                                                                      BCTBX_UNUSED(jclass c)) {
 	liblinphone_tester_clear_accounts();

@@ -48,7 +48,6 @@ int test_http_proxy_port = 3128;
 const char *test_with_wrong_cname = "sips:rototo.com;maddr=91.121.209.194";
 
 static int is_register_ok;
-static int number_of_challenge;
 static int using_transaction;
 static int io_error_count = 0;
 
@@ -95,7 +94,6 @@ static void process_response_event(void *user_ctx, const belle_sip_response_even
 		belle_sip_header_cseq_t *cseq;
 		belle_sip_client_transaction_t *t;
 		belle_sip_uri_t *dest;
-		// BC_ASSERT_NOT_EQUAL(number_of_challenge,2);
 		BC_ASSERT_PTR_NOT_NULL(belle_sip_response_event_get_client_transaction(event)); /*require transaction mode*/
 		dest = belle_sip_client_transaction_get_route(belle_sip_response_event_get_client_transaction(event));
 		request = belle_sip_transaction_get_request(
@@ -109,7 +107,6 @@ static void process_response_event(void *user_ctx, const belle_sip_response_even
 
 		t = belle_sip_provider_create_client_transaction(prov, request);
 		belle_sip_client_transaction_send_request_to(t, dest);
-		number_of_challenge++;
 		authorized_request = request;
 		belle_sip_object_ref(authorized_request);
 	} else {
@@ -350,7 +347,6 @@ static belle_sip_request_t *create_registration_request(belle_sip_stack_t *stack
 	char identity[256];
 	char uri[256];
 
-	number_of_challenge = 0;
 	if (transport) snprintf(uri, sizeof(uri), "sip:%s;transport=%s", domain, transport);
 	else snprintf(uri, sizeof(uri), "sip:%s", domain);
 
@@ -637,7 +633,6 @@ static void test_bad_request(void) {
 
 static void test_register_authenticate(void) {
 	belle_sip_request_t *reg;
-	number_of_challenge = 0;
 	authorized_request = NULL;
 	AuthenticatedRegistrar registrar({std::string("sip:bellesip:secret@") + AUTH_DOMAIN}, belle_sip_auth_domain, "UDP");
 	registrar.addAuthMode(BELLE_SIP_AUTH_MODE_HTTP_DIGEST);
@@ -1091,7 +1086,7 @@ void register_process_request_event(char *nonce, const belle_sip_request_event_t
 	if (response_code == 407 || response_code == 401) {
 		belle_sip_header_www_authenticate_t *www_authenticate =
 		    401 ? belle_sip_header_www_authenticate_new()
-		        : BELLE_SIP_HEADER_WWW_AUTHENTICATE(belle_sip_header_proxy_authenticate_new());
+			    : BELLE_SIP_HEADER_WWW_AUTHENTICATE(belle_sip_header_proxy_authenticate_new());
 
 		belle_sip_header_www_authenticate_set_realm(www_authenticate, AUTH_DOMAIN);
 		belle_sip_header_www_authenticate_set_domain(www_authenticate, "sip:" AUTH_DOMAIN);
@@ -1195,9 +1190,9 @@ static void test_channel_load(void) {
 		for (i = 0; i < NUMBER_OF_TRANS; i++) {
 			req =
 			    belle_sip_request_create(belle_sip_uri_parse(uri), "REGISTER", belle_sip_provider_create_call_id(prov),
-			                             belle_sip_header_cseq_create(20, "REGISTER"),
-			                             belle_sip_header_from_create2(identity, BELLE_SIP_RANDOM_TAG),
-			                             belle_sip_header_to_create2(identity, NULL), belle_sip_header_via_new(), 70);
+				                         belle_sip_header_cseq_create(20, "REGISTER"),
+				                         belle_sip_header_from_create2(identity, BELLE_SIP_RANDOM_TAG),
+				                         belle_sip_header_to_create2(identity, NULL), belle_sip_header_via_new(), 70);
 			tr[i] = belle_sip_provider_create_client_transaction(prov, req);
 			belle_sip_object_ref(tr[i]);
 		}
@@ -1386,7 +1381,7 @@ static test_t register_tests[] = {
     TEST_NO_TAG("Channel inactive", test_register_channel_inactive),
     TEST_NO_TAG("Channel moving to error test and cleaned", test_channel_moving_to_error_and_cleaned),
     TEST_NO_TAG("Channel moving to error test and cleaned (DONT_BIND)",
-                test_channel_moving_to_error_and_cleaned_dont_bind_mode),
+	            test_channel_moving_to_error_and_cleaned_dont_bind_mode),
     TEST_NO_TAG("TCP connection failure", test_connection_failure),
     TEST_NO_TAG("TCP connection too long", test_connection_too_long_tcp),
     TEST_NO_TAG("TLS connection too long", test_connection_too_long_tls),
