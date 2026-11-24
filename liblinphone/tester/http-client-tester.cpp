@@ -888,7 +888,7 @@ static test_t http_client_tests[] = {
     {"Bad http uri", http_bad_uri},
     {"Http request needs a token refresh", http_needs_token_refresh},
     {"Http request needs a token refresh but expiration was not known",
-     http_needs_token_refresh_but_expiration_is_not_known},
+	 http_needs_token_refresh_but_expiration_is_not_known},
     //{"Challenged request, credentials comes later", challenged_requested_with_late_credentials},
     {"Http request cancelled", http_request_cancelled},
     {"One over two http request cancelled", one_over_two_http_request_cancelled},

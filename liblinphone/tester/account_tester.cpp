@@ -477,7 +477,7 @@ static void no_unregister_when_changing_transport(void) {
 	const char *initialSubject = "Colleagues";
 	LinphoneChatRoom *marieCr =
 	    create_chat_room_client_side(coresList, marie, &initialMarieStats, participantsAddresses, initialSubject, FALSE,
-	                                 LinphoneChatRoomEphemeralModeDeviceManaged);
+		                             LinphoneChatRoomEphemeralModeDeviceManaged);
 
 	const LinphoneAddress *confAddr = linphone_chat_room_get_conference_address(marieCr);
 
@@ -1144,26 +1144,26 @@ static test_t account_tests[] = {
     TEST_NO_TAG("Added account removal (no REGISTER)", added_account_removal_no_register),
     TEST_NO_TAG("Simple account params creation", simple_account_params_creation),
     TEST_NO_TAG("Simple account params creation with contact parameters",
-                simple_account_params_with_contact_parameters),
+	            simple_account_params_with_contact_parameters),
     TEST_NO_TAG("Account dependency to self", account_dependency_to_self),
     TEST_NO_TAG("Registration state changed callback on account", registration_state_changed_callback_on_account),
     TEST_NO_TAG("No unregister when changing transport", no_unregister_when_changing_transport),
     TEST_NO_TAG("Unregister at stop", unregister_at_stop),
     TEST_NO_TAG("Account reconnection after multiple network changes", reconnection_after_network_change),
     TEST_NO_TAG("Supported tags handled by account (without gruu)",
-                supported_tags_handled_by_account_without_gruu_test),
+	            supported_tags_handled_by_account_without_gruu_test),
     TEST_NO_TAG("Supported tags handled by account (empty list)", supported_tags_handled_by_account_empty_list_test),
     TEST_NO_TAG("Account chatrooms and call logs stay in DB when remove_account",
-                account_chatrooms_and_call_logs_kept_after_remove_account),
+	            account_chatrooms_and_call_logs_kept_after_remove_account),
     TEST_NO_TAG("Account chatrooms and call logs deleted from DB when using remove_Account_with_data (empty list)",
-                account_chatrooms_and_call_logs_removed_after_remove_account_with_data),
+	            account_chatrooms_and_call_logs_removed_after_remove_account_with_data),
     TEST_NO_TAG("Receiving a push token doesn't trigger a new register if push are disabled",
-                account_no_unnecessary_register_on_push_token_reception),
+	            account_no_unnecessary_register_on_push_token_reception),
     TEST_NO_TAG("Trying to set account params after core has been stopped", account_set_params_with_core_off),
     TEST_NO_TAG("Load a config with push parameters set", account_params_push_config_loaded),
     TEST_NO_TAG("Load a config with Android push parameters set", account_params_android_push_config_loaded),
     TEST_NO_TAG("Load a config with unordered, partial or malformed push parameters",
-                account_params_push_config_parsing),
+	            account_params_push_config_parsing),
     TEST_NO_TAG("Lookup multi accounts", lookup_multi_accounts),
     TEST_NO_TAG("Get chat rooms in json", get_chat_rooms_in_json),
 };

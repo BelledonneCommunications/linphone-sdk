@@ -84,10 +84,10 @@ void BackupHttpServer::addResource(const std::string &urlPath) {
 	// Returns:
 	// - 200 with a JSON payload
 	Get(urlPath, [this](const httplib::Request &req, httplib::Response &res) {
-			const auto &sender = req.path;
-			const auto body = getBody(sender);
-			res.status = 200;
-			res.set_content(body.value_or("[]"), "application/json");
+		const auto &sender = req.path;
+		const auto body = getBody(sender);
+		res.status = 200;
+		res.set_content(body.value_or("[]"), "application/json");
 	});
 	// Returns:
 	// - 415 if the body is not json.

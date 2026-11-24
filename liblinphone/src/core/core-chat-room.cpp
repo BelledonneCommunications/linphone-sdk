@@ -874,7 +874,7 @@ Core::searchBasicChatRoom(const std::shared_ptr<ConferenceParams> &params,
 			                             [&referenceConferenceContext](const auto &chatRoomIdPair) {
 				                             auto &chatRoom = chatRoomIdPair.second;
 				                             ConferenceContext conferenceContext(chatRoom->getCurrentParams(),
-				                                                                 chatRoom->getParticipantAddresses());
+											                                     chatRoom->getParticipantAddresses());
 				                             return (referenceConferenceContext == conferenceContext);
 			                             });
 

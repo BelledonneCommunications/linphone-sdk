@@ -56,11 +56,11 @@ using namespace Xsd::XconConferenceInfo;
 
 static FsmIntegrityChecker<LinphoneRegistrationState> accountFsmChecker{
     {{LinphoneRegistrationNone, {LinphoneRegistrationProgress, LinphoneRegistrationFailed}},
-     {LinphoneRegistrationProgress,
-      {LinphoneRegistrationOk, LinphoneRegistrationRefreshing, LinphoneRegistrationFailed,
-       LinphoneRegistrationCleared}},
-     {LinphoneRegistrationOk,
-      {
+	 {LinphoneRegistrationProgress,
+	  {LinphoneRegistrationOk, LinphoneRegistrationRefreshing, LinphoneRegistrationFailed,
+	   LinphoneRegistrationCleared}},
+	 {LinphoneRegistrationOk,
+	  {
           LinphoneRegistrationNone,
           LinphoneRegistrationProgress,
           LinphoneRegistrationOk,
@@ -68,10 +68,10 @@ static FsmIntegrityChecker<LinphoneRegistrationState> accountFsmChecker{
           LinphoneRegistrationFailed,
           LinphoneRegistrationCleared,
       }},
-     {LinphoneRegistrationCleared, {LinphoneRegistrationNone, LinphoneRegistrationProgress}},
-     {LinphoneRegistrationFailed,
-      {LinphoneRegistrationNone, LinphoneRegistrationProgress, LinphoneRegistrationOk, LinphoneRegistrationRefreshing}},
-     {LinphoneRegistrationRefreshing, {LinphoneRegistrationNone, LinphoneRegistrationOk, LinphoneRegistrationFailed}}}};
+	 {LinphoneRegistrationCleared, {LinphoneRegistrationNone, LinphoneRegistrationProgress}},
+	 {LinphoneRegistrationFailed,
+	  {LinphoneRegistrationNone, LinphoneRegistrationProgress, LinphoneRegistrationOk, LinphoneRegistrationRefreshing}},
+	 {LinphoneRegistrationRefreshing, {LinphoneRegistrationNone, LinphoneRegistrationOk, LinphoneRegistrationFailed}}}};
 
 Account::Account(LinphoneCore *lc, std::shared_ptr<AccountParams> params)
     : CoreAccessor(lc ? L_GET_CPP_PTR_FROM_C_OBJECT(lc) : nullptr) {

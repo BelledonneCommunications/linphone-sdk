@@ -55,7 +55,7 @@ AccountParams::AccountParams(LinphoneCore *lc, bool useDefaultValues) {
 	    useDefaultValues ? linphone_config_get_default_string(lc->config, "proxy", "dial_prefix", "") : "";
 	mInternationalPrefixIsoCountryCode =
 	    useDefaultValues ? linphone_config_get_default_string(lc->config, "proxy", "dial_prefix_iso_country_code", "")
-	                     : "";
+		                 : "";
 	mUseInternationalPrefixForCallsAndChats =
 	    useDefaultValues
 	        ? !!linphone_config_get_default_int(lc->config, "proxy", "use_dial_prefix_for_calls_and_chats", true)
@@ -77,10 +77,10 @@ AccountParams::AccountParams(LinphoneCore *lc, bool useDefaultValues) {
 	mRealm = useDefaultValues ? linphone_config_get_default_string(lc->config, "proxy", "realm", "") : "";
 	mQualityReportingEnabled =
 	    useDefaultValues ? !!linphone_config_get_default_int(lc->config, "proxy", "quality_reporting_enabled", false)
-	                     : false;
+		                 : false;
 	mQualityReportingCollector =
 	    useDefaultValues ? linphone_config_get_default_string(lc->config, "proxy", "quality_reporting_collector", "")
-	                     : "";
+		                 : "";
 	mQualityReportingInterval =
 	    useDefaultValues ? linphone_config_get_default_int(lc->config, "proxy", "quality_reporting_interval", 0) : 0;
 	setContactParameters(
@@ -113,8 +113,8 @@ AccountParams::AccountParams(LinphoneCore *lc, bool useDefaultValues) {
 	        : pushAllowedDefault;
 	mRemotePushNotificationAllowed =
 	    useDefaultValues ? !!linphone_config_get_default_int(lc->config, "proxy", "remote_push_notification_allowed",
-	                                                         remotePushAllowedDefault)
-	                     : remotePushAllowedDefault;
+		                                                     remotePushAllowedDefault)
+		                 : remotePushAllowedDefault;
 	mForceRegisterOnPush = useDefaultValues
 	                           ? !!linphone_config_get_default_int(lc->config, "proxy", "force_register_on_push", false)
 	                           : false;
@@ -188,7 +188,7 @@ AccountParams::AccountParams(LinphoneCore *lc, bool useDefaultValues) {
 
 	mDtlsSrtpVerifyCertEnabled =
 	    useDefaultValues ? !!linphone_config_get_default_int(lc->config, "proxy", "dtls_srtp_verify_cert", false)
-	                     : false;
+		                 : false;
 
 	string customContact =
 	    useDefaultValues ? linphone_config_get_default_string(lc->config, "proxy", "custom_contact", "") : "";
