@@ -115,7 +115,7 @@ static void baudot_text_message(const BaudotTextMessageParameters &params) {
 		linphone_call_cbs_set_baudot_detected(
 		    marie_call_cbs, (params.mode_to_switch_to_on_detection == LinphoneBaudotModeVoiceCarryOver)
 		                        ? baudot_detected_cb_voice_carryover
-		                        : baudot_detected_cb_tty);
+								: baudot_detected_cb_tty);
 		linphone_call_add_callbacks(marie_call, marie_call_cbs);
 		linphone_call_cbs_unref(marie_call_cbs);
 		linphone_call_set_baudot_mode(pauline_call, params.initial_sender_baudot_mode);
@@ -449,7 +449,7 @@ static void baudot_local_conference_relay_service(LinphoneBaudotMode pauline_mod
 		LinphoneCallCbs *marie_pauline_cbs = linphone_factory_create_call_cbs(linphone_factory_get());
 		linphone_call_cbs_set_baudot_detected(marie_pauline_cbs, (pauline_mode == LinphoneBaudotModeHearingCarryOver)
 		                                                             ? baudot_detected_cb_voice_carryover
-		                                                             : baudot_detected_cb_tty);
+																	 : baudot_detected_cb_tty);
 		linphone_call_add_callbacks(marie_call_pauline, marie_pauline_cbs);
 		linphone_call_cbs_unref(marie_pauline_cbs);
 	}
@@ -479,7 +479,7 @@ static void baudot_local_conference_relay_service(LinphoneBaudotMode pauline_mod
 		LinphoneCallCbs *marie_laure_cbs = linphone_factory_create_call_cbs(linphone_factory_get());
 		linphone_call_cbs_set_baudot_detected(marie_laure_cbs, (laure_mode == LinphoneBaudotModeHearingCarryOver)
 		                                                           ? baudot_detected_cb_voice_carryover
-		                                                           : baudot_detected_cb_tty);
+																   : baudot_detected_cb_tty);
 		linphone_call_add_callbacks(marie_call_laure, marie_laure_cbs);
 		linphone_call_cbs_unref(marie_laure_cbs);
 
@@ -668,14 +668,14 @@ static test_t baudot_tests[] = {
     TEST_NO_TAG("Baudot text message voice switch to US TTY", baudot_text_message_voice_switch_tty_us),
     TEST_NO_TAG("Baudot text message voice switch to Europe TTY", baudot_text_message_voice_switch_tty_europe),
     TEST_NO_TAG("Baudot text message voice switch to US Voice CarryOver",
-                baudot_text_message_voice_switch_voice_carryover_us),
+	            baudot_text_message_voice_switch_voice_carryover_us),
     TEST_NO_TAG("Baudot text message voice switch to Europe Voice CarryOver",
-                baudot_text_message_voice_switch_voice_carryover_europe),
-    TEST_ONE_TAG("Baudot in local conference TTY mode", baudot_local_conference_tty, "shaky"),
+	            baudot_text_message_voice_switch_voice_carryover_europe),
+    TEST_NO_TAG("Baudot in local conference TTY mode", baudot_local_conference_tty),
     TEST_NO_TAG("Baudot in local conference Hearing CarryOver mode", baudot_local_conference_hearing_carryover),
     TEST_NO_TAG("Baudot in local conference Voice CarryOver mode", baudot_local_conference_voice_carryover),
     TEST_NO_TAG("Baudot in local conference hybrid TTY Hearing CarryOver",
-                baudot_local_conference_hybrid_tty_hearing_carryover),
+	            baudot_local_conference_hybrid_tty_hearing_carryover),
 };
 
 test_suite_t baudot_test_suite = {"Baudot",
