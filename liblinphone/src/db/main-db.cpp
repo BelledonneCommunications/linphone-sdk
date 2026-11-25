@@ -6761,6 +6761,7 @@ list<shared_ptr<AbstractChatRoom>> MainDb::getChatRooms(const std::string &filte
 		}
 
 		while (nbChatRooms > 0) {
+			lInfo() << nbChatRooms << " remaining to load from the database";
 			std::string offsetLimitString;
 			if (!limitString.empty()) {
 				// OFFSET clause can only be used if the LIMIT clause is provided.
