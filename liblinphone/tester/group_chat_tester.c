@@ -5500,6 +5500,14 @@ void group_chat_with_imdn_sent_only_to_sender_base(bool_t add_participant,
 		linphone_core_set_network_reachable(pauline->lc, FALSE);
 	}
 
+	initialMarieStats = marie->stat;
+	initialMarie2Stats = marie2->stat;
+	initialPaulineStats = pauline->stat;
+	initialChloeStats = chloe->stat;
+	initialLaureStats = laure->stat;
+	initialMichelleStats = michelle->stat;
+	initialBertheStats = berthe->stat;
+
 	// Chloe begins composing a message
 	const char *marieTextMessage = "My first message";
 	LinphoneChatMessage *marieMessage = _send_message(marieCr, marieTextMessage);
@@ -5522,15 +5530,7 @@ void group_chat_with_imdn_sent_only_to_sender_base(bool_t add_participant,
 	                             liblinphone_tester_sip_timeout));
 	BC_ASSERT_TRUE(wait_for_list(coresList, &marie->stat.number_of_LinphoneMessageSent, 1, 1000));
 
-	if (!!!participant_goes_offline) {
-		BC_ASSERT_TRUE(wait_for_list(coresList, &marie->stat.number_of_LinphoneMessageDeliveredToUser,
-		                             initialMarieStats.number_of_LinphoneMessageDeliveredToUser + 1,
-		                             liblinphone_tester_sip_timeout));
-		BC_ASSERT_TRUE(wait_for_list(coresList, &marie2->stat.number_of_LinphoneMessageDeliveredToUser,
-		                             initialMarie2Stats.number_of_LinphoneMessageDeliveredToUser + 1,
-		                             liblinphone_tester_sip_timeout));
-	}
-	if (!!!participant_goes_offline && !!add_participant) {
+	if (!participant_goes_offline && !!add_participant) {
 		// The threshold is expected to be 5 therefore everybody receives the IMDN as there are only 4 participants
 		BC_ASSERT_TRUE(wait_for_list(coresList, &chloe->stat.number_of_LinphoneMessageDeliveredToUser,
 		                             initialChloeStats.number_of_LinphoneMessageDeliveredToUser + 1,
@@ -5546,6 +5546,8 @@ void group_chat_with_imdn_sent_only_to_sender_base(bool_t add_participant,
 		                             liblinphone_tester_sip_timeout));
 	} else {
 		if (!add_participant) {
+			int imdn_chat_room_count = 3;
+
 			// Clients create a one-on-one chatroom to send the IMDN to Marie
 			BC_ASSERT_TRUE(wait_for_list(coresList, &chloe->stat.number_of_LinphoneChatRoomStateCreated,
 			                             initialChloeStats.number_of_LinphoneChatRoomStateCreated + 1,
@@ -5562,6 +5564,7 @@ void group_chat_with_imdn_sent_only_to_sender_base(bool_t add_participant,
 			                             liblinphone_tester_sip_timeout));
 
 			if (!participant_goes_offline) {
+				imdn_chat_room_count++;
 				BC_ASSERT_TRUE(wait_for_list(coresList, &pauline->stat.number_of_LinphoneChatRoomStateCreated,
 				                             initialPaulineStats.number_of_LinphoneChatRoomStateCreated + 1,
 				                             liblinphone_tester_sip_timeout));
@@ -5576,6 +5579,24 @@ void group_chat_with_imdn_sent_only_to_sender_base(bool_t add_participant,
 			BC_ASSERT_TRUE(wait_for_list(coresList, &michelle->stat.number_of_LinphoneChatRoomConferenceJoined,
 			                             initialMichelleStats.number_of_LinphoneChatRoomConferenceJoined + 1,
 			                             liblinphone_tester_sip_timeout));
+
+			BC_ASSERT_TRUE(
+			    wait_for_list(coresList, &marie->stat.number_of_LinphoneChatRoomStateCreated,
+				              initialMarieStats.number_of_LinphoneChatRoomStateCreated + imdn_chat_room_count,
+				              liblinphone_tester_sip_timeout));
+			BC_ASSERT_TRUE(
+			    wait_for_list(coresList, &marie->stat.number_of_LinphoneChatRoomConferenceJoined,
+				              initialMarieStats.number_of_LinphoneChatRoomConferenceJoined + imdn_chat_room_count,
+				              liblinphone_tester_sip_timeout));
+
+			BC_ASSERT_TRUE(
+			    wait_for_list(coresList, &marie2->stat.number_of_LinphoneChatRoomStateCreated,
+				              initialMarie2Stats.number_of_LinphoneChatRoomStateCreated + imdn_chat_room_count,
+				              liblinphone_tester_sip_timeout));
+			BC_ASSERT_TRUE(
+			    wait_for_list(coresList, &marie2->stat.number_of_LinphoneChatRoomConferenceJoined,
+				              initialMarie2Stats.number_of_LinphoneChatRoomConferenceJoined + imdn_chat_room_count,
+				              liblinphone_tester_sip_timeout));
 		}
 
 		// The threshold is expected to be 4 therefore only the sender receives the IMDM
@@ -5589,11 +5610,45 @@ void group_chat_with_imdn_sent_only_to_sender_base(bool_t add_participant,
 		                              initialPaulineStats.number_of_LinphoneMessageDeliveredToUser + 1, 1000));
 	}
 
+	if (!participant_goes_offline) {
+		BC_ASSERT_TRUE(wait_for_list(coresList, &marie->stat.number_of_LinphoneMessageDeliveredToUser,
+		                             initialMarieStats.number_of_LinphoneMessageDeliveredToUser + 1,
+		                             liblinphone_tester_sip_timeout));
+		BC_ASSERT_TRUE(wait_for_list(coresList, &marie2->stat.number_of_LinphoneMessageDeliveredToUser,
+		                             initialMarie2Stats.number_of_LinphoneMessageDeliveredToUser + 1,
+		                             liblinphone_tester_sip_timeout));
+	}
+
+	initialMarieStats = marie->stat;
+	initialPaulineStats = pauline->stat;
 	if (participant_goes_offline) {
 		linphone_core_set_network_reachable(pauline->lc, TRUE);
 		BC_ASSERT_TRUE(wait_for_list(coresList, &pauline->stat.number_of_LinphoneMessageReceived,
 		                             initialPaulineStats.number_of_LinphoneMessageReceived + 1,
 		                             liblinphone_tester_sip_timeout));
+		if (!add_participant) {
+			BC_ASSERT_TRUE(wait_for_list(coresList, &pauline->stat.number_of_LinphoneChatRoomStateCreated,
+			                             initialPaulineStats.number_of_LinphoneChatRoomStateCreated + 1,
+			                             liblinphone_tester_sip_timeout));
+			BC_ASSERT_TRUE(wait_for_list(coresList, &pauline->stat.number_of_LinphoneChatRoomConferenceJoined,
+			                             initialPaulineStats.number_of_LinphoneChatRoomConferenceJoined + 1,
+			                             liblinphone_tester_sip_timeout));
+
+			BC_ASSERT_TRUE(wait_for_list(coresList, &marie->stat.number_of_LinphoneChatRoomStateCreated,
+			                             initialMarieStats.number_of_LinphoneChatRoomStateCreated + 1,
+			                             liblinphone_tester_sip_timeout));
+			BC_ASSERT_TRUE(wait_for_list(coresList, &marie->stat.number_of_LinphoneChatRoomConferenceJoined,
+			                             initialMarieStats.number_of_LinphoneChatRoomConferenceJoined + 1,
+			                             liblinphone_tester_sip_timeout));
+
+			BC_ASSERT_TRUE(wait_for_list(coresList, &marie2->stat.number_of_LinphoneChatRoomStateCreated,
+			                             initialMarie2Stats.number_of_LinphoneChatRoomStateCreated + 1,
+			                             liblinphone_tester_sip_timeout));
+			BC_ASSERT_TRUE(wait_for_list(coresList, &marie2->stat.number_of_LinphoneChatRoomConferenceJoined,
+			                             initialMarie2Stats.number_of_LinphoneChatRoomConferenceJoined + 1,
+			                             liblinphone_tester_sip_timeout));
+		}
+
 		BC_ASSERT_TRUE(wait_for_list(coresList, &marie->stat.number_of_LinphoneMessageDeliveredToUser,
 		                             initialMarieStats.number_of_LinphoneMessageDeliveredToUser + 1,
 		                             liblinphone_tester_sip_timeout));
@@ -5601,7 +5656,7 @@ void group_chat_with_imdn_sent_only_to_sender_base(bool_t add_participant,
 		                             initialMarie2Stats.number_of_LinphoneMessageDeliveredToUser + 1,
 		                             liblinphone_tester_sip_timeout));
 
-		if (!!add_participant) {
+		if (add_participant) {
 			// The threshold is expected to be 5 therefore everybody receives the IMDN as there are only 4 participants
 			BC_ASSERT_TRUE(wait_for_list(coresList, &chloe->stat.number_of_LinphoneMessageDeliveredToUser,
 			                             initialChloeStats.number_of_LinphoneMessageDeliveredToUser + 1,
@@ -5995,6 +6050,15 @@ end:
 				BC_ASSERT_EQUAL(linphone_chat_room_params_get_encryption_backend(params), encryption_backend,
 				                LinphoneChatRoomEncryptionBackend, "%i");
 			}
+		}
+	}
+
+	for (const bctbx_list_t *coreIt = coresList; coreIt != NULL; coreIt = bctbx_list_next(coreIt)) {
+		LinphoneCore *core = (LinphoneCore *)bctbx_list_get_data(coreIt);
+		LinphoneCoreManager *mgr = get_manager(core);
+		const bctbx_list_t *chatRooms = linphone_core_get_chat_rooms(core);
+		for (const bctbx_list_t *chatRoomIt = chatRooms; chatRoomIt != NULL; chatRoomIt = bctbx_list_next(chatRoomIt)) {
+			LinphoneChatRoom *chatRoom = (LinphoneChatRoom *)bctbx_list_get_data(chatRoomIt);
 			linphone_core_manager_delete_chat_room(mgr, chatRoom, coresList);
 		}
 	}
