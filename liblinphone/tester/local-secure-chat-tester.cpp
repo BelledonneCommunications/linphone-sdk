@@ -1038,7 +1038,7 @@ static void secure_group_chat_room_sends_request_after_being_removed_from_server
 		linphone_im_notif_policy_enable_all(linphone_core_get_im_notif_policy(pauline.getLc()));
 		linphone_im_notif_policy_enable_all(linphone_core_get_im_notif_policy(berthe.getLc()));
 
-		int pauline_subscribe_expires_value = 5;
+		int pauline_subscribe_expires_value = 10;
 		linphone_config_set_int(linphone_core_get_config(pauline.getLc()), "sip", "conference_subscribe_expires",
 		                        pauline_subscribe_expires_value);
 		linphone_config_set_bool(linphone_core_get_config(focus.getLc()), "chat",
