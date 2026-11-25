@@ -664,7 +664,7 @@ belle_sip_main_loop_t *CorePrivate::getMainLoop() {
 	L_Q();
 	return q->getCCore()->sal
 	           ? belle_sip_stack_get_main_loop(static_cast<belle_sip_stack_t *>(q->getCCore()->sal->getStackImpl()))
-	           : nullptr;
+			   : nullptr;
 }
 
 optional<reference_wrapper<MainDb>> CorePrivate::getDatabase() const {
@@ -2659,7 +2659,7 @@ std::shared_ptr<Conference> Core::searchConference(const std::shared_ptr<Confere
 			                             [&referenceConferenceContext](auto &conferenceIdPair) {
 				                             auto conference = conferenceIdPair.second;
 				                             ConferenceContext conferenceContext(conference->getCurrentParams(),
-				                                                                 conference->getParticipantAddresses());
+											                                     conference->getParticipantAddresses());
 				                             return (referenceConferenceContext == conferenceContext);
 			                             });
 
@@ -2673,6 +2673,51 @@ std::shared_ptr<Conference> Core::searchConference(const std::shared_ptr<Confere
 				         << " conferences have been found but only one will be return by the search function.";
 			}
 			conference = resultConferences.begin()->second;
+		}
+	}
+
+	return conference;
+}
+
+std::shared_ptr<Conference>
+Core::searchConferencePendingCreation(const std::shared_ptr<ConferenceParams> &params,
+                                      const std::shared_ptr<const Address> &localAddress,
+                                      const std::list<std::shared_ptr<Address>> &participants) const {
+	decltype(mConferencesPendingCreation) resultConferences;
+	if (localAddress) {
+		auto localAddressWithoutGruu = localAddress->getUriWithoutGruu();
+		for (const auto &conference : mConferencesPendingCreation) {
+			if (localAddressWithoutGruu.toStringUriOnlyOrdered(false) ==
+			    conference->getConferenceId().getLocalAddress()->getUriWithoutGruu().toStringUriOnlyOrdered(false)) {
+				resultConferences.push_back(conference);
+			}
+		}
+	} else {
+		resultConferences = mConferencesPendingCreation;
+	}
+
+	std::shared_ptr<Conference> conference;
+	if (!resultConferences.empty()) {
+		if (params || !participants.empty()) {
+			ConferenceContext referenceConferenceContext(params, participants);
+			const auto it = std::find_if(resultConferences.begin(), resultConferences.end(),
+			                             [&referenceConferenceContext](auto &conference) {
+				                             ConferenceContext conferenceContext(conference->getCurrentParams(),
+											                                     conference->getParticipantAddresses());
+				                             return (referenceConferenceContext == conferenceContext);
+			                             });
+
+			if (it != resultConferences.cend()) {
+				conference = *it;
+			}
+		} else {
+			auto resultSize = resultConferences.size();
+			if (resultSize > 1) {
+				lError() << resultSize
+				         << " conferences pending creation have been found but only one will be return by the search "
+				            "function.";
+			}
+			conference = resultConferences.front();
 		}
 	}
 
@@ -3759,8 +3804,8 @@ bool Core::refreshTokens(const std::shared_ptr<AuthInfo> &ai) {
 				    const Json::Value &root = doc.getRoot();
 				    if (!root.isNull()) {
 					    auto bearerToken = (new BearerToken(root["access_token"].asString(),
-					                                        time(NULL) + (time_t)root["expires_in"].asInt64()))
-					                           ->toSharedPtr();
+						                                    time(NULL) + (time_t)root["expires_in"].asInt64()))
+						                       ->toSharedPtr();
 					    ai->setAccessToken(bearerToken);
 					    string refreshToken = root["refresh_token"].asString();
 					    if (!refreshToken.empty()) {
