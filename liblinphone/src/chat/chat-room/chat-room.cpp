@@ -381,6 +381,13 @@ std::shared_ptr<AbstractChatRoom> ChatRoom::getImdnChatRoom(const std::shared_pt
 		params->setSecurityLevel(securityLevel);
 		auto localAddress = getLocalAddress();
 		chatRoom = getCore()->getPrivate()->searchChatRoom(params, localAddress, nullptr, {peerAddress});
+		if (!chatRoom && (backend == ChatParams::Backend::FlexisipChat)) {
+			const auto &conference = getCore()->searchConferencePendingCreation(params, localAddress, {peerAddress});
+			if (conference) {
+				chatRoom = conference->getChatRoom();
+			}
+		}
+
 		if (!chatRoom) {
 			lInfo() << "Unable to find an " << (isEncrypted ? "encrypted" : "unencrypted")
 			        << " one-on-one chatroom between " << *peerAddress << " and " << *localAddress

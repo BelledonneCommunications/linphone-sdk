@@ -2621,6 +2621,49 @@ std::shared_ptr<Conference> Core::searchConference(const std::shared_ptr<Confere
 	return conference;
 }
 
+std::shared_ptr<Conference> Core::searchConferencePendingCreation(const std::shared_ptr<ConferenceParams> &params,
+                                                   const std::shared_ptr<const Address> &localAddress,
+                                                   const std::list<std::shared_ptr<Address>> &participants) const {
+	decltype(mConferencesPendingCreation) resultConferences;
+	if (localAddress) {
+		auto localAddressWithoutGruu = localAddress->getUriWithoutGruu();
+		for (const auto &conference : mConferencesPendingCreation) {
+			if (localAddressWithoutGruu.toStringUriOnlyOrdered(false) ==
+			    conference->getConferenceId().getLocalAddress()->getUriWithoutGruu().toStringUriOnlyOrdered(false)) {
+				resultConferences.push_back(conference);
+			}
+		}
+	} else {
+		resultConferences = mConferencesPendingCreation;
+	}
+
+	std::shared_ptr<Conference> conference;
+	if (!resultConferences.empty()) {
+		if (params || !participants.empty()) {
+			ConferenceContext referenceConferenceContext(params, participants);
+			const auto it = std::find_if(resultConferences.begin(), resultConferences.end(),
+			                             [&referenceConferenceContext](auto &conference) {
+				                             ConferenceContext conferenceContext(conference->getCurrentParams(),
+				                                                                 conference->getParticipantAddresses());
+				                             return (referenceConferenceContext == conferenceContext);
+			                             });
+
+			if (it != resultConferences.cend()) {
+				conference = *it;
+			}
+		} else {
+			auto resultSize = resultConferences.size();
+			if (resultSize > 1) {
+				lError() << resultSize
+				         << " conferences pending creation have been found but only one will be return by the search function.";
+			}
+			conference = resultConferences.front();
+		}
+	}
+
+	return conference;
+}
+
 std::shared_ptr<Conference> Core::searchConference(const std::string &identifier) const {
 	auto [localAddress, peerAddress] = ConferenceId::parseIdentifier(identifier);
 	if (!localAddress || !localAddress->isValid() || !peerAddress || !peerAddress->isValid()) {

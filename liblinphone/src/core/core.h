@@ -291,6 +291,10 @@ public:
 	std::shared_ptr<Conference> findConference(const ConferenceId &conferenceId, bool logIfNotFound = true) const;
 	void deleteConference(const std::shared_ptr<const Conference> &conference);
 	void deleteConference(const ConferenceId &conferenceId);
+
+std::shared_ptr<Conference> searchConferencePendingCreation(const std::shared_ptr<ConferenceParams> &params,
+                                                   const std::shared_ptr<const Address> &localAddress,
+                                                   const std::list<std::shared_ptr<Address>> &participants) const;
 	std::shared_ptr<Conference> searchConference(const std::shared_ptr<ConferenceParams> &params,
 	                                             const std::shared_ptr<const Address> &localAddress,
 	                                             const std::shared_ptr<const Address> &remoteAddress,
