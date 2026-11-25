@@ -7975,6 +7975,27 @@ void create_conference_with_chat_base(LinphoneConferenceSecurityLevel security_l
 					BC_ASSERT_FALSE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneCallIncomingReceived,
 					                              marie_stat.number_of_LinphoneCallIncomingReceived + 1, 500));
 				}
+
+				const std::list<std::pair<LinphoneCoreManager *, stats>> new_member_stats_list{
+				    std::make_pair(marie.getCMgr(), marie_stat)};
+				LinphoneCallParams *new_params = linphone_core_create_call_params(marie.getLc(), nullptr);
+				linphone_call_params_set_media_encryption(new_params, encryption);
+				linphone_call_params_set_video_direction(new_params, LinphoneMediaDirectionSendRecv);
+				ms_message("%s is joining again conference %s", linphone_core_get_identity(marie.getLc()),
+					   conference_address_str);
+				participant_call = linphone_core_invite_address_with_params_2(marie.getLc(), confAddr, new_params, nullptr, nullptr);
+				linphone_call_params_unref(new_params);
+				BC_ASSERT_PTR_NOT_NULL(participant_call);
+				if (participant_call) {
+					LinphoneCallLog *call_log = linphone_call_get_call_log(participant_call);
+					BC_ASSERT_TRUE(linphone_call_log_was_conference(call_log));
+					check_call_establishment({focus, marie, pauline, laure, michelle, berthe}, members,
+								 std::make_pair(focus.getCMgr(), focus_stat), new_member_stats_list,
+								 marie.getCMgr(), confAddr, security_level, encryption, TRUE, (start_time < 0),
+								 TRUE);
+					wait_for_conference_streams({focus, marie, pauline, laure, michelle, berthe}, conferenceMgrs,
+								    focus.getCMgr(), memberList, confAddr, TRUE, security_level);
+				}
 			}
 
 			// wait for the sound resources to be freed
@@ -7988,27 +8009,6 @@ void create_conference_with_chat_base(LinphoneConferenceSecurityLevel security_l
 				                   return true;
 			                   }));
 
-			const std::list<std::pair<LinphoneCoreManager *, stats>> new_member_stats_list{
-			    std::make_pair(marie.getCMgr(), marie_stat)};
-			LinphoneCallParams *new_params = linphone_core_create_call_params(marie.getLc(), nullptr);
-			linphone_call_params_set_media_encryption(new_params, encryption);
-			linphone_call_params_set_video_direction(new_params, LinphoneMediaDirectionSendRecv);
-			ms_message("%s is joining again conference %s", linphone_core_get_identity(marie.getLc()),
-			           conference_address_str);
-			linphone_core_invite_address_with_params_2(marie.getLc(), confAddr, new_params, nullptr, nullptr);
-			linphone_call_params_unref(new_params);
-			LinphoneCall *participant_call = linphone_core_get_call_by_remote_address2(marie.getLc(), confAddr);
-			BC_ASSERT_PTR_NOT_NULL(participant_call);
-			if (participant_call) {
-				LinphoneCallLog *call_log = linphone_call_get_call_log(participant_call);
-				BC_ASSERT_TRUE(linphone_call_log_was_conference(call_log));
-				check_call_establishment({focus, marie, pauline, laure, michelle, berthe}, members,
-				                         std::make_pair(focus.getCMgr(), focus_stat), new_member_stats_list,
-				                         marie.getCMgr(), confAddr, security_level, encryption, TRUE, (start_time < 0),
-				                         TRUE);
-				wait_for_conference_streams({focus, marie, pauline, laure, michelle, berthe}, conferenceMgrs,
-				                            focus.getCMgr(), memberList, confAddr, TRUE, security_level);
-			}
 
 			for (auto mgr : members) {
 				LinphoneAddress *deviceAddr =
@@ -8102,8 +8102,7 @@ void create_conference_with_chat_base(LinphoneConferenceSecurityLevel security_l
 		auto remaining_members = members;
 
 		for (auto mgr : members) {
-			int participant_call_ended =
-			    (!!client_reenter_conference && !client_restart && (mgr == marie.getCMgr())) ? 2 : 1;
+			int participant_call_ended = 1;
 			stats focus_stat2 = focus.getStats();
 			remaining_members.pop_front();
 			std::list<stats> remaining_members_stats;
@@ -8253,7 +8252,7 @@ void create_conference_with_chat_base(LinphoneConferenceSecurityLevel security_l
 				BC_ASSERT_PTR_NULL(conference_call);
 
 				const bctbx_list_t *call_logs = linphone_core_get_call_logs(mgr->lc);
-				size_t expected_call_logs = (!!client_reenter_conference && (mgr == marie.getCMgr())) ? 2 : 1;
+				size_t expected_call_logs = (!!client_reenter_conference && !network_drops && (mgr == marie.getCMgr())) ? 2 : 1;
 				BC_ASSERT_EQUAL(bctbx_list_size(call_logs), expected_call_logs, size_t, "%zu");
 
 				bctbx_list_t *mgr_focus_call_log =
@@ -8279,7 +8278,7 @@ void create_conference_with_chat_base(LinphoneConferenceSecurityLevel security_l
 		BC_ASSERT_PTR_NULL(fconference);
 
 		for (auto mgr : members) {
-			size_t expected_call_logs = (!!client_reenter_conference && (mgr == marie.getCMgr())) ? 2 : 1;
+			size_t expected_call_logs = (!!client_reenter_conference && !network_drops && (mgr == marie.getCMgr())) ? 2 : 1;
 			const bctbx_list_t *call_logs = linphone_core_get_call_logs(mgr->lc);
 			BC_ASSERT_EQUAL(bctbx_list_size(call_logs), expected_call_logs, size_t, "%zu");
 
