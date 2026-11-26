@@ -119,7 +119,8 @@ static void group_chat_room_with_imdn_base(bool_t core_goes_offline) {
 
 		// Marie sends the message
 		const char *marieTextMessage = "Hey ! What's up ?";
-		LinphoneChatMessage *msg = ClientConference::sendTextMsg(marieCr, marieTextMessage);
+		LinphoneChatMessage *msg = ClientConference::sendTextMsg(
+		    {focus, marie, marie2, michelle, michelle2, pauline, pauline2}, marieCr, marieTextMessage, true);
 		BC_ASSERT_TRUE(wait_for_list(coresList, &marie2.getStats().number_of_LinphoneMessageReceived,
 		                             marie2_stat.number_of_LinphoneMessageReceived + 1,
 		                             liblinphone_tester_sip_timeout));
@@ -483,7 +484,8 @@ static void group_chat_room_with_imdn_sent_to_one_one(void) {
 
 		LinphoneChatMessage *msg = NULL;
 		if (paulineMarieOneOneCr && mariePaulineOneOneCr) {
-			msg = ClientConference::sendTextMsg(paulineMarieOneOneCr, "Hello Marie by Pauline");
+			msg = ClientConference::sendTextMsg({focus, marie, pauline, michelle}, paulineMarieOneOneCr,
+			                                    "Hello Marie by Pauline", true);
 
 			BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, michelle}).wait([msg] {
 				return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDeliveredToUser);
@@ -505,7 +507,8 @@ static void group_chat_room_with_imdn_sent_to_one_one(void) {
 
 			linphone_chat_message_unref(msg);
 			msg = NULL;
-			msg = ClientConference::sendTextMsg(mariePaulineOneOneCr, "Hi Pauline");
+			msg = ClientConference::sendTextMsg({focus, marie, pauline, michelle}, mariePaulineOneOneCr, "Hi Pauline",
+			                                    true);
 
 			BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, michelle}).wait([msg] {
 				return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDeliveredToUser);
@@ -558,7 +561,7 @@ static void group_chat_room_with_imdn_sent_to_one_one(void) {
 
 		LinphoneChatRoom *michelleMarieOneOneCr =
 		    check_creation_chat_room_client_side(coresList, michelle.getCMgr(), &initialMichelleStats,
-		                                         marieMichelleOneOneConfAddr, initialSubject, 1, FALSE);
+			                                     marieMichelleOneOneConfAddr, initialSubject, 1, FALSE);
 		BC_ASSERT_PTR_NOT_NULL(michelleMarieOneOneCr);
 
 		BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, michelle}).wait([&michelle] {
@@ -572,7 +575,8 @@ static void group_chat_room_with_imdn_sent_to_one_one(void) {
 		linphone_conference_params_unref(conference_params);
 
 		if (michelleMarieOneOneCr && marieMichelleOneOneCr) {
-			msg = ClientConference::sendTextMsg(michelleMarieOneOneCr, "Hello Marie by Michelle");
+			msg = ClientConference::sendTextMsg({focus, marie, pauline, michelle}, michelleMarieOneOneCr,
+			                                    "Hello Marie by Michelle", true);
 
 			BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, michelle}).wait([msg] {
 				return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDeliveredToUser);
@@ -594,7 +598,8 @@ static void group_chat_room_with_imdn_sent_to_one_one(void) {
 
 			linphone_chat_message_unref(msg);
 			msg = NULL;
-			msg = ClientConference::sendTextMsg(marieMichelleOneOneCr, "Hi Michelle");
+			msg = ClientConference::sendTextMsg({focus, marie, pauline, michelle}, marieMichelleOneOneCr, "Hi Michelle",
+			                                    true);
 
 			BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, michelle}).wait([msg] {
 				return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDeliveredToUser);
@@ -623,7 +628,7 @@ static void group_chat_room_with_imdn_sent_to_one_one(void) {
 		initialMichelleStats = michelle.getStats();
 
 		if (paulineGroupCr && marieGroupCr && michelleGroupCr) {
-			msg = ClientConference::sendTextMsg(marieGroupCr, "Hello girls");
+			msg = ClientConference::sendTextMsg({focus, marie, pauline, michelle}, marieGroupCr, "Hello girls", true);
 
 			BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, michelle}).wait([msg] {
 				return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDeliveredToUser);
@@ -933,12 +938,8 @@ static void group_chat_room_with_client_idmn_after_restart_base(const LinphoneTe
 		}
 
 		std::string msg_text = "message pauline blabla";
-		LinphoneChatMessage *msg = ClientConference::sendTextMsg(paulineCr, msg_text);
-
-		BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, michelle, michelle2, berthe, laure, pauline}).wait([msg] {
-			return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-		}));
-
+		LinphoneChatMessage *msg = ClientConference::sendTextMsg(
+		    {focus, marie, michelle, michelle2, berthe, laure, pauline}, paulineCr, msg_text, true);
 		BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, michelle, michelle2, berthe, laure, pauline}).wait([marieCr] {
 			return linphone_chat_room_get_unread_messages_count(marieCr) == 1;
 		}));
@@ -1006,7 +1007,7 @@ static void group_chat_room_with_client_idmn_after_restart_base(const LinphoneTe
 						        size_t expected_displayed_number = 2 + (add_participant ? 1 : 0);
 						        ret &= (bctbx_list_size(displayed_list) == expected_displayed_number);
 						        bctbx_list_free_with_data(displayed_list,
-						                                  (bctbx_list_free_func)linphone_participant_imdn_state_unref);
+								                          (bctbx_list_free_func)linphone_participant_imdn_state_unref);
 					        }
 				        }
 				        return ret;
@@ -1210,7 +1211,7 @@ static void group_chat_room_lime_session_corrupted_base(ResendMechanism resend_m
 		const char *initialSubject = "Colleagues";
 		LinphoneChatRoom *marieCr =
 		    create_chat_room_client_side(coresList, marie.getCMgr(), &marie_stat, participantsAddresses, initialSubject,
-		                                 TRUE, LinphoneChatRoomEphemeralModeDeviceManaged);
+			                             TRUE, LinphoneChatRoomEphemeralModeDeviceManaged);
 		BC_ASSERT_PTR_NOT_NULL(marieCr);
 		const LinphoneAddress *confAddr = linphone_chat_room_get_conference_address(marieCr);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
@@ -1247,9 +1248,8 @@ static void group_chat_room_lime_session_corrupted_base(ResendMechanism resend_m
 		if (paulineCr && laureCr && laure2Cr && michelleCr) {
 			// Marie sends the message
 			std::string marieTextMessage("Hey ! What's up ?");
-			msg = ClientConference::sendTextMsg(marieCr, marieTextMessage);
-			BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneMessageSent,
-			                             marie_stat.number_of_LinphoneMessageSent + 1, liblinphone_tester_sip_timeout));
+			msg = ClientConference::sendTextMsg({focus, marie, laure, laure2, pauline, michelle}, marieCr,
+			                                    marieTextMessage, true);
 			BC_ASSERT_TRUE(wait_for_list(coresList, &pauline.getStats().number_of_LinphoneMessageReceived,
 			                             pauline_stat.number_of_LinphoneMessageReceived + 1,
 			                             liblinphone_tester_sip_timeout));
@@ -1312,12 +1312,8 @@ static void group_chat_room_lime_session_corrupted_base(ResendMechanism resend_m
 
 			// Marie send a new message, it shall fail and get a 488 response
 			std::string marieTextMessage2("Do you copy?");
-			msg = ClientConference::sendTextMsg(marieCr, marieTextMessage2);
-			BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneMessageSent,
-			                             marie_stat.number_of_LinphoneMessageSent + 1, liblinphone_tester_sip_timeout));
-			BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneMessageDelivered,
-			                             marie_stat.number_of_LinphoneMessageDelivered + 1,
-			                             liblinphone_tester_sip_timeout)); // Delivered to the server
+			msg = ClientConference::sendTextMsg({focus, marie, laure, laure2, pauline, michelle}, marieCr,
+			                                    marieTextMessage2, true);
 			BC_ASSERT_TRUE(wait_for_list(coresList, &laure.getStats().number_of_LinphoneMessageReceived,
 			                             laure_stat.number_of_LinphoneMessageReceived + 1,
 			                             liblinphone_tester_sip_timeout)); // the message is correctly received by Laure
@@ -1326,8 +1322,8 @@ static void group_chat_room_lime_session_corrupted_base(ResendMechanism resend_m
 			                             liblinphone_tester_sip_timeout)); // the message is correctly received by Laure
 			BC_ASSERT_TRUE(
 			    wait_for_list(coresList, &michelle.getStats().number_of_LinphoneMessageReceived,
-			                  michelle_stat.number_of_LinphoneMessageReceived + 1,
-			                  liblinphone_tester_sip_timeout)); // the message is correctly received by Michelle
+				              michelle_stat.number_of_LinphoneMessageReceived + 1,
+				              liblinphone_tester_sip_timeout)); // the message is correctly received by Michelle
 			BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneMessageNotDelivered,
 			                             marie_stat.number_of_LinphoneMessageNotDelivered + 1,
 			                             liblinphone_tester_sip_timeout)); // Not delivered to pauline
@@ -1394,12 +1390,12 @@ static void group_chat_room_lime_session_corrupted_base(ResendMechanism resend_m
 						        bool success = true;
 						        if (participantsImdnStateMarieMessage) {
 							        if (bctbx_list_size(participantsImdnStateMarieMessage) !=
-							            expected_participant_address.size()) {
+									    expected_participant_address.size()) {
 								        success = false;
 							        }
 
 							        for (bctbx_list_t *item = participantsImdnStateMarieMessage; item;
-							             item = bctbx_list_next(item)) {
+									     item = bctbx_list_next(item)) {
 								        LinphoneParticipantImdnState *imdnState =
 								            (LinphoneParticipantImdnState *)bctbx_list_get_data(item);
 								        const LinphoneParticipant *participant =
@@ -1408,8 +1404,8 @@ static void group_chat_room_lime_session_corrupted_base(ResendMechanism resend_m
 									        const auto participant_address =
 									            linphone_participant_get_address(participant);
 									        auto it = std::find_if(expected_participant_address.begin(),
-									                               expected_participant_address.end(),
-									                               [&participant_address](const auto &address) {
+											                       expected_participant_address.end(),
+											                       [&participant_address](const auto &address) {
 										                               return linphone_address_weak_equal(
 										                                   address, participant_address);
 									                               });
@@ -1457,7 +1453,7 @@ static void group_chat_room_lime_session_corrupted_base(ResendMechanism resend_m
 					            msg_to_resend, LinphoneChatMessageStateNotDelivered);
 					        size_t msg_nb_not_delivered = bctbx_list_size(msg_not_delivered);
 					        bctbx_list_free_with_data(msg_not_delivered,
-					                                  (bctbx_list_free_func)linphone_participant_imdn_state_unref);
+							                          (bctbx_list_free_func)linphone_participant_imdn_state_unref);
 					        return (msg_nb_not_delivered > max_nb_not_delivered);
 				        }));
 
@@ -1465,8 +1461,8 @@ static void group_chat_room_lime_session_corrupted_base(ResendMechanism resend_m
 				                              marie_stat.number_of_LinphoneMessageSent + 2, 2000));
 				BC_ASSERT_TRUE(
 				    wait_for_list(coresList, &pauline.getStats().number_of_LinphoneMessageReceived,
-				                  pauline_stat.number_of_LinphoneMessageReceived + 1,
-				                  liblinphone_tester_sip_timeout)); // the message is correctly received by Pauline
+					              pauline_stat.number_of_LinphoneMessageReceived + 1,
+					              liblinphone_tester_sip_timeout)); // the message is correctly received by Pauline
 				if (!!enable_delivery_notifications) {
 					BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneMessageDeliveredToUser,
 					                             marie_stat.number_of_LinphoneMessageDeliveredToUser + 1,
@@ -1584,12 +1580,8 @@ static void group_chat_room_lime_session_corrupted_base(ResendMechanism resend_m
 
 			// Try again, it shall work this time
 			std::string marieTextMessage3("Hello again");
-			msg = ClientConference::sendTextMsg(marieCr, marieTextMessage3);
-			BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneMessageSent, 1,
-			                             liblinphone_tester_sip_timeout));
-			BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneMessageDelivered,
-			                             marie_stat.number_of_LinphoneMessageDelivered + 1,
-			                             liblinphone_tester_sip_timeout));
+			msg = ClientConference::sendTextMsg({focus, marie, pauline, laure, laure2, michelle}, marieCr,
+			                                    marieTextMessage3, true);
 			BC_ASSERT_TRUE(wait_for_list(coresList, &pauline.getStats().number_of_LinphoneMessageReceived,
 			                             pauline_stat.number_of_LinphoneMessageReceived + 1,
 			                             liblinphone_tester_sip_timeout));
@@ -1658,15 +1650,16 @@ static void group_chat_room_lime_session_corrupted_base(ResendMechanism resend_m
 			pauline_stat = pauline.getStats();
 			michelle_stat = michelle.getStats();
 			LinphoneCoreManager *mgrSendingMessage = nullptr;
-			LinphoneChatRoom *chatRoomSendingMessge = nullptr;
+			LinphoneChatRoom *chatRoomSendingMessage = nullptr;
 			if (!!enable_delivery_notifications) {
 				mgrSendingMessage = laure.getCMgr();
-				chatRoomSendingMessge = laureCr;
+				chatRoomSendingMessage = laureCr;
 			} else {
 				mgrSendingMessage = marie.getCMgr();
-				chatRoomSendingMessge = marieCr;
+				chatRoomSendingMessage = marieCr;
 			}
-			msg = ClientConference::sendTextMsg(chatRoomSendingMessge, lastTextMessage);
+			msg = ClientConference::sendTextMsg({focus, marie, pauline, laure, laure2, michelle},
+			                                    chatRoomSendingMessage, lastTextMessage, false);
 
 			BC_ASSERT_TRUE(wait_for_list(coresList, &michelle.getStats().number_of_LinphoneMessageReceived,
 			                             michelle_stat.number_of_LinphoneMessageReceived + 1,
@@ -1720,7 +1713,7 @@ static void group_chat_room_lime_session_corrupted_base(ResendMechanism resend_m
 			     {marie.getCMgr(), pauline.getCMgr(), michelle.getCMgr(), laure.getCMgr(), laure2.getCMgr()}) {
 				LinphoneChatMessage *recvMsg = NULL;
 				if (mgr == mgrSendingMessage) {
-					recvMsg = linphone_chat_room_find_message(chatRoomSendingMessge, msg_id);
+					recvMsg = linphone_chat_room_find_message(chatRoomSendingMessage, msg_id);
 				} else {
 					recvMsg = mgr->stat.last_received_chat_message;
 				}
@@ -1849,7 +1842,7 @@ static void secure_group_chat_message_state_transition_to_displayed(bool corrupt
 		const char *initialSubject = "Colleagues";
 		LinphoneChatRoom *marieCr =
 		    create_chat_room_client_side(coresList, marie.getCMgr(), &marie_stat, participantsAddresses, initialSubject,
-		                                 TRUE, LinphoneChatRoomEphemeralModeDeviceManaged);
+			                             TRUE, LinphoneChatRoomEphemeralModeDeviceManaged);
 		BC_ASSERT_PTR_NOT_NULL(marieCr);
 		const LinphoneAddress *confAddr = linphone_chat_room_get_conference_address(marieCr);
 
@@ -1868,11 +1861,8 @@ static void secure_group_chat_message_state_transition_to_displayed(bool corrupt
 		BC_ASSERT_PTR_NOT_NULL(michelleCr);
 
 		std::string msg_text0("Welcome everybody");
-		LinphoneChatMessage *msg0 = ClientConference::sendTextMsg(marieCr, msg_text0);
-
-		BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneMessageDelivered,
-		                             marie_stat.number_of_LinphoneMessageDelivered + 1,
-		                             liblinphone_tester_sip_timeout)); // Delivered to the server
+		LinphoneChatMessage *msg0 =
+		    ClientConference::sendTextMsg({focus, marie, pauline, pauline2, laure, michelle}, marieCr, msg_text0, true);
 		BC_ASSERT_TRUE(wait_for_list(coresList, &laure.getStats().number_of_LinphoneMessageReceived,
 		                             laure_stat.number_of_LinphoneMessageReceived + 1,
 		                             liblinphone_tester_sip_timeout)); // the message is correctly received by Laure
@@ -1917,25 +1907,25 @@ static void secure_group_chat_message_state_transition_to_displayed(bool corrupt
 				            lastMsg, LinphoneChatMessageStateNotDelivered);
 				        ret &= (bctbx_list_size(client_not_delivered) == 0);
 				        bctbx_list_free_with_data(client_not_delivered,
-				                                  (bctbx_list_free_func)linphone_participant_imdn_state_unref);
+						                          (bctbx_list_free_func)linphone_participant_imdn_state_unref);
 
 				        bctbx_list_t *client_delivered = linphone_chat_message_get_participants_by_imdn_state(
 				            lastMsg, LinphoneChatMessageStateDelivered);
 				        ret &= (bctbx_list_size(client_delivered) == 0);
 				        bctbx_list_free_with_data(client_delivered,
-				                                  (bctbx_list_free_func)linphone_participant_imdn_state_unref);
+						                          (bctbx_list_free_func)linphone_participant_imdn_state_unref);
 
 				        bctbx_list_t *client_delivered_to_user = linphone_chat_message_get_participants_by_imdn_state(
 				            lastMsg, LinphoneChatMessageStateDeliveredToUser);
 				        ret &= (bctbx_list_size(client_delivered_to_user) == 3);
 				        bctbx_list_free_with_data(client_delivered_to_user,
-				                                  (bctbx_list_free_func)linphone_participant_imdn_state_unref);
+						                          (bctbx_list_free_func)linphone_participant_imdn_state_unref);
 
 				        bctbx_list_t *client_displayed = linphone_chat_message_get_participants_by_imdn_state(
 				            lastMsg, LinphoneChatMessageStateDisplayed);
 				        ret &= (bctbx_list_size(client_displayed) == 0);
 				        bctbx_list_free_with_data(client_displayed,
-				                                  (bctbx_list_free_func)linphone_participant_imdn_state_unref);
+						                          (bctbx_list_free_func)linphone_participant_imdn_state_unref);
 
 				        ret &= (linphone_chat_message_get_state(lastMsg) == LinphoneChatMessageStateDeliveredToUser);
 				        return ret;
@@ -1992,11 +1982,8 @@ static void secure_group_chat_message_state_transition_to_displayed(bool corrupt
 
 		// Marie send a new message, Pauline and Michelle do not receive it as they're offline
 		std::string msg_text1("Do you copy?");
-		LinphoneChatMessage *msg1 = ClientConference::sendTextMsg(marieCr, msg_text1);
-
-		BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneMessageDelivered,
-		                             marie_stat.number_of_LinphoneMessageDelivered + 1,
-		                             liblinphone_tester_sip_timeout)); // Delivered to the server
+		LinphoneChatMessage *msg1 =
+		    ClientConference::sendTextMsg({focus, marie, pauline, pauline2, laure, michelle}, marieCr, msg_text1, true);
 		BC_ASSERT_TRUE(wait_for_list(coresList, &laure.getStats().number_of_LinphoneMessageReceived,
 		                             laure_stat.number_of_LinphoneMessageReceived + 1,
 		                             liblinphone_tester_sip_timeout)); // the message is correctly received by Laure
@@ -2021,8 +2008,8 @@ static void secure_group_chat_message_state_transition_to_displayed(bool corrupt
 			                             liblinphone_tester_sip_timeout)); // Not delivered to pauline
 			BC_ASSERT_FALSE(
 			    wait_for_list(coresList, &pauline.getStats().number_of_LinphoneMessageReceived,
-			                  pauline_stat.number_of_LinphoneMessageReceived + 1,
-			                  3000)); // the message is correctly not received by Pauline2 because she's offline
+				              pauline_stat.number_of_LinphoneMessageReceived + 1,
+				              3000)); // the message is correctly not received by Pauline2 because she's offline
 		}
 
 		BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, pauline2, laure, michelle})
@@ -2031,7 +2018,7 @@ static void secure_group_chat_message_state_transition_to_displayed(bool corrupt
 			                       msg1, LinphoneChatMessageStateNotDelivered);
 			                   size_t msg1_nb_not_delivered = bctbx_list_size(msg1_not_delivered);
 			                   bctbx_list_free_with_data(msg1_not_delivered,
-			                                             (bctbx_list_free_func)linphone_participant_imdn_state_unref);
+							                             (bctbx_list_free_func)linphone_participant_imdn_state_unref);
 			                   return (msg1_nb_not_delivered == ((corrupt_lime_dr_session) ? 1 : 0));
 		                   }));
 
@@ -2041,7 +2028,7 @@ static void secure_group_chat_message_state_transition_to_displayed(bool corrupt
 			                       msg1, LinphoneChatMessageStateDelivered);
 			                   size_t msg1_nb_delivered = bctbx_list_size(msg1_delivered);
 			                   bctbx_list_free_with_data(msg1_delivered,
-			                                             (bctbx_list_free_func)linphone_participant_imdn_state_unref);
+							                             (bctbx_list_free_func)linphone_participant_imdn_state_unref);
 			                   return (msg1_nb_delivered == ((corrupt_lime_dr_session) ? 1 : 2));
 		                   }));
 
@@ -2744,15 +2731,13 @@ static void group_chat_room_with_imdn_chat_room_deleted_on_client_side(void) {
 		laure_stat = laure.getStats();
 		michelle_stat = michelle.getStats();
 
-		LinphoneChatMessage *msg = ClientConference::sendTextMsg(laureCr, "Hey everybody. \nWhat's up?");
+		LinphoneChatMessage *msg = ClientConference::sendTextMsg({focus, marie, pauline, michelle, laure}, laureCr,
+		                                                         "Hey everybody. \nWhat's up?", true);
 
 		BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, michelle, laure}).wait([&msg] {
 			return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDeliveredToUser);
 		}));
 		linphone_chat_message_unref(msg);
-
-		BC_ASSERT_TRUE(wait_for_list(coresList, &laure.getStats().number_of_LinphoneMessageSent,
-		                             laure_stat.number_of_LinphoneMessageSent + 1, liblinphone_tester_sip_timeout));
 		BC_ASSERT_TRUE(wait_for_list(coresList, &pauline.getStats().number_of_LinphoneMessageReceived,
 		                             pauline_stat.number_of_LinphoneMessageReceived + 1,
 		                             liblinphone_tester_sip_timeout));
@@ -2790,7 +2775,8 @@ static void group_chat_room_with_imdn_chat_room_deleted_on_client_side(void) {
 		laure_stat = laure.getStats();
 		michelle_stat = michelle.getStats();
 
-		msg = ClientConference::sendTextMsg(laureCr, "Any ideas for this weekend?");
+		msg = ClientConference::sendTextMsg({focus, marie, pauline, michelle, laure}, laureCr,
+		                                    "Any ideas for this weekend?", true);
 		BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, michelle, laure}).wait([&msg] {
 			return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDeliveredToUser);
 		}));
@@ -2910,22 +2896,26 @@ static void secure_group_chat_room_with_aggregated_imdn(void) {
 		bctbx_list_t *messages = NULL;
 		for (int idx = 0; idx < nbMessages; idx++) {
 			std::string text = std::string("Hey everybody. \nWhat's up? - attempt ") + std::to_string(idx);
-			LinphoneChatMessage *msg = ClientConference::sendTextMsg(laureCr, text);
+			LinphoneChatMessage *msg =
+			    ClientConference::sendTextMsg({focus, marie, pauline, michelle, laure}, laureCr, text, true);
 			BC_ASSERT_PTR_NOT_NULL(msg);
 			if (msg) {
 				messages = bctbx_list_append(messages, msg);
 			}
 		}
 
-		// wait until the one-one chatroom to send IMDNs is created on the client side
-		BC_ASSERT_TRUE(
-		    CoreManagerAssert({focus, marie, pauline, michelle, laure}).waitUntil(chrono::seconds(120), [&marie] {
-			    return marie.getCore().getChatRooms().size() == 2;
-		    }));
+		const std::initializer_list<std::reference_wrapper<ClientConference>> cores{marie, laure};
+		for (const ClientConference &client : cores) {
+			// wait until the one-one chatroom to send IMDNs is created on the client side
+			BC_ASSERT_TRUE(
+			    CoreManagerAssert({focus, marie, pauline, michelle, laure}).waitUntil(chrono::seconds(120), [&client] {
+				    return client.getCore().getChatRooms().size() == 2;
+			    }));
 
-		for (auto chatRoom : marie.getCore().getChatRooms()) {
-			auto chatRoomParams = chatRoom->getCurrentParams();
-			BC_ASSERT_TRUE(chatRoomParams->getChatParams()->isEncrypted());
+			for (auto chatRoom : client.getCore().getChatRooms()) {
+				auto chatRoomParams = chatRoom->getCurrentParams();
+				BC_ASSERT_TRUE(chatRoomParams->getChatParams()->isEncrypted());
+			}
 		}
 
 		// Ensure that no IMDN has been sent
@@ -2981,29 +2971,29 @@ static void secure_group_chat_room_with_aggregated_imdn(void) {
 
 static test_t local_conference_chat_imdn_tests[] = {
     TEST_ONE_TAG("Group chat with client IMDN after restart",
-                 LinphoneTest::group_chat_room_with_client_idmn_after_restart,
-                 "LeaksMemory"), /* because of network up and down */
+	             LinphoneTest::group_chat_room_with_client_idmn_after_restart,
+	             "LeaksMemory"), /* because of network up and down */
     TEST_ONE_TAG("Group chat Lime Server chat room send imdn error",
-                 LinphoneTest::group_chat_room_lime_session_corrupted,
-                 "LeaksMemory"), /* because of core restart */
+	             LinphoneTest::group_chat_room_lime_session_corrupted,
+	             "LeaksMemory"), /* because of core restart */
     TEST_ONE_TAG("Group chat Lime Server chat room send imdn error (message manually resent)",
-                 LinphoneTest::group_chat_room_lime_session_corrupted_message_manually_resent,
-                 "LeaksMemory"), /* because of core restart */
+	             LinphoneTest::group_chat_room_lime_session_corrupted_message_manually_resent,
+	             "LeaksMemory"), /* because of core restart */
     TEST_ONE_TAG("Group chat Lime Server chat room send imdn error (message resent within IMDN state changed callback)",
-                 LinphoneTest::group_chat_room_lime_session_corrupted_message_resent_by_imdn_state_changed_callback,
-                 "LeaksMemory"), /* because of core restart */
+	             LinphoneTest::group_chat_room_lime_session_corrupted_message_resent_by_imdn_state_changed_callback,
+	             "LeaksMemory"), /* because of core restart */
     TEST_ONE_TAG("Secure group chat with client IMDN sent after restart",
-                 LinphoneTest::secure_group_chat_room_with_client_idmn_sent_after_restart,
-                 "LeaksMemory"), /* because of network up and down */
+	             LinphoneTest::secure_group_chat_room_with_client_idmn_sent_after_restart,
+	             "LeaksMemory"), /* because of network up and down */
     TEST_ONE_TAG("Secure group chat with client IMDN sent after restart and participant added",
-                 LinphoneTest::secure_group_chat_room_with_client_idmn_sent_after_restart_and_participant_added,
-                 "LeaksMemory"), /* because of network up and down */
+	             LinphoneTest::secure_group_chat_room_with_client_idmn_sent_after_restart_and_participant_added,
+	             "LeaksMemory"), /* because of network up and down */
     TEST_ONE_TAG("Secure group chat with message state going from delivered to displayed",
-                 LinphoneTest::secure_group_chat_message_state_transition_from_delivered_to_displayed,
-                 "LeaksMemory"), /* LeaksMemory because of network up and down */
+	             LinphoneTest::secure_group_chat_message_state_transition_from_delivered_to_displayed,
+	             "LeaksMemory"), /* LeaksMemory because of network up and down */
     TEST_ONE_TAG("Secure group chat with message state going from not delivered to displayed",
-                 LinphoneTest::secure_group_chat_message_state_transition_from_not_delivered_to_displayed,
-                 "LeaksMemory"), /* LeaksMemory because of network up and down */
+	             LinphoneTest::secure_group_chat_message_state_transition_from_not_delivered_to_displayed,
+	             "LeaksMemory"), /* LeaksMemory because of network up and down */
     TEST_NO_TAG("Group chat with IMDN", LinphoneTest::group_chat_room_with_imdn),
     TEST_NO_TAG("Group chat with IMDN sent to one-one", LinphoneTest::group_chat_room_with_imdn_sent_to_one_one),
     TEST_NO_TAG("Group chat with IMDN and core restarts", LinphoneTest::group_chat_room_with_imdn_and_core_restarts),
@@ -3013,10 +3003,10 @@ static test_t local_conference_chat_imdn_tests[] = {
         LinphoneTest::secure_group_chat_room_with_client_idmn_sent_after_restart_and_participant_added_and_core_stopped,
         "LeaksMemory"), /* because of network up and down */
     TEST_NO_TAG("Group chat Lime Server chat room clear message",
-                LinphoneTest::group_chat_room_lime_server_clear_message),
+	            LinphoneTest::group_chat_room_lime_server_clear_message),
     TEST_ONE_TAG("Group chat with IMDN chat room deleted on the client side",
-                 LinphoneTest::group_chat_room_with_imdn_chat_room_deleted_on_client_side,
-                 "LeaksMemory"), /* beacause of coreMgr restart*/
+	             LinphoneTest::group_chat_room_with_imdn_chat_room_deleted_on_client_side,
+	             "LeaksMemory"), /* beacause of coreMgr restart*/
     TEST_ONE_TAG(
         "Secure group chat with aggregated IMDN", LinphoneTest::secure_group_chat_room_with_aggregated_imdn, "shaky")};
 

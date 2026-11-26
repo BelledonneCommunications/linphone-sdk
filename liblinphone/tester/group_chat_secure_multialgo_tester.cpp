@@ -94,7 +94,7 @@ static void group_chat_lime_x3dh_hard_migration(void) {
 	const char *initialSubject = "Colleagues";
 	LinphoneChatRoom *marieCr =
 	    create_chat_room_client_side(coresList, marie, &initialMarieStats, participantsAddresses, initialSubject, TRUE,
-	                                 LinphoneChatRoomEphemeralModeDeviceManaged);
+		                             LinphoneChatRoomEphemeralModeDeviceManaged);
 	const LinphoneAddress *confAddr = linphone_chat_room_get_conference_address(marieCr);
 
 	// Check that the chat room is correctly created on Pauline's and Laure's side and that the participants are added
@@ -270,7 +270,8 @@ static void group_chat_lime_x3dh_hard_migration(void) {
 		initialPaulineStats = pauline->stat;
 		initialLaureStats = laure->stat;
 		initialChloeStats = chloe->stat;
-		paulineMessage = _send_message(paulineCr, paulineTextMessage);
+		const char *paulineTextMessage2 = "Sending again... \nGirls? Where are you?";
+		paulineMessage = _send_message(paulineCr, paulineTextMessage2);
 		BC_ASSERT_TRUE(wait_for_list(coresList, &pauline->stat.number_of_LinphoneMessageDelivered,
 		                             initialPaulineStats.number_of_LinphoneMessageDelivered + 1,
 		                             10000)); // Delivered to the server
@@ -278,7 +279,7 @@ static void group_chat_lime_x3dh_hard_migration(void) {
 		                             initialLaureStats.number_of_LinphoneMessageReceived + 1, 10000));
 		laureLastMsg = laure->stat.last_received_chat_message;
 		if (!BC_ASSERT_PTR_NOT_NULL(laureLastMsg)) throw BCTBX_EXCEPTION;
-		BC_ASSERT_STRING_EQUAL(linphone_chat_message_get_utf8_text(laureLastMsg), paulineTextMessage);
+		BC_ASSERT_STRING_EQUAL(linphone_chat_message_get_utf8_text(laureLastMsg), paulineTextMessage2);
 		BC_ASSERT_TRUE(linphone_address_weak_equal(paulineAddr, linphone_chat_message_get_from_address(laureLastMsg)));
 		wait_for_list(coresList, 0, 1, 4000); // Just to be sure all imdn message finally reach their recipients
 
@@ -332,8 +333,8 @@ static void group_chat_lime_x3dh_hard_migration(void) {
 		initialPaulineStats = pauline->stat;
 		initialLaureStats = laure->stat;
 		initialChloeStats = chloe->stat;
-		const char *paulineTextMessage2 = "Hey! You're back!";
-		paulineMessage = _send_message(paulineCr, paulineTextMessage2);
+		const char *paulineTextMessage3 = "Hey! You're back!";
+		paulineMessage = _send_message(paulineCr, paulineTextMessage3);
 		BC_ASSERT_TRUE(wait_for_list(coresList, &pauline->stat.number_of_LinphoneMessageDelivered,
 		                             initialPaulineStats.number_of_LinphoneMessageDelivered + 1,
 		                             10000)); // Delivered to the server
@@ -349,11 +350,11 @@ static void group_chat_lime_x3dh_hard_migration(void) {
 		if (!BC_ASSERT_PTR_NOT_NULL(laureLastMsg)) throw BCTBX_EXCEPTION;
 		chloeLastMsg = chloe->stat.last_received_chat_message;
 		if (!BC_ASSERT_PTR_NOT_NULL(laureLastMsg)) throw BCTBX_EXCEPTION;
-		BC_ASSERT_STRING_EQUAL(linphone_chat_message_get_utf8_text(laureLastMsg), paulineTextMessage2);
+		BC_ASSERT_STRING_EQUAL(linphone_chat_message_get_utf8_text(laureLastMsg), paulineTextMessage3);
 		BC_ASSERT_TRUE(linphone_address_weak_equal(paulineAddr, linphone_chat_message_get_from_address(laureLastMsg)));
-		BC_ASSERT_STRING_EQUAL(linphone_chat_message_get_utf8_text(marieLastMsg), paulineTextMessage2);
+		BC_ASSERT_STRING_EQUAL(linphone_chat_message_get_utf8_text(marieLastMsg), paulineTextMessage3);
 		BC_ASSERT_TRUE(linphone_address_weak_equal(paulineAddr, linphone_chat_message_get_from_address(marieLastMsg)));
-		BC_ASSERT_STRING_EQUAL(linphone_chat_message_get_utf8_text(chloeLastMsg), paulineTextMessage2);
+		BC_ASSERT_STRING_EQUAL(linphone_chat_message_get_utf8_text(chloeLastMsg), paulineTextMessage3);
 		BC_ASSERT_TRUE(linphone_address_weak_equal(paulineAddr, linphone_chat_message_get_from_address(chloeLastMsg)));
 		BC_ASSERT_TRUE(wait_for_list(coresList, &pauline->stat.number_of_LinphoneMessageDeliveredToUser,
 		                             initialPaulineStats.number_of_LinphoneMessageDeliveredToUser + 1,
@@ -407,7 +408,8 @@ static void group_chat_lime_x3dh_soft_migration(void) {
 	                                          {lime::CurveId::c25519});
 	Linphone::Tester::ClientCoreManager chloe("chloe_rc", *(LinphonePrivate::Address::toCpp(confFactoryUri)),
 	                                          {lime::CurveId::c25519});
-	std::list<std::reference_wrapper<Linphone::Tester::CoreManager>> allCoreMgrs{marie, pauline, laure, chloe};
+	std::initializer_list<std::reference_wrapper<Linphone::Tester::CoreManager>> allCoreMgrs{marie, pauline, laure,
+	                                                                                         chloe};
 	std::list<std::reference_wrapper<Linphone::Tester::ClientCoreManager>> recipients{pauline, laure, chloe};
 	linphone_address_unref(confFactoryUri);
 	auto marieStats = marie.getStats();
@@ -436,7 +438,7 @@ static void group_chat_lime_x3dh_soft_migration(void) {
 	const char *initialSubject = "Colleagues";
 	LinphoneChatRoom *marieCr =
 	    create_chat_room_client_side(coresList, marie.getCMgr(), &marieStats, participantsAddresses, initialSubject,
-	                                 TRUE, LinphoneChatRoomEphemeralModeDeviceManaged);
+		                             TRUE, LinphoneChatRoomEphemeralModeDeviceManaged);
 	LinphoneAddress *confAddr = linphone_address_clone(linphone_chat_room_get_conference_address(marieCr));
 	if (!marieCr) {
 		BC_FAIL("failed to create chatroom");
@@ -458,13 +460,7 @@ static void group_chat_lime_x3dh_soft_migration(void) {
 
 	// Marie send a message to the group
 	std::string msgText("Hello");
-	LinphoneChatMessage *msg = Linphone::Tester::ConfCoreManager::sendTextMsg(marieCr, msgText);
-
-	// Message is delivered
-	BC_ASSERT_TRUE(Linphone::Tester::CoreManagerAssert(allCoreMgrs).wait([msg] {
-		return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-	}));
-
+	LinphoneChatMessage *msg = Linphone::Tester::ConfCoreManager::sendTextMsg(allCoreMgrs, marieCr, msgText, true);
 	linphone_chat_message_unref(msg);
 	msg = nullptr;
 
@@ -496,13 +492,7 @@ static void group_chat_lime_x3dh_soft_migration(void) {
 
 	// Marie send a message to the group
 	msgText = std::string("Pauline are you there?");
-	msg = Linphone::Tester::ConfCoreManager::sendTextMsg(marieCr, msgText);
-
-	// Message is delivered
-	BC_ASSERT_TRUE(Linphone::Tester::CoreManagerAssert(allCoreMgrs).wait([msg] {
-		return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-	}));
-
+	msg = Linphone::Tester::ConfCoreManager::sendTextMsg(allCoreMgrs, marieCr, msgText, true);
 	linphone_chat_message_unref(msg);
 	msg = nullptr;
 
@@ -541,13 +531,7 @@ static void group_chat_lime_x3dh_soft_migration(void) {
 
 	// Marie send a message to the group
 	msgText = std::string("Girls shall I migrate too?");
-	msg = Linphone::Tester::ConfCoreManager::sendTextMsg(marieCr, msgText);
-
-	// Message is delivered
-	BC_ASSERT_TRUE(Linphone::Tester::CoreManagerAssert(allCoreMgrs).wait([msg] {
-		return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-	}));
-
+	msg = Linphone::Tester::ConfCoreManager::sendTextMsg(allCoreMgrs, marieCr, msgText, true);
 	linphone_chat_message_unref(msg);
 	msg = nullptr;
 
@@ -584,13 +568,7 @@ static void group_chat_lime_x3dh_soft_migration(void) {
 	linphone_address_unref(marieDeviceAddr);
 	// Marie send a message to the group
 	msgText = std::string("Here I am");
-	msg = Linphone::Tester::ConfCoreManager::sendTextMsg(marieCr, msgText);
-
-	// Message is delivered
-	BC_ASSERT_TRUE(Linphone::Tester::CoreManagerAssert(allCoreMgrs).wait([msg] {
-		return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-	}));
-
+	msg = Linphone::Tester::ConfCoreManager::sendTextMsg(allCoreMgrs, marieCr, msgText, true);
 	linphone_chat_message_unref(msg);
 	msg = nullptr;
 
@@ -643,13 +621,7 @@ static void group_chat_lime_x3dh_soft_migration(void) {
 
 	// Marie send a message to the group
 	msgText = std::string("To infinity and beyond");
-	msg = Linphone::Tester::ConfCoreManager::sendTextMsg(marieCr, msgText);
-
-	// Message is delivered
-	BC_ASSERT_TRUE(Linphone::Tester::CoreManagerAssert(allCoreMgrs).wait([msg] {
-		return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-	}));
-
+	msg = Linphone::Tester::ConfCoreManager::sendTextMsg(allCoreMgrs, marieCr, msgText, true);
 	linphone_chat_message_unref(msg);
 	msg = nullptr;
 
@@ -703,13 +675,7 @@ static void group_chat_lime_x3dh_soft_migration(void) {
 
 	// Marie send a message to the group
 	msgText = std::string("Bye Pauline");
-	msg = Linphone::Tester::ConfCoreManager::sendTextMsg(marieCr, msgText);
-
-	// Message is delivered
-	BC_ASSERT_TRUE(Linphone::Tester::CoreManagerAssert(allCoreMgrs).wait([msg] {
-		return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-	}));
-
+	msg = Linphone::Tester::ConfCoreManager::sendTextMsg(allCoreMgrs, marieCr, msgText, true);
 	linphone_chat_message_unref(msg);
 	msg = nullptr;
 
@@ -767,7 +733,8 @@ static void group_chat_lime_x3dh_multialgo(void) {
 	                                          {lime::CurveId::c448, lime::CurveId::c25519});
 	Linphone::Tester::ClientCoreManager chloe("chloe_rc", *(LinphonePrivate::Address::toCpp(confFactoryUri)),
 	                                          {lime::CurveId::c25519});
-	std::list<std::reference_wrapper<Linphone::Tester::CoreManager>> allCoreMgrs{marie, pauline, laure, chloe};
+	std::initializer_list<std::reference_wrapper<Linphone::Tester::CoreManager>> allCoreMgrs{marie, pauline, laure,
+	                                                                                         chloe};
 	std::list<std::reference_wrapper<Linphone::Tester::ClientCoreManager>> recipients{pauline, laure, chloe};
 	linphone_address_unref(confFactoryUri);
 	auto marieStats = marie.getStats();
@@ -796,7 +763,7 @@ static void group_chat_lime_x3dh_multialgo(void) {
 	const char *initialSubject = "Colleagues";
 	LinphoneChatRoom *marieCr =
 	    create_chat_room_client_side(coresList, marie.getCMgr(), &marieStats, participantsAddresses, initialSubject,
-	                                 TRUE, LinphoneChatRoomEphemeralModeDeviceManaged);
+		                             TRUE, LinphoneChatRoomEphemeralModeDeviceManaged);
 	LinphoneAddress *confAddr = linphone_address_clone(linphone_chat_room_get_conference_address(marieCr));
 	if (!marieCr) {
 		BC_FAIL("failed to create chatroom");
@@ -818,13 +785,7 @@ static void group_chat_lime_x3dh_multialgo(void) {
 
 	// Marie send a message to the group
 	std::string msgText("Hello");
-	LinphoneChatMessage *msg = Linphone::Tester::ConfCoreManager::sendTextMsg(marieCr, msgText);
-
-	// Message is delivered
-	BC_ASSERT_TRUE(Linphone::Tester::CoreManagerAssert(allCoreMgrs).wait([msg] {
-		return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-	}));
-
+	LinphoneChatMessage *msg = Linphone::Tester::ConfCoreManager::sendTextMsg(allCoreMgrs, marieCr, msgText, true);
 	linphone_chat_message_unref(msg);
 	msg = nullptr;
 
@@ -870,13 +831,7 @@ static void group_chat_lime_x3dh_multialgo(void) {
 
 	// Marie sends a message to the group
 	msgText = std::string("Hello again");
-	msg = Linphone::Tester::ConfCoreManager::sendTextMsg(marieCr, msgText);
-
-	// Message is delivered
-	BC_ASSERT_TRUE(Linphone::Tester::CoreManagerAssert(allCoreMgrs).wait([msg] {
-		return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-	}));
-
+	msg = Linphone::Tester::ConfCoreManager::sendTextMsg(allCoreMgrs, marieCr, msgText, true);
 	linphone_chat_message_unref(msg);
 	msg = nullptr;
 
@@ -914,9 +869,9 @@ static void group_chat_lime_x3dh_multialgo(void) {
 
 test_t secure_group_chat_multialgos_tests[] = {
     TEST_TWO_TAGS("LIME X3DH multialgo support",
-                  group_chat_lime_x3dh_multialgo,
-                  "LimeX3DH",
-                  "LeaksMemory" /*due to core restart*/),
+	              group_chat_lime_x3dh_multialgo,
+	              "LimeX3DH",
+	              "LeaksMemory" /*due to core restart*/),
 };
 
 test_suite_t secure_group_chat_multialgos_test_suite = {"Secure group chat (Lime multialgos)",
@@ -931,13 +886,13 @@ test_suite_t secure_group_chat_multialgos_test_suite = {"Secure group chat (Lime
 
 test_t secure_group_chat_migration_tests[] = {
     TEST_TWO_TAGS("LIME X3DH hard migration x25519 to x25519k512",
-                  group_chat_lime_x3dh_hard_migration,
-                  "LimeX3DH",
-                  "LeaksMemory" /*due to core restart*/),
+	              group_chat_lime_x3dh_hard_migration,
+	              "LimeX3DH",
+	              "LeaksMemory" /*due to core restart*/),
     TEST_TWO_TAGS("LIME X3DH soft migration x25519 to x25519k512",
-                  group_chat_lime_x3dh_soft_migration,
-                  "LimeX3DH",
-                  "LeaksMemory" /*due to core restart*/),
+	              group_chat_lime_x3dh_soft_migration,
+	              "LimeX3DH",
+	              "LeaksMemory" /*due to core restart*/),
 };
 
 test_suite_t secure_group_chat_migration_test_suite = {"Secure group chat (Lime migration)",

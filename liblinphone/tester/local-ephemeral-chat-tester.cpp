@@ -943,7 +943,7 @@ static void group_chat_room_server_ephemeral_mode_changed(void) {
 		BC_ASSERT_EQUAL(linphone_chat_room_get_ephemeral_lifetime(paulineCr), 5, int, "%d");
 
 		LinphoneChatMessage *nonEphemeralMessage =
-		    ClientConference::sendTextMsg(marieCr, "I have disabled ephemeral messages");
+		    ClientConference::sendTextMsg({focus, marie, pauline}, marieCr, "I have disabled ephemeral messages", true);
 
 		auto marieHistory = linphone_chat_room_get_history(marieCr, 0);
 		BC_ASSERT_EQUAL((int)bctbx_list_size(marieHistory), 1, int, "%i");
@@ -951,10 +951,6 @@ static void group_chat_room_server_ephemeral_mode_changed(void) {
 
 		BC_ASSERT_TRUE(wait_for_list(coresList, &pauline.getStats().number_of_LinphoneMessageReceived,
 		                             pauline_stat.number_of_LinphoneMessageReceived + 1, 11000));
-
-		BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline}).wait([nonEphemeralMessage] {
-			return (linphone_chat_message_get_state(nonEphemeralMessage) == LinphoneChatMessageStateDelivered);
-		}));
 
 		BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline}).wait([&, paulineCr] {
 			return linphone_chat_room_get_unread_messages_count(paulineCr) == 1;
@@ -989,23 +985,23 @@ static void group_chat_room_server_ephemeral_mode_changed(void) {
 
 static test_t local_conference_ephemeral_chat_tests[] = {
     TEST_NO_TAG("Unencrypted group chat server chat room with admin managed ephemeral messages",
-                LinphoneTest::group_chat_room_server_admin_managed_messages_unencrypted),
+	            LinphoneTest::group_chat_room_server_admin_managed_messages_unencrypted),
     TEST_NO_TAG("Unencrypted group chat server chat room with zero ephemeral lifetime",
-                LinphoneTest::group_chat_room_server_admin_managed_messages_zero_lifetime),
+	            LinphoneTest::group_chat_room_server_admin_managed_messages_zero_lifetime),
     TEST_ONE_TAG("Group chat Server chat room with admin managed ephemeral messages disabled after creation",
-                 LinphoneTest::group_chat_room_server_admin_managed_messages_ephemeral_disabled_after_creation,
-                 "LeaksMemory"), /* because of coreMgr restart*/
+	             LinphoneTest::group_chat_room_server_admin_managed_messages_ephemeral_disabled_after_creation,
+	             "LeaksMemory"), /* because of coreMgr restart*/
     TEST_ONE_TAG("Group chat Server chat room with admin managed ephemeral messages enabled after creation",
-                 LinphoneTest::group_chat_room_server_admin_managed_messages_ephemeral_enabled_after_creation,
-                 "LeaksMemory"), /* because of coreMgr restart*/
+	             LinphoneTest::group_chat_room_server_admin_managed_messages_ephemeral_enabled_after_creation,
+	             "LeaksMemory"), /* because of coreMgr restart*/
     TEST_ONE_TAG("Group chat Server chat room with admin managed ephemeral messages with lifetime update",
-                 LinphoneTest::group_chat_room_server_admin_managed_messages_ephemeral_lifetime_update,
-                 "LeaksMemory"), /* because of coreMgr restart*/
+	             LinphoneTest::group_chat_room_server_admin_managed_messages_ephemeral_lifetime_update,
+	             "LeaksMemory"), /* because of coreMgr restart*/
     TEST_NO_TAG(
         "Group chat Server chat room with admin managed ephemeral messages with lifetime toggle",
         LinphoneTest::group_chat_room_server_admin_managed_messages_ephemeral_lifetime_toggle_using_different_methods),
     TEST_NO_TAG("Group chat Server chat room with ephemeral message mode changed",
-                LinphoneTest::group_chat_room_server_ephemeral_mode_changed)};
+	            LinphoneTest::group_chat_room_server_ephemeral_mode_changed)};
 
 test_suite_t local_conference_test_suite_ephemeral_chat = {
     "Local conference tester (Ephemeral Chat)",

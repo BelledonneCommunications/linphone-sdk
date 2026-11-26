@@ -418,18 +418,18 @@ static void create_simple_end_to_end_encrypted_conference_with_participant_added
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> participantList;
 		participantList.insert(
 		    std::make_pair(laure.getCMgr(), add_participant_info_to_list(&participants_info, laure.getCMgr()->identity,
-		                                                                 LinphoneParticipantRoleListener, -1)));
+			                                                             LinphoneParticipantRoleListener, -1)));
 		participantList.insert(std::make_pair(
 		    pauline.getCMgr(), add_participant_info_to_list(&participants_info, pauline.getCMgr()->identity,
-		                                                    LinphoneParticipantRoleSpeaker, -1)));
+			                                                LinphoneParticipantRoleSpeaker, -1)));
 		participantList.insert(std::make_pair(
 		    michelle.getCMgr(), add_participant_info_to_list(&participants_info, michelle.getCMgr()->identity,
-		                                                     LinphoneParticipantRoleSpeaker, -1)));
+			                                                 LinphoneParticipantRoleSpeaker, -1)));
 
 		auto security_level = LinphoneConferenceSecurityLevelEndToEnd;
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, FALSE, NULL);
+			                            description, TRUE, security_level, TRUE, FALSE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -870,7 +870,7 @@ static void failure_in_creating_end_to_end_encrypted_conference_bad_server_confi
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> participantList;
 		participantList.insert(std::make_pair(
 		    pauline.getCMgr(), add_participant_info_to_list(&participants_info, pauline.getCMgr()->identity,
-		                                                    LinphoneParticipantRoleSpeaker, -1)));
+			                                                LinphoneParticipantRoleSpeaker, -1)));
 
 		std::vector<stats> participant_stats;
 		for (const auto &[mgr, participant_info] : participantList) {
@@ -1004,11 +1004,11 @@ static void create_simple_end_to_end_encrypted_conference_terminated_early() {
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> participantList;
 		participantList.insert(std::make_pair(
 		    pauline.getCMgr(), add_participant_info_to_list(&participants_info, pauline.getCMgr()->identity,
-		                                                    LinphoneParticipantRoleSpeaker, -1)));
+			                                                LinphoneParticipantRoleSpeaker, -1)));
 
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, LinphoneConferenceSecurityLevelEndToEnd, TRUE, TRUE, NULL);
+			                            description, TRUE, LinphoneConferenceSecurityLevelEndToEnd, TRUE, TRUE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -1180,7 +1180,7 @@ static void admin_removes_and_reinvite_participant_to_encrypted_conference_base(
 		bool_t enable_video = TRUE;
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, enable_video, enable_chat, NULL);
+			                            description, TRUE, security_level, enable_video, enable_chat, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -1231,10 +1231,8 @@ static void admin_removes_and_reinvite_participant_to_encrypted_conference_base(
 					std::string msg_text = std::string("Welcome to all to conference ") +
 					                       ChatRoom::toCpp(chat_room)->getConferenceAddress()->toString() +
 					                       std::string(" by ") + core.getIdentity().toString();
-					LinphoneChatMessage *msg = ClientConference::sendTextMsg(chat_room, msg_text);
-					BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, laure, michelle, berthe}).wait([&msg] {
-						return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-					}));
+					LinphoneChatMessage *msg = ClientConference::sendTextMsg(
+					    {focus, marie, pauline, laure, michelle, berthe}, chat_room, msg_text, true);
 					linphone_chat_message_unref(msg);
 
 					msg_cnt++;
@@ -1406,7 +1404,7 @@ static void admin_removes_and_reinvite_participant_to_encrypted_conference_base(
 				BC_ASSERT_TRUE(linphone_conference_params_chat_enabled(conference_params) == enable_chat);
 				LinphoneParticipant *laure_participant =
 				    (core.getLc() == laure.getLc()) ? linphone_conference_get_me(conference)
-				                                    : linphone_conference_find_participant(conference, laureAddr.toC());
+					                                : linphone_conference_find_participant(conference, laureAddr.toC());
 				BC_ASSERT_PTR_NOT_NULL(laure_participant);
 				if (laure_participant) {
 					bctbx_list_t *laure_devices = linphone_participant_get_devices(laure_participant);
@@ -1427,10 +1425,8 @@ static void admin_removes_and_reinvite_participant_to_encrypted_conference_base(
 					std::string msg_text = std::string("Verifying my network on conference ") +
 					                       ChatRoom::toCpp(chat_room)->getConferenceAddress()->toString() +
 					                       std::string(" client ") + core.getIdentity().toString();
-					LinphoneChatMessage *msg = ClientConference::sendTextMsg(chat_room, msg_text);
-					BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, laure, michelle, berthe}).wait([&msg] {
-						return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-					}));
+					LinphoneChatMessage *msg = ClientConference::sendTextMsg(
+					    {focus, marie, pauline, laure, michelle, berthe}, chat_room, msg_text, true);
 					linphone_chat_message_unref(msg);
 
 					msg_cnt++;
@@ -1556,15 +1552,15 @@ static void admin_removes_and_reinvite_participant_to_encrypted_conference_base(
 		                             liblinphone_tester_sip_timeout));
 		BC_ASSERT_TRUE(
 		    wait_for_list(coresList, &focus.getStats().number_of_LinphoneSubscriptionTerminated,
-		                  focus_stat.number_of_LinphoneSubscriptionTerminated + static_cast<int>(focus_calls_nb),
-		                  liblinphone_tester_sip_timeout));
+			              focus_stat.number_of_LinphoneSubscriptionTerminated + static_cast<int>(focus_calls_nb),
+			              liblinphone_tester_sip_timeout));
 		BC_ASSERT_TRUE(wait_for_list(coresList, &focus.getStats().number_of_participants_removed,
 		                             focus_stat.number_of_participants_removed + static_cast<int>(focus_calls_nb),
 		                             liblinphone_tester_sip_timeout));
 		BC_ASSERT_TRUE(
 		    wait_for_list(coresList, &focus.getStats().number_of_participant_devices_removed,
-		                  focus_stat.number_of_participant_devices_removed + static_cast<int>(focus_calls_nb),
-		                  liblinphone_tester_sip_timeout));
+			              focus_stat.number_of_participant_devices_removed + static_cast<int>(focus_calls_nb),
+			              liblinphone_tester_sip_timeout));
 
 		for (auto mgr : {focus.getCMgr()}) {
 			LinphoneConference *pconference = linphone_core_search_conference_2(mgr->lc, confAddr);
@@ -1649,50 +1645,50 @@ static test_t local_conference_end_to_end_encryption_scheduled_conference_tests[
     TEST_ONE_TAG("Cipher transport", LinphoneTest::cipher_transport_ekt_xml_composing_parsing_test, "End2EndConf"),
 #endif // defined(HAVE_ADVANCED_IM) && defined(HAVE_XERCESC)
     TEST_ONE_TAG("End-to-End Conference joined multiple times",
-                 LinphoneTest::encrypted_conference_joined_multiple_times,
-                 "End2EndConf"),
+	             LinphoneTest::encrypted_conference_joined_multiple_times,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create simple end-to-end encrypted conference",
-                 LinphoneTest::create_simple_end_to_end_encrypted_conference,
-                 "End2EndConf"),
+	             LinphoneTest::create_simple_end_to_end_encrypted_conference,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create simple post-quantum end-to-end encrypted conference",
-                 LinphoneTest::create_simple_post_quantum_end_to_end_encrypted_conference,
-                 "End2EndConf"),
+	             LinphoneTest::create_simple_post_quantum_end_to_end_encrypted_conference,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create simple end-to-end encrypted conference with server restart",
-                 LinphoneTest::create_simple_end_to_end_encrypted_conference_with_server_restart,
-                 "End2EndConf"),
+	             LinphoneTest::create_simple_end_to_end_encrypted_conference_with_server_restart,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create simple end-to-end encrypted conference with client restart",
-                 LinphoneTest::create_simple_end_to_end_encrypted_conference_with_client_restart,
-                 "End2EndConf"),
+	             LinphoneTest::create_simple_end_to_end_encrypted_conference_with_client_restart,
+	             "End2EndConf"),
     TEST_TWO_TAGS("Create simple end-to-end encrypted ICE conference",
-                  LinphoneTest::create_simple_end_to_end_encrypted_ice_conference,
-                  "ICE",
-                  "End2EndConf"),
+	              LinphoneTest::create_simple_end_to_end_encrypted_ice_conference,
+	              "ICE",
+	              "End2EndConf"),
     TEST_ONE_TAG("Create simple end-to-end encrypted conference with screen sharing override",
-                 LinphoneTest::create_simple_end_to_end_encrypted_conference_with_screen_sharing,
-                 "End2EndConf")};
+	             LinphoneTest::create_simple_end_to_end_encrypted_conference_with_screen_sharing,
+	             "End2EndConf")};
 
 static test_t local_conference_end_to_end_encryption_scheduled_conference2_tests[] = {
     TEST_ONE_TAG("Create end-to-end encrypted conference with uninvited participant",
-                 LinphoneTest::create_end_to_end_encrypted_conference_with_uninvited_participant,
-                 "End2EndConf"),
+	             LinphoneTest::create_end_to_end_encrypted_conference_with_uninvited_participant,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create end-to-end encrypted conference with uninvited participant not allowed",
-                 LinphoneTest::create_end_to_end_encrypted_conference_with_uninvited_participant_not_allowed,
-                 "End2EndConf"),
+	             LinphoneTest::create_end_to_end_encrypted_conference_with_uninvited_participant_not_allowed,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create end-to-end encrypted conference with late participant addition declined",
-                 LinphoneTest::create_end_to_end_encrypted_conference_with_late_participant_addition_declined,
-                 "End2EndConf"),
+	             LinphoneTest::create_end_to_end_encrypted_conference_with_late_participant_addition_declined,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create end-to-end encrypted conference starting immediately",
-                 LinphoneTest::create_end_to_end_encrypted_conference_starting_immediately,
-                 "End2EndConf"),
+	             LinphoneTest::create_end_to_end_encrypted_conference_starting_immediately,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create end-to-end encrypted conference starting in the past",
-                 LinphoneTest::create_end_to_end_encrypted_conference_starting_in_the_past,
-                 "End2EndConf"),
+	             LinphoneTest::create_end_to_end_encrypted_conference_starting_in_the_past,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create end-to-end encrypted conference with late participant addition",
-                 LinphoneTest::create_end_to_end_encrypted_conference_with_late_participant_addition,
-                 "End2EndConf"),
+	             LinphoneTest::create_end_to_end_encrypted_conference_with_late_participant_addition,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create end-to-end encrypted conference terminate call on version mismatch",
-                 LinphoneTest::create_end_to_end_encrypted_conference_terminate_call_on_version_mismatch,
-                 "End2EndConf"),
+	             LinphoneTest::create_end_to_end_encrypted_conference_terminate_call_on_version_mismatch,
+	             "End2EndConf"),
     TEST_ONE_TAG(
         "Create simple end-to-end encrypted conference with participant added by admin call accepted",
         LinphoneTest::create_simple_end_to_end_encrypted_conference_with_participant_added_by_admin_call_accepted,
@@ -1702,38 +1698,38 @@ static test_t local_conference_end_to_end_encryption_scheduled_conference2_tests
         LinphoneTest::create_simple_end_to_end_encrypted_conference_with_participant_added_by_admin_call_declined,
         "End2EndConf"),
     TEST_ONE_TAG("Failure in creating end-to-end encrypted conference bad server config",
-                 LinphoneTest::failure_in_creating_end_to_end_encrypted_conference_bad_server_config,
-                 "End2EndConf"),
+	             LinphoneTest::failure_in_creating_end_to_end_encrypted_conference_bad_server_config,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create simple encrypted conference terminated early",
-                 LinphoneTest::create_simple_end_to_end_encrypted_conference_terminated_early,
-                 "End2EndConf"),
+	             LinphoneTest::create_simple_end_to_end_encrypted_conference_terminated_early,
+	             "End2EndConf"),
     TEST_ONE_TAG("Admin removes and reinvites participant to encrypted conference",
-                 LinphoneTest::admin_removes_and_reinvite_participant_to_encrypted_conference,
-                 "End2EndConf")};
+	             LinphoneTest::admin_removes_and_reinvite_participant_to_encrypted_conference,
+	             "End2EndConf")};
 
 static test_t local_conference_end_to_end_encryption_scheduled_conference_with_chat_tests[] = {
     TEST_ONE_TAG(
         "Create encrypted conference with chat", LinphoneTest::create_encrypted_conference_with_chat, "End2EndConf"),
     TEST_ONE_TAG("Create encrypted conference with chat and cores restart",
-                 LinphoneTest::create_encrypted_conference_with_chat_and_cores_restart,
-                 "End2EndConf"),
+	             LinphoneTest::create_encrypted_conference_with_chat_and_cores_restart,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create encrypted conference with chat network drops and participant rejoining",
-                 LinphoneTest::create_encrypted_conference_with_chat_network_drops_and_participant_rejoining,
-                 "End2EndConf"),
+	             LinphoneTest::create_encrypted_conference_with_chat_network_drops_and_participant_rejoining,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create simple end-to-end encrypted dial out conference with chat",
-                 LinphoneTest::create_simple_end_to_end_encrypted_conference_dial_out_with_chat,
-                 "End2EndConf"),
+	             LinphoneTest::create_simple_end_to_end_encrypted_conference_dial_out_with_chat,
+	             "End2EndConf"),
     TEST_ONE_TAG("End-to-End Conference joined multiple times with chat",
-                 LinphoneTest::encrypted_conference_joined_multiple_times_with_chat,
-                 "End2EndConf"),
+	             LinphoneTest::encrypted_conference_joined_multiple_times_with_chat,
+	             "End2EndConf"),
     TEST_ONE_TAG("End-to-End Conference joined multiple times with chat keeping client EKT manager refs",
-                 LinphoneTest::encrypted_conference_joined_multiple_times_with_chat_keeping_client_ekt_refs,
-                 "End2EndConf")};
+	             LinphoneTest::encrypted_conference_joined_multiple_times_with_chat_keeping_client_ekt_refs,
+	             "End2EndConf")};
 
 static test_t local_conference_end_to_end_encryption_scheduled_conference_with_chat2_tests[] = {
     TEST_ONE_TAG("Admin removes and reinvites participant to encrypted conference with chat",
-                 LinphoneTest::admin_removes_and_reinvite_participant_to_encrypted_conference_with_chat,
-                 "End2EndConf"),
+	             LinphoneTest::admin_removes_and_reinvite_participant_to_encrypted_conference_with_chat,
+	             "End2EndConf"),
     TEST_ONE_TAG(
         "Admin removes and reinvites participant to encrypted conference with chat after restarting the core",
         LinphoneTest::admin_removes_and_reinvite_participant_to_encrypted_conference_with_chat_after_restarting_core,
@@ -1741,35 +1737,35 @@ static test_t local_conference_end_to_end_encryption_scheduled_conference_with_c
 
 static test_t local_conference_end_to_end_encryption_scheduled_conference_audio_only_participant_tests[] = {
     TEST_ONE_TAG("Create simple end-to-end encrypted conference with audio only participant",
-                 LinphoneTest::create_simple_end_to_end_encrypted_conference_with_audio_only_participant,
-                 "End2EndConf"),
+	             LinphoneTest::create_simple_end_to_end_encrypted_conference_with_audio_only_participant,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create end-to-end encrypted conference with audio only and uninvited participant",
-                 LinphoneTest::create_end_to_end_encrypted_conference_with_audio_only_and_uninvited_participant,
-                 "End2EndConf"),
+	             LinphoneTest::create_end_to_end_encrypted_conference_with_audio_only_and_uninvited_participant,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create simple end-to-end encrypted conference with audio only participant enabling video",
-                 LinphoneTest::create_simple_end_to_end_encrypted_conference_with_audio_only_participant_enabling_video,
-                 "End2EndConf"),
+	             LinphoneTest::create_simple_end_to_end_encrypted_conference_with_audio_only_participant_enabling_video,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create end-to-end encrypted conference with audio only participants",
-                 LinphoneTest::create_end_to_end_encryption_conference_with_audio_only_participants,
-                 "End2EndConf"),
+	             LinphoneTest::create_end_to_end_encryption_conference_with_audio_only_participants,
+	             "End2EndConf"),
 };
 
 static test_t local_conference_end_to_end_encryption_impromptu_conference_tests[] = {
     TEST_ONE_TAG("Create simple end-to-end encrypted dial out conference",
-                 LinphoneTest::create_simple_end_to_end_encrypted_conference_dial_out,
-                 "End2EndConf"),
+	             LinphoneTest::create_simple_end_to_end_encrypted_conference_dial_out,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create simple end-to-end encrypted conference dial out with some calls declined",
-                 LinphoneTest::create_simple_end_to_end_encrypted_conference_dial_out_with_some_calls_declined,
-                 "End2EndConf"),
+	             LinphoneTest::create_simple_end_to_end_encrypted_conference_dial_out_with_some_calls_declined,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create simple end-to-end encrypted conference dial out with some calls busy",
-                 LinphoneTest::create_simple_end_to_end_encrypted_conference_dial_out_with_some_calls_busy,
-                 "End2EndConf"),
+	             LinphoneTest::create_simple_end_to_end_encrypted_conference_dial_out_with_some_calls_busy,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create end-to-end encrypted dial out conference terminate call on version mismatch",
-                 LinphoneTest::create_end_to_end_encrypted_conference_dial_out_terminate_call_on_version_mismatch,
-                 "End2EndConf"),
+	             LinphoneTest::create_end_to_end_encrypted_conference_dial_out_terminate_call_on_version_mismatch,
+	             "End2EndConf"),
     TEST_ONE_TAG("Create simple end-to-end encrypted conference with chat by merging calls",
-                 LinphoneTest::create_simple_end_to_end_encrypted_conference_with_chat_merging_calls,
-                 "End2EndConf"),
+	             LinphoneTest::create_simple_end_to_end_encrypted_conference_with_chat_merging_calls,
+	             "End2EndConf"),
 };
 
 test_suite_t local_conference_test_suite_end_to_end_encryption_scheduled_conference = {

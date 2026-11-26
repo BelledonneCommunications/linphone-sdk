@@ -307,7 +307,6 @@ public:
 	std::shared_ptr<Conference> findConference(const std::shared_ptr<const CallSession> &session,
 	                                           bool logIfNotFound = true) const;
 	void deleteConference(const std::shared_ptr<const Conference> &conference);
-	void deleteConference(const ConferenceId &conferenceId);
 
 	std::shared_ptr<Conference>
 	searchConferencePendingCreation(const std::shared_ptr<ConferenceParams> &params,

@@ -7643,11 +7643,8 @@ void create_conference_with_chat_base(LinphoneConferenceSecurityLevel security_l
 			if (marie_chat_room) {
 				std::string msg_text =
 				    std::string("Welcome to all to conference ") + Address::toCpp(confAddr)->toString();
-				LinphoneChatMessage *msg = ClientConference::sendTextMsg(marie_chat_room, msg_text);
-
-				BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, michelle, laure, berthe}).wait([&msg] {
-					return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-				}));
+				LinphoneChatMessage *msg = ClientConference::sendTextMsg(
+				    {focus, marie, pauline, michelle, laure, berthe}, marie_chat_room, msg_text, true);
 				linphone_chat_message_unref(msg);
 
 				BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneMessageSent, 1,
@@ -7676,11 +7673,8 @@ void create_conference_with_chat_base(LinphoneConferenceSecurityLevel security_l
 			BC_ASSERT_PTR_NOT_NULL(pauline_chat_room);
 			if (pauline_chat_room) {
 				std::string msg_text2("Happy to meet you all");
-				LinphoneChatMessage *msg = ClientConference::sendTextMsg(pauline_chat_room, msg_text2);
-
-				BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, michelle, laure, berthe}).wait([&msg] {
-					return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-				}));
+				LinphoneChatMessage *msg = ClientConference::sendTextMsg(
+				    {focus, marie, pauline, michelle, laure, berthe}, pauline_chat_room, msg_text2, true);
 				linphone_chat_message_unref(msg);
 
 				BC_ASSERT_TRUE(wait_for_list(coresList, &pauline.getStats().number_of_LinphoneMessageSent, 1,
@@ -7982,19 +7976,20 @@ void create_conference_with_chat_base(LinphoneConferenceSecurityLevel security_l
 				linphone_call_params_set_media_encryption(new_params, encryption);
 				linphone_call_params_set_video_direction(new_params, LinphoneMediaDirectionSendRecv);
 				ms_message("%s is joining again conference %s", linphone_core_get_identity(marie.getLc()),
-					   conference_address_str);
-				participant_call = linphone_core_invite_address_with_params_2(marie.getLc(), confAddr, new_params, nullptr, nullptr);
+				           conference_address_str);
+				participant_call =
+				    linphone_core_invite_address_with_params_2(marie.getLc(), confAddr, new_params, nullptr, nullptr);
 				linphone_call_params_unref(new_params);
 				BC_ASSERT_PTR_NOT_NULL(participant_call);
 				if (participant_call) {
 					LinphoneCallLog *call_log = linphone_call_get_call_log(participant_call);
 					BC_ASSERT_TRUE(linphone_call_log_was_conference(call_log));
 					check_call_establishment({focus, marie, pauline, laure, michelle, berthe}, members,
-								 std::make_pair(focus.getCMgr(), focus_stat), new_member_stats_list,
-								 marie.getCMgr(), confAddr, security_level, encryption, TRUE, (start_time < 0),
-								 TRUE);
+					                         std::make_pair(focus.getCMgr(), focus_stat), new_member_stats_list,
+					                         marie.getCMgr(), confAddr, security_level, encryption, TRUE,
+					                         (start_time < 0), TRUE);
 					wait_for_conference_streams({focus, marie, pauline, laure, michelle, berthe}, conferenceMgrs,
-								    focus.getCMgr(), memberList, confAddr, TRUE, security_level);
+					                            focus.getCMgr(), memberList, confAddr, TRUE, security_level);
 				}
 			}
 
@@ -8008,7 +8003,6 @@ void create_conference_with_chat_base(LinphoneConferenceSecurityLevel security_l
 				                   }
 				                   return true;
 			                   }));
-
 
 			for (auto mgr : members) {
 				LinphoneAddress *deviceAddr =
@@ -8035,10 +8029,8 @@ void create_conference_with_chat_base(LinphoneConferenceSecurityLevel security_l
 					std::string msg_text = std::string("Sorry my call to conference ") +
 					                       Address::toCpp(confAddr)->toString() +
 					                       std::string(" dropped a few seconds ago");
-					LinphoneChatMessage *msg = ClientConference::sendTextMsg(marie_chat_room, msg_text);
-					BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, michelle, laure, berthe}).wait([&msg] {
-						return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-					}));
+					LinphoneChatMessage *msg = ClientConference::sendTextMsg(
+					    {focus, marie, pauline, michelle, laure, berthe}, marie_chat_room, msg_text, true);
 					linphone_chat_message_unref(msg);
 
 					BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneMessageSent, 1,
@@ -8067,11 +8059,8 @@ void create_conference_with_chat_base(LinphoneConferenceSecurityLevel security_l
 				BC_ASSERT_PTR_NOT_NULL(pauline_chat_room);
 				if (pauline_chat_room) {
 					std::string msg_text2("It is great to have you back with us");
-					LinphoneChatMessage *msg = ClientConference::sendTextMsg(pauline_chat_room, msg_text2);
-
-					BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, michelle, laure, berthe}).wait([&msg] {
-						return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-					}));
+					LinphoneChatMessage *msg = ClientConference::sendTextMsg(
+					    {focus, marie, pauline, michelle, laure, berthe}, pauline_chat_room, msg_text2, true);
 					linphone_chat_message_unref(msg);
 
 					BC_ASSERT_TRUE(wait_for_list(coresList, &pauline.getStats().number_of_LinphoneMessageSent, 1,
@@ -8252,7 +8241,8 @@ void create_conference_with_chat_base(LinphoneConferenceSecurityLevel security_l
 				BC_ASSERT_PTR_NULL(conference_call);
 
 				const bctbx_list_t *call_logs = linphone_core_get_call_logs(mgr->lc);
-				size_t expected_call_logs = (!!client_reenter_conference && !network_drops && (mgr == marie.getCMgr())) ? 2 : 1;
+				size_t expected_call_logs =
+				    (!!client_reenter_conference && !network_drops && (mgr == marie.getCMgr())) ? 2 : 1;
 				BC_ASSERT_EQUAL(bctbx_list_size(call_logs), expected_call_logs, size_t, "%zu");
 
 				bctbx_list_t *mgr_focus_call_log =
@@ -8278,7 +8268,8 @@ void create_conference_with_chat_base(LinphoneConferenceSecurityLevel security_l
 		BC_ASSERT_PTR_NULL(fconference);
 
 		for (auto mgr : members) {
-			size_t expected_call_logs = (!!client_reenter_conference && !network_drops && (mgr == marie.getCMgr())) ? 2 : 1;
+			size_t expected_call_logs =
+			    (!!client_reenter_conference && !network_drops && (mgr == marie.getCMgr())) ? 2 : 1;
 			const bctbx_list_t *call_logs = linphone_core_get_call_logs(mgr->lc);
 			BC_ASSERT_EQUAL(bctbx_list_size(call_logs), expected_call_logs, size_t, "%zu");
 
@@ -8348,8 +8339,8 @@ void create_conference_with_chat_base(LinphoneConferenceSecurityLevel security_l
 				           conference_address_str);
 				std::string msg_text = std::string("Last message of ") + Address::toCpp(mgr->identity)->toString() +
 				                       std::string(" in conference ") + Address::toCpp(confAddr)->toString();
-				LinphoneChatMessage *msg = ClientConference::sendTextMsg(cr, msg_text);
-
+				LinphoneChatMessage *msg = ClientConference::sendTextMsg(
+				    {focus, marie, pauline, michelle, laure, berthe}, cr, msg_text, false);
 				BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, michelle, laure, berthe}).wait([&msg] {
 					return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateNotDelivered);
 				}));
@@ -10955,10 +10946,7 @@ static void send_text_message_and_check(std::initializer_list<std::reference_wra
 				conferenceMgrChatHistorySizeMap[core.getCMgr()] = history_size;
 			}
 			stats sender_stats = sender_mgr->stat;
-			LinphoneChatMessage *msg = ClientConference::sendTextMsg(sender_chat_room, msg_text);
-
-			BC_ASSERT_TRUE(CoreManagerAssert(coreMgrs).wait(
-			    [&msg] { return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered); }));
+			LinphoneChatMessage *msg = ClientConference::sendTextMsg(coreMgrs, sender_chat_room, msg_text, true);
 			linphone_chat_message_unref(msg);
 
 			BC_ASSERT_TRUE(CoreManagerAssert(coreMgrs).waitUntil(chrono::seconds(10), [&sender_mgr, &sender_stats] {

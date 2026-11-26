@@ -213,18 +213,45 @@ public:
 		return CoreManagerAssert({*this}).wait([varPtr, target] { return *varPtr >= target; });
 	}
 
-	static LinphoneChatMessage *sendTextMsg(LinphoneChatRoom *cr, const std::string text) {
+	static LinphoneChatMessage *sendTextMsg(std::initializer_list<std::reference_wrapper<CoreManager>> coreMgrs,
+	                                        LinphoneChatRoom *cr,
+	                                        const std::string text,
+	                                        bool check_sending) {
 		LinphoneChatMessage *msg = nullptr;
 		if (cr && !text.empty()) {
 			lInfo() << " Chat room " << LinphonePrivate::AbstractChatRoom::toCpp(cr)->getConferenceId()
 			        << " is sending message with text " << text;
 			msg = linphone_chat_room_create_message_from_utf8(cr, text.c_str());
 			BC_ASSERT_PTR_NOT_NULL(msg);
-			LinphoneChatMessageCbs *cbs = linphone_factory_create_chat_message_cbs(linphone_factory_get());
-			linphone_chat_message_cbs_set_msg_state_changed(cbs, liblinphone_tester_chat_message_msg_state_changed);
-			linphone_chat_message_add_callbacks(msg, cbs);
-			linphone_chat_message_cbs_unref(cbs);
-			linphone_chat_message_send(msg);
+			if (msg) {
+				LinphoneCore *coreCr = linphone_chat_room_get_core(cr);
+				LinphoneCoreManager *managerCr = get_manager(coreCr);
+				stats initialCoreStats = managerCr->stat;
+				LinphoneChatMessageCbs *cbs = linphone_factory_create_chat_message_cbs(linphone_factory_get());
+				linphone_chat_message_cbs_set_msg_state_changed(cbs, liblinphone_tester_chat_message_msg_state_changed);
+				linphone_chat_message_add_callbacks(msg, cbs);
+				linphone_chat_message_cbs_unref(cbs);
+				linphone_chat_message_send(msg);
+				if (check_sending) {
+					bctbx_list_t *coresList = NULL;
+					for (CoreManager &core : coreMgrs) {
+						LinphoneCore *c_core = core.getCore().getCCore();
+						coresList = bctbx_list_append(coresList, c_core);
+					}
+					// For encrypted messages, the LIME server response may take a long time.
+					// It has been empirically observed up to 40s. Keep 20s leeway to avoid false negatives.
+					BC_ASSERT_TRUE(wait_for_list(coresList, &managerCr->stat.number_of_LinphoneMessageInProgress,
+					                             initialCoreStats.number_of_LinphoneMessageInProgress + 1, 60000));
+					BC_ASSERT_TRUE(CoreManagerAssert(coreMgrs).waitUntil(
+					    std::chrono::milliseconds(liblinphone_tester_sip_timeout), [&msg] {
+						    return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
+					    }));
+					BC_ASSERT_TRUE(wait_for_list(coresList, &managerCr->stat.number_of_LinphoneMessageSent,
+					                             initialCoreStats.number_of_LinphoneMessageSent + 1,
+					                             liblinphone_tester_sip_timeout));
+					bctbx_list_free(coresList);
+				}
+			}
 		}
 		return msg;
 	}
@@ -255,7 +282,7 @@ public:
 	                  const LinphonePrivate::Address factoryUri,
 	                  const std::vector<lime::CurveId> &algoList)
 	    : ConfCoreManager(rc,
-	                      [this, factoryUri, algoList](bool initialRun) {
+		                  [this, factoryUri, algoList](bool initialRun) {
 		                      configureCoreForConference(factoryUri);
 		                      linphone_core_enable_send_message_after_notify(getLc(), FALSE);
 		                      linphone_core_set_message_sending_delay(getLc(), 2);
