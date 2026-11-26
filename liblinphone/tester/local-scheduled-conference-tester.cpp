@@ -99,12 +99,12 @@ static void conference_with_media_lost_base(bool_t server_drops) {
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> participantList;
 		participantList.insert(
 		    std::make_pair(laure.getCMgr(), add_participant_info_to_list(&participants_info, laure.getCMgr()->identity,
-		                                                                 LinphoneParticipantRoleSpeaker, -1)));
+			                                                             LinphoneParticipantRoleSpeaker, -1)));
 
 		LinphoneConferenceSecurityLevel security_level = LinphoneConferenceSecurityLevelNone;
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, FALSE, NULL);
+			                            description, TRUE, security_level, TRUE, FALSE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -306,7 +306,7 @@ static void conference_with_server_no_rtp_timeout() {
 		bool_t enable_chat = TRUE;
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, enable_chat, NULL);
+			                            description, TRUE, security_level, TRUE, enable_chat, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -586,20 +586,20 @@ static void alone_in_conference_with_chat_exits_enter() {
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> participantList;
 		participantList.insert(
 		    std::make_pair(laure.getCMgr(), add_participant_info_to_list(&participants_info, laure.getCMgr()->identity,
-		                                                                 LinphoneParticipantRoleListener, -1)));
+			                                                             LinphoneParticipantRoleListener, -1)));
 		participantList.insert(std::make_pair(
 		    pauline.getCMgr(), add_participant_info_to_list(&participants_info, pauline.getCMgr()->identity,
-		                                                    LinphoneParticipantRoleSpeaker, -1)));
+			                                                LinphoneParticipantRoleSpeaker, -1)));
 		participantList.insert(std::make_pair(
 		    michelle.getCMgr(), add_participant_info_to_list(&participants_info, michelle.getCMgr()->identity,
-		                                                     LinphoneParticipantRoleListener, -1)));
+			                                                 LinphoneParticipantRoleListener, -1)));
 		participantList.insert(std::make_pair(
 		    berthe.getCMgr(), add_participant_info_to_list(&participants_info, berthe.getCMgr()->identity,
-		                                                   LinphoneParticipantRoleSpeaker, -1)));
+			                                               LinphoneParticipantRoleSpeaker, -1)));
 
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, LinphoneConferenceSecurityLevelNone, TRUE, TRUE, NULL);
+			                            description, TRUE, LinphoneConferenceSecurityLevelNone, TRUE, TRUE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -636,14 +636,8 @@ static void alone_in_conference_with_chat_exits_enter() {
 			if (pauline_chat_room) {
 				std::string msg_text =
 				    std::string("Secret message to conference ") + Address::toCpp(confAddr)->toString();
-				LinphoneChatMessage *msg = ClientConference::sendTextMsg(pauline_chat_room, msg_text);
-
-				BC_ASSERT_TRUE(wait_for_list(coresList, &pauline.getStats().number_of_LinphoneMessageSent, 1,
-				                             liblinphone_tester_sip_timeout));
-
-				BC_ASSERT_TRUE(CoreManagerAssert({focus, pauline, pauline, michelle, laure, berthe}).wait([&msg] {
-					return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-				}));
+				LinphoneChatMessage *msg = ClientConference::sendTextMsg(
+				    {focus, pauline, pauline, michelle, laure, berthe}, pauline_chat_room, msg_text, true);
 				linphone_chat_message_unref(msg);
 			}
 		}
@@ -711,11 +705,8 @@ static void alone_in_conference_with_chat_exits_enter() {
 			if (marie_chat_room) {
 				stats marie_stat = marie.getStats();
 				std::string msg_text = std::string("Now we're all here");
-				LinphoneChatMessage *msg = ClientConference::sendTextMsg(marie_chat_room, msg_text);
-
-				BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, michelle, laure, berthe}).wait([&msg] {
-					return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-				}));
+				LinphoneChatMessage *msg = ClientConference::sendTextMsg(
+				    {focus, marie, pauline, michelle, laure, berthe}, marie_chat_room, msg_text, true);
 				linphone_chat_message_unref(msg);
 
 				BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneMessageSent,
@@ -740,11 +731,8 @@ static void alone_in_conference_with_chat_exits_enter() {
 			BC_ASSERT_PTR_NOT_NULL(pauline_chat_room);
 			if (pauline_chat_room) {
 				std::string msg_text2("Yeah. We made it");
-				LinphoneChatMessage *msg = ClientConference::sendTextMsg(pauline_chat_room, msg_text2);
-
-				BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline, michelle, laure, berthe}).wait([&msg] {
-					return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-				}));
+				LinphoneChatMessage *msg = ClientConference::sendTextMsg(
+				    {focus, marie, pauline, michelle, laure, berthe}, pauline_chat_room, msg_text2, true);
 				linphone_chat_message_unref(msg);
 
 				BC_ASSERT_TRUE(wait_for_list(coresList, &pauline.getStats().number_of_LinphoneMessageSent, 1,
@@ -984,20 +972,20 @@ static void conference_with_participants_late_except_one() {
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> participantList;
 		participantList.insert(
 		    std::make_pair(laure.getCMgr(), add_participant_info_to_list(&participants_info, laure.getCMgr()->identity,
-		                                                                 LinphoneParticipantRoleListener, -1)));
+			                                                             LinphoneParticipantRoleListener, -1)));
 		participantList.insert(std::make_pair(
 		    pauline.getCMgr(), add_participant_info_to_list(&participants_info, pauline.getCMgr()->identity,
-		                                                    LinphoneParticipantRoleSpeaker, -1)));
+			                                                LinphoneParticipantRoleSpeaker, -1)));
 		participantList.insert(std::make_pair(
 		    michelle.getCMgr(), add_participant_info_to_list(&participants_info, michelle.getCMgr()->identity,
-		                                                     LinphoneParticipantRoleListener, -1)));
+			                                                 LinphoneParticipantRoleListener, -1)));
 		participantList.insert(std::make_pair(
 		    berthe.getCMgr(), add_participant_info_to_list(&participants_info, berthe.getCMgr()->identity,
-		                                                   LinphoneParticipantRoleSpeaker, -1)));
+			                                               LinphoneParticipantRoleSpeaker, -1)));
 
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, LinphoneConferenceSecurityLevelNone, TRUE, FALSE, NULL);
+			                            description, TRUE, LinphoneConferenceSecurityLevelNone, TRUE, FALSE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -1876,7 +1864,7 @@ static void create_srtp_conference_with_encryption_mandatory_and_call_update_on_
 				linphone_core_set_media_encryption_mandatory(mgr->lc, TRUE);
 				participantList.insert(
 				    std::make_pair(mgr, add_participant_info_to_list(&participants_info, mgr->identity,
-				                                                     LinphoneParticipantRoleSpeaker, -1)));
+					                                                 LinphoneParticipantRoleSpeaker, -1)));
 				LinphoneCoreCbs *cbs = linphone_factory_create_core_cbs(linphone_factory_get());
 				linphone_core_cbs_set_call_state_changed(cbs, connected_conference_call_state_changed);
 				linphone_core_add_callbacks(mgr->lc, cbs);
@@ -1910,7 +1898,7 @@ static void create_srtp_conference_with_encryption_mandatory_and_call_update_on_
 		bool_t enable_chat = TRUE;
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, enable_chat, NULL);
+			                            description, TRUE, security_level, TRUE, enable_chat, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -2232,12 +2220,12 @@ static void create_simple_conference_with_chat_server_changing_gruu() {
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> participantList;
 		participantList.insert(std::make_pair(
 		    pauline.getCMgr(), add_participant_info_to_list(&participants_info, pauline.getCMgr()->identity,
-		                                                    LinphoneParticipantRoleSpeaker, -1)));
+			                                                LinphoneParticipantRoleSpeaker, -1)));
 
 		LinphoneConferenceSecurityLevel security_level = LinphoneConferenceSecurityLevelNone;
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, TRUE, NULL);
+			                            description, TRUE, security_level, TRUE, TRUE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -2452,12 +2440,12 @@ static void participant_joins_simple_conference_with_screen_sharing() {
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> participantList;
 		participantList.insert(std::make_pair(
 		    pauline.getCMgr(), add_participant_info_to_list(&participants_info, pauline.getCMgr()->identity,
-		                                                    LinphoneParticipantRoleSpeaker, -1)));
+			                                                LinphoneParticipantRoleSpeaker, -1)));
 
 		LinphoneConferenceSecurityLevel security_level = LinphoneConferenceSecurityLevelNone;
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, FALSE, NULL);
+			                            description, TRUE, security_level, TRUE, FALSE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -2582,8 +2570,8 @@ static void participant_joins_simple_conference_with_screen_sharing() {
 			} else {
 				BC_ASSERT_TRUE(
 				    wait_for_list(coresList, &mgr->stat.number_of_participant_devices_media_capability_changed,
-				                  mgr_stat.number_of_participant_devices_media_capability_changed + nb_reinvites,
-				                  liblinphone_tester_sip_timeout));
+					              mgr_stat.number_of_participant_devices_media_capability_changed + nb_reinvites,
+					              liblinphone_tester_sip_timeout));
 			}
 
 			if (mgr_call) {
@@ -2629,11 +2617,11 @@ static void participant_joins_simple_conference_with_screen_sharing() {
 					        screen_sharing_ok &=
 					            (((mgr == members.front()) || (mgr == focus.getCMgr())) && is_screen_sharing)
 					                ? video_available
-					                : !video_available;
+									: !video_available;
 					        LinphoneParticipant *participant =
 					            linphone_conference_is_me(conference, device_address)
-					                ? linphone_conference_get_me(conference)
-					                : linphone_conference_find_participant(conference, device_address);
+							        ? linphone_conference_get_me(conference)
+							        : linphone_conference_find_participant(conference, device_address);
 					        screen_sharing_ok &=
 					            (linphone_participant_device_screen_sharing_enabled(d) == is_screen_sharing);
 					        if (is_screen_sharing) {
@@ -2744,15 +2732,15 @@ static void participant_joins_simple_conference_with_screen_sharing() {
 		                             liblinphone_tester_sip_timeout));
 		BC_ASSERT_TRUE(
 		    wait_for_list(coresList, &focus.getStats().number_of_LinphoneSubscriptionTerminated,
-		                  focus_stat.number_of_LinphoneSubscriptionTerminated + static_cast<int>(focus_calls_nb),
-		                  liblinphone_tester_sip_timeout));
+			              focus_stat.number_of_LinphoneSubscriptionTerminated + static_cast<int>(focus_calls_nb),
+			              liblinphone_tester_sip_timeout));
 		BC_ASSERT_TRUE(wait_for_list(coresList, &focus.getStats().number_of_participants_removed,
 		                             focus_stat.number_of_participants_removed + static_cast<int>(focus_calls_nb),
 		                             liblinphone_tester_sip_timeout));
 		BC_ASSERT_TRUE(
 		    wait_for_list(coresList, &focus.getStats().number_of_participant_devices_removed,
-		                  focus_stat.number_of_participant_devices_removed + static_cast<int>(focus_calls_nb),
-		                  liblinphone_tester_sip_timeout));
+			              focus_stat.number_of_participant_devices_removed + static_cast<int>(focus_calls_nb),
+			              liblinphone_tester_sip_timeout));
 
 		for (auto mgr : {focus.getCMgr()}) {
 			LinphoneConference *pconference = linphone_core_search_conference_2(mgr->lc, confAddr);
@@ -2882,21 +2870,21 @@ static void conference_with_screen_sharing_enabled_since_the_start() {
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> participantList;
 		participantList.insert(
 		    std::make_pair(laure.getCMgr(), add_participant_info_to_list(&participants_info, laure.getCMgr()->identity,
-		                                                                 LinphoneParticipantRoleSpeaker, -1)));
+			                                                             LinphoneParticipantRoleSpeaker, -1)));
 		participantList.insert(std::make_pair(
 		    pauline.getCMgr(), add_participant_info_to_list(&participants_info, pauline.getCMgr()->identity,
-		                                                    LinphoneParticipantRoleListener, -1)));
+			                                                LinphoneParticipantRoleListener, -1)));
 		participantList.insert(std::make_pair(
 		    michelle.getCMgr(), add_participant_info_to_list(&participants_info, michelle.getCMgr()->identity,
-		                                                     LinphoneParticipantRoleListener, -1)));
+			                                                 LinphoneParticipantRoleListener, -1)));
 		participantList.insert(std::make_pair(
 		    berthe.getCMgr(), add_participant_info_to_list(&participants_info, berthe.getCMgr()->identity,
-		                                                   LinphoneParticipantRoleListener, -1)));
+			                                               LinphoneParticipantRoleListener, -1)));
 
 		LinphoneConferenceSecurityLevel security_level = LinphoneConferenceSecurityLevelNone;
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, FALSE, NULL);
+			                            description, TRUE, security_level, TRUE, FALSE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -2970,8 +2958,8 @@ static void conference_with_screen_sharing_enabled_since_the_start() {
 					        }
 					        LinphoneParticipant *participant =
 					            linphone_conference_is_me(conference, device_address)
-					                ? linphone_conference_get_me(conference)
-					                : linphone_conference_find_participant(conference, device_address);
+							        ? linphone_conference_get_me(conference)
+							        : linphone_conference_find_participant(conference, device_address);
 					        screen_sharing_ok &= (linphone_participant_device_screen_sharing_enabled(d) == is_laure);
 					        if (is_laure) {
 						        screen_sharing_ok &= (d == screen_sharing_device);
@@ -3266,21 +3254,21 @@ static void conference_with_two_participant_having_screen_sharing_enabled_since_
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> participantList;
 		participantList.insert(
 		    std::make_pair(laure.getCMgr(), add_participant_info_to_list(&participants_info, laure.getCMgr()->identity,
-		                                                                 LinphoneParticipantRoleSpeaker, -1)));
+			                                                             LinphoneParticipantRoleSpeaker, -1)));
 		participantList.insert(std::make_pair(
 		    pauline.getCMgr(), add_participant_info_to_list(&participants_info, pauline.getCMgr()->identity,
-		                                                    LinphoneParticipantRoleSpeaker, -1)));
+			                                                LinphoneParticipantRoleSpeaker, -1)));
 		participantList.insert(std::make_pair(
 		    michelle.getCMgr(), add_participant_info_to_list(&participants_info, michelle.getCMgr()->identity,
-		                                                     LinphoneParticipantRoleListener, -1)));
+			                                                 LinphoneParticipantRoleListener, -1)));
 		participantList.insert(std::make_pair(
 		    berthe.getCMgr(), add_participant_info_to_list(&participants_info, berthe.getCMgr()->identity,
-		                                                   LinphoneParticipantRoleListener, -1)));
+			                                               LinphoneParticipantRoleListener, -1)));
 
 		LinphoneConferenceSecurityLevel security_level = LinphoneConferenceSecurityLevelNone;
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, FALSE, NULL);
+			                            description, TRUE, security_level, TRUE, FALSE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -3351,8 +3339,8 @@ static void conference_with_two_participant_having_screen_sharing_enabled_since_
 					            linphone_address_weak_equal(device_address, pauline.getCMgr()->identity);
 					        LinphoneParticipant *participant =
 					            linphone_conference_is_me(conference, device_address)
-					                ? linphone_conference_get_me(conference)
-					                : linphone_conference_find_participant(conference, device_address);
+							        ? linphone_conference_get_me(conference)
+							        : linphone_conference_find_participant(conference, device_address);
 					        bool_t is_screen_sharing = linphone_participant_device_screen_sharing_enabled(d);
 					        if (!is_laure && !is_pauline) {
 						        // Either Laure or Pauline is screen sharing
@@ -3390,12 +3378,12 @@ static void conference_with_two_participant_having_screen_sharing_enabled_since_
 				    linphone_conference_get_screen_sharing_participant_device(conference);
 				BC_ASSERT_TRUE(
 				    linphone_address_equal(linphone_participant_device_get_address(client_screen_sharing_device),
-				                           screen_sharing_device_address));
+					                       screen_sharing_device_address));
 				LinphoneParticipant *client_screen_sharing_participant =
 				    linphone_conference_get_screen_sharing_participant(conference);
 				BC_ASSERT_TRUE(
 				    linphone_address_weak_equal(linphone_participant_get_address(client_screen_sharing_participant),
-				                                screen_sharing_device_address));
+					                            screen_sharing_device_address));
 			}
 		}
 
@@ -3626,21 +3614,21 @@ static void conference_with_screen_sharing_participant_only() {
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> participantList;
 		participantList.insert(
 		    std::make_pair(laure.getCMgr(), add_participant_info_to_list(&participants_info, laure.getCMgr()->identity,
-		                                                                 LinphoneParticipantRoleSpeaker, -1)));
+			                                                             LinphoneParticipantRoleSpeaker, -1)));
 		participantList.insert(std::make_pair(
 		    pauline.getCMgr(), add_participant_info_to_list(&participants_info, pauline.getCMgr()->identity,
-		                                                    LinphoneParticipantRoleListener, -1)));
+			                                                LinphoneParticipantRoleListener, -1)));
 		participantList.insert(std::make_pair(
 		    michelle.getCMgr(), add_participant_info_to_list(&participants_info, michelle.getCMgr()->identity,
-		                                                     LinphoneParticipantRoleListener, -1)));
+			                                                 LinphoneParticipantRoleListener, -1)));
 		participantList.insert(std::make_pair(
 		    berthe.getCMgr(), add_participant_info_to_list(&participants_info, berthe.getCMgr()->identity,
-		                                                   LinphoneParticipantRoleListener, -1)));
+			                                               LinphoneParticipantRoleListener, -1)));
 
 		LinphoneConferenceSecurityLevel security_level = LinphoneConferenceSecurityLevelNone;
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, FALSE, NULL);
+			                            description, TRUE, security_level, TRUE, FALSE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -3705,8 +3693,8 @@ static void conference_with_screen_sharing_participant_only() {
 					        bool_t is_marie = linphone_address_weak_equal(device_address, marie.getCMgr()->identity);
 					        LinphoneParticipant *participant =
 					            linphone_conference_is_me(conference, device_address)
-					                ? linphone_conference_get_me(conference)
-					                : linphone_conference_find_participant(conference, device_address);
+							        ? linphone_conference_get_me(conference)
+							        : linphone_conference_find_participant(conference, device_address);
 					        screen_sharing_ok &= (linphone_participant_device_screen_sharing_enabled(d) == is_marie);
 					        if (is_marie) {
 						        screen_sharing_ok &= (d == screen_sharing_device);
@@ -3991,17 +3979,17 @@ void create_conference_with_recvonly_participant(void) {
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> participantList;
 		participantList.insert(
 		    std::make_pair(laure.getCMgr(), add_participant_info_to_list(&participants_info, laure.getCMgr()->identity,
-		                                                                 LinphoneParticipantRoleSpeaker, -1)));
+			                                                             LinphoneParticipantRoleSpeaker, -1)));
 		participantList.insert(std::make_pair(
 		    pauline.getCMgr(), add_participant_info_to_list(&participants_info, pauline.getCMgr()->identity,
-		                                                    LinphoneParticipantRoleSpeaker, -1)));
+			                                                LinphoneParticipantRoleSpeaker, -1)));
 		participantList.insert(
 		    std::make_pair(marie.getCMgr(), add_participant_info_to_list(&participants_info, marie.getCMgr()->identity,
-		                                                                 LinphoneParticipantRoleSpeaker, -1)));
+			                                                             LinphoneParticipantRoleSpeaker, -1)));
 
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, FALSE, NULL);
+			                            description, TRUE, security_level, TRUE, FALSE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("<unknown>");
 
@@ -4288,7 +4276,7 @@ void create_conference_with_recvonly_participant(void) {
 									    (LinphoneParticipantDevice *)bctbx_list_get_data(itd);
 									LinphoneMediaDirection expected_video_direction =
 									    linphone_address_weak_equal(linphone_participant_device_get_address(d),
-									                                paulineAddr.toC())
+										                            paulineAddr.toC())
 									        ? new_video_direction
 									        : LinphoneMediaDirectionSendRecv;
 									if (enable == TRUE) {
@@ -4452,13 +4440,13 @@ void create_conference_with_recvonly_participant(void) {
 					                             liblinphone_tester_sip_timeout));
 					BC_ASSERT_TRUE(
 					    wait_for_list(coresList, &pauline.getStats().number_of_LinphoneCallStreamsRunning,
-					                  (pauline_stat3.number_of_LinphoneCallStreamsRunning + pauline_streams_running),
-					                  liblinphone_tester_sip_timeout));
+						              (pauline_stat3.number_of_LinphoneCallStreamsRunning + pauline_streams_running),
+						              liblinphone_tester_sip_timeout));
 					// 2 streams running for Pauline and one for each participant
 					BC_ASSERT_TRUE(
 					    wait_for_list(coresList, &focus.getStats().number_of_LinphoneCallStreamsRunning,
-					                  focus_stat3.number_of_LinphoneCallStreamsRunning + focus_streams_running,
-					                  liblinphone_tester_sip_timeout));
+						              focus_stat3.number_of_LinphoneCallStreamsRunning + focus_streams_running,
+						              liblinphone_tester_sip_timeout));
 
 					BC_ASSERT_TRUE(wait_for_list(coresList, &focus.getStats().number_of_participant_devices_present,
 					                             focus_stat3.number_of_participant_devices_present + 1,
@@ -4475,8 +4463,8 @@ void create_conference_with_recvonly_participant(void) {
 
 					BC_ASSERT_TRUE(
 					    wait_for_list(coresList, &laure.getStats().number_of_LinphoneCallStreamsRunning,
-					                  laure_stat3.number_of_LinphoneCallStreamsRunning + participant_streams_running,
-					                  liblinphone_tester_sip_timeout));
+						              laure_stat3.number_of_LinphoneCallStreamsRunning + participant_streams_running,
+						              liblinphone_tester_sip_timeout));
 
 					BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_participant_devices_present,
 					                             marie_stat3.number_of_participant_devices_present + 1,
@@ -4489,8 +4477,8 @@ void create_conference_with_recvonly_participant(void) {
 
 					BC_ASSERT_TRUE(
 					    wait_for_list(coresList, &marie.getStats().number_of_LinphoneCallStreamsRunning,
-					                  marie_stat3.number_of_LinphoneCallStreamsRunning + participant_streams_running,
-					                  liblinphone_tester_sip_timeout));
+						              marie_stat3.number_of_LinphoneCallStreamsRunning + participant_streams_running,
+						              liblinphone_tester_sip_timeout));
 
 					if (pauline_call) {
 						const LinphoneCallParams *call_cparams = linphone_call_get_current_params(pauline_call);
@@ -4764,11 +4752,11 @@ static void create_conference_with_codec_mismatch_base(bool_t organizer_codec_mi
 		}
 		participantList.insert(
 		    std::make_pair(marie.getCMgr(), add_participant_info_to_list(&participants_info, marie.getCMgr()->identity,
-		                                                                 LinphoneParticipantRoleListener, -1)));
+			                                                             LinphoneParticipantRoleListener, -1)));
 
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, FALSE, NULL);
+			                            description, TRUE, security_level, TRUE, FALSE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -4961,8 +4949,8 @@ static void create_conference_with_codec_mismatch_base(bool_t organizer_codec_mi
 		                             liblinphone_tester_sip_timeout));
 		BC_ASSERT_TRUE(
 		    wait_for_list(coresList, &focus.getStats().number_of_participant_devices_removed,
-		                  focus_stat.number_of_participant_devices_removed + static_cast<int>(members.size()),
-		                  liblinphone_tester_sip_timeout));
+			              focus_stat.number_of_participant_devices_removed + static_cast<int>(members.size()),
+			              liblinphone_tester_sip_timeout));
 
 		BC_ASSERT_TRUE(wait_for_list(coresList, &focus.getStats().number_of_LinphoneCallEnd,
 		                             focus_stat.number_of_LinphoneCallEnd + static_cast<int>(members.size()),
@@ -5079,10 +5067,10 @@ static void create_conference_with_server_restart_base(bool_t organizer_first) {
 		}
 		participantList.insert(
 		    std::make_pair(marie.getCMgr(), add_participant_info_to_list(&participants_info, marie.getCMgr()->identity,
-		                                                                 LinphoneParticipantRoleSpeaker, -1)));
+			                                                             LinphoneParticipantRoleSpeaker, -1)));
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, FALSE, NULL);
+			                            description, TRUE, security_level, TRUE, FALSE, NULL);
 
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
@@ -5393,7 +5381,7 @@ static void create_simple_conference_with_participant_no_label_base(LinphoneConf
 		}
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, FALSE, NULL);
+			                            description, TRUE, security_level, TRUE, FALSE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -5635,7 +5623,7 @@ static void create_simple_conference_with_update_deferred() {
 		}
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, FALSE, NULL);
+			                            description, TRUE, security_level, TRUE, FALSE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -6110,7 +6098,7 @@ static void create_scheduled_conference_and_chatroom_using_the_same_address() {
 		}
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, FALSE, NULL);
+			                            description, TRUE, security_level, TRUE, FALSE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -6326,20 +6314,20 @@ static void create_conference_with_chat_client_enters_conference() {
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> participantList;
 		participantList.insert(
 		    std::make_pair(laure.getCMgr(), add_participant_info_to_list(&participants_info, laure.getCMgr()->identity,
-		                                                                 LinphoneParticipantRoleListener, -1)));
+			                                                             LinphoneParticipantRoleListener, -1)));
 		participantList.insert(std::make_pair(
 		    pauline.getCMgr(), add_participant_info_to_list(&participants_info, pauline.getCMgr()->identity,
-		                                                    LinphoneParticipantRoleSpeaker, -1)));
+			                                                LinphoneParticipantRoleSpeaker, -1)));
 		participantList.insert(std::make_pair(
 		    michelle.getCMgr(), add_participant_info_to_list(&participants_info, michelle.getCMgr()->identity,
-		                                                     LinphoneParticipantRoleListener, -1)));
+			                                                 LinphoneParticipantRoleListener, -1)));
 		participantList.insert(std::make_pair(
 		    berthe.getCMgr(), add_participant_info_to_list(&participants_info, berthe.getCMgr()->identity,
-		                                                   LinphoneParticipantRoleSpeaker, -1)));
+			                                               LinphoneParticipantRoleSpeaker, -1)));
 
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, TRUE, NULL);
+			                            description, TRUE, security_level, TRUE, TRUE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -6557,7 +6545,7 @@ static void rejoining_conference_after_expiration_before_cleanup() {
 		LinphoneConferenceSecurityLevel security_level = LinphoneConferenceSecurityLevelNone;
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, enable_video, FALSE, NULL);
+			                            description, TRUE, security_level, enable_video, FALSE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		// Chat room creation to send ICS
 		BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneChatRoomStateCreated, 2,
@@ -6841,7 +6829,7 @@ static void conference_with_participant_dialing_in_outside_valid_time_slot(
 		LinphoneConferenceSecurityLevel security_level = LinphoneConferenceSecurityLevelNone;
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, enable_video, !!enable_chat, NULL);
+			                            description, TRUE, security_level, enable_video, !!enable_chat, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		// Chat room creation to send ICS
 		BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneChatRoomStateCreated, 2,
@@ -7150,7 +7138,7 @@ static void uninvited_participant_rejoins() {
 		}
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, FALSE, NULL);
+			                            description, TRUE, security_level, TRUE, FALSE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 
 		// Chat room creation to send ICS
@@ -7222,7 +7210,7 @@ static void uninvited_participant_rejoins() {
 		members.push_back(berthe.getCMgr());
 		participantList.insert(std::make_pair(
 		    berthe.getCMgr(), add_participant_info_to_list(&participants_info, berthe.getCMgr()->identity,
-		                                                   LinphoneParticipantRoleListener, 0)));
+			                                               LinphoneParticipantRoleListener, 0)));
 
 		std::list<std::pair<LinphoneCoreManager *, stats>> one_member_stats_list{
 		    std::make_pair(berthe.getCMgr(), berthe.getStats())};
@@ -7426,7 +7414,7 @@ static void rejoining_conference_after_end(int cleanup_period, bool_t enable_cha
 		}
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, enable_chat, NULL);
+			                            description, TRUE, security_level, TRUE, enable_chat, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -7771,14 +7759,14 @@ static void create_simple_conference_in_sfu_payload_mode() {
 
 		participantList.insert(std::make_pair(
 		    pauline.getCMgr(), add_participant_info_to_list(&participants_info, pauline.getCMgr()->identity,
-		                                                    LinphoneParticipantRoleSpeaker, -1)));
+			                                                LinphoneParticipantRoleSpeaker, -1)));
 		participantList.insert(
 		    std::make_pair(marie.getCMgr(), add_participant_info_to_list(&participants_info, marie.getCMgr()->identity,
-		                                                                 LinphoneParticipantRoleSpeaker, -1)));
+			                                                             LinphoneParticipantRoleSpeaker, -1)));
 
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, LinphoneConferenceSecurityLevelNone, TRUE, FALSE, NULL);
+			                            description, TRUE, LinphoneConferenceSecurityLevelNone, TRUE, FALSE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -8101,7 +8089,7 @@ static void failure_in_creating_end_to_end_encrypted_conference_ekt_plugin_missi
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> participantList;
 		participantList.insert(std::make_pair(
 		    pauline.getCMgr(), add_participant_info_to_list(&participants_info, pauline.getCMgr()->identity,
-		                                                    LinphoneParticipantRoleSpeaker, -1)));
+			                                                LinphoneParticipantRoleSpeaker, -1)));
 
 		std::vector<stats> participant_stats;
 		for (const auto &[mgr, participant_info] : participantList) {
@@ -8254,23 +8242,23 @@ static void create_conference_with_chat_with_server_restarted_before_conference_
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> participantList;
 		participantList.insert(
 		    std::make_pair(laure.getCMgr(), add_participant_info_to_list(&participants_info, laure.getCMgr()->identity,
-		                                                                 LinphoneParticipantRoleSpeaker, -1)));
+			                                                             LinphoneParticipantRoleSpeaker, -1)));
 		participantList.insert(std::make_pair(
 		    pauline.getCMgr(), add_participant_info_to_list(&participants_info, pauline.getCMgr()->identity,
-		                                                    LinphoneParticipantRoleListener, -1)));
+			                                                LinphoneParticipantRoleListener, -1)));
 		participantList.insert(std::make_pair(
 		    michelle.getCMgr(), add_participant_info_to_list(&participants_info, michelle.getCMgr()->identity,
-		                                                     LinphoneParticipantRoleSpeaker, -1)));
+			                                                 LinphoneParticipantRoleSpeaker, -1)));
 		participantList.insert(std::make_pair(
 		    berthe.getCMgr(), add_participant_info_to_list(&participants_info, berthe.getCMgr()->identity,
-		                                                   LinphoneParticipantRoleListener, -1)));
+			                                               LinphoneParticipantRoleListener, -1)));
 		participantList.insert(
 		    std::make_pair(laure.getCMgr(), add_participant_info_to_list(&participants_info, laure.getCMgr()->identity,
-		                                                                 LinphoneParticipantRoleSpeaker, -1)));
+			                                                             LinphoneParticipantRoleSpeaker, -1)));
 
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, TRUE, NULL);
+			                            description, TRUE, security_level, TRUE, TRUE, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -8697,15 +8685,15 @@ static void conference_with_anonymous_participants_base(LinphoneConferenceLayout
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> participantList;
 		participantList.insert(std::make_pair(
 		    pauline.getCMgr(), add_participant_info_to_list(&participants_info, pauline.getCMgr()->identity,
-		                                                    LinphoneParticipantRoleSpeaker, -1)));
+			                                                LinphoneParticipantRoleSpeaker, -1)));
 		participantList.insert(std::make_pair(
 		    michelle.getCMgr(), add_participant_info_to_list(&participants_info, michelle.getCMgr()->identity,
-		                                                     LinphoneParticipantRoleSpeaker, -1)));
+			                                                 LinphoneParticipantRoleSpeaker, -1)));
 
 		LinphoneConferenceSecurityLevel security_level = LinphoneConferenceSecurityLevelNone;
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, enable_chat, NULL);
+			                            description, TRUE, security_level, TRUE, enable_chat, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -8748,12 +8736,12 @@ static void conference_with_anonymous_participants_base(LinphoneConferenceLayout
 		LinphoneAddress *berthe_identity = linphone_address_new(linphone_core_get_identity(berthe.getLc()));
 		participantList.insert(
 		    std::make_pair(berthe.getCMgr(), add_participant_info_to_list(&participants_info, berthe_identity,
-		                                                                  LinphoneParticipantRoleSpeaker, -1)));
+			                                                              LinphoneParticipantRoleSpeaker, -1)));
 		linphone_address_unref(berthe_identity);
 		LinphoneAddress *laure_identity = linphone_address_new(linphone_core_get_identity(laure.getLc()));
 		participantList.insert(
 		    std::make_pair(laure.getCMgr(), add_participant_info_to_list(&participants_info, laure_identity,
-		                                                                 LinphoneParticipantRoleSpeaker, -1)));
+			                                                             LinphoneParticipantRoleSpeaker, -1)));
 		linphone_address_unref(laure_identity);
 
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> memberList =
@@ -8835,17 +8823,9 @@ static void conference_with_anonymous_participants_base(LinphoneConferenceLayout
 				if (marie_chat_room) {
 					std::string msg_text =
 					    std::string("Hi everyone.\nThis is conference ") + Address::toCpp(confAddr)->toString();
-					LinphoneChatMessage *msg = ClientConference::sendTextMsg(marie_chat_room, msg_text);
-
-					BC_ASSERT_TRUE(
-					    CoreManagerAssert({focus, marie, pauline, michelle, laure, berthe, lise}).wait([&msg] {
-						    return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-					    }));
+					LinphoneChatMessage *msg = ClientConference::sendTextMsg(
+					    {focus, marie, pauline, michelle, laure, berthe, lise}, marie_chat_room, msg_text, true);
 					linphone_chat_message_unref(msg);
-
-					BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneMessageSent, 1,
-					                             liblinphone_tester_sip_timeout));
-
 					for (ClientConference &core : cores2) {
 						LinphoneAccount *account = linphone_core_get_default_account(core.getLc());
 						LinphoneAddress *deviceAddress =
@@ -8870,16 +8850,9 @@ static void conference_with_anonymous_participants_base(LinphoneConferenceLayout
 				BC_ASSERT_PTR_NOT_NULL(berthe_chat_room);
 				if (berthe_chat_room) {
 					std::string msg_text2("Hi Marie <3");
-					LinphoneChatMessage *msg = ClientConference::sendTextMsg(berthe_chat_room, msg_text2);
-
-					BC_ASSERT_TRUE(
-					    CoreManagerAssert({focus, marie, pauline, michelle, laure, berthe, lise}).wait([&msg] {
-						    return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateDelivered);
-					    }));
+					LinphoneChatMessage *msg = ClientConference::sendTextMsg(
+					    {focus, marie, pauline, michelle, laure, berthe, lise}, berthe_chat_room, msg_text2, true);
 					linphone_chat_message_unref(msg);
-
-					BC_ASSERT_TRUE(wait_for_list(coresList, &berthe.getStats().number_of_LinphoneMessageSent, 1,
-					                             liblinphone_tester_sip_timeout));
 
 					for (ClientConference &core : cores2) {
 						LinphoneAccount *account = linphone_core_get_default_account(core.getLc());
@@ -8980,17 +8953,17 @@ static void conference_with_anonymous_participants_base(LinphoneConferenceLayout
 			                             liblinphone_tester_sip_timeout));
 			BC_ASSERT_TRUE(
 			    wait_for_list(coresList, &berthe.getStats().number_of_LinphoneConferenceStateTerminationPending,
-			                  berthe_stat2.number_of_LinphoneConferenceStateTerminationPending + participant_call_ended,
-			                  liblinphone_tester_sip_timeout));
+				              berthe_stat2.number_of_LinphoneConferenceStateTerminationPending + participant_call_ended,
+				              liblinphone_tester_sip_timeout));
 			BC_ASSERT_TRUE(
 			    wait_for_list(coresList, &berthe.getStats().number_of_LinphoneConferenceStateTerminated,
-			                  berthe_stat2.number_of_LinphoneConferenceStateTerminated + participant_call_ended,
-			                  liblinphone_tester_sip_timeout));
+				              berthe_stat2.number_of_LinphoneConferenceStateTerminated + participant_call_ended,
+				              liblinphone_tester_sip_timeout));
 			if (!enable_chat) {
 				BC_ASSERT_TRUE(
 				    wait_for_list(coresList, &berthe.getStats().number_of_LinphoneConferenceStateDeleted,
-				                  berthe_stat2.number_of_LinphoneConferenceStateDeleted + participant_call_ended,
-				                  liblinphone_tester_sip_timeout));
+					              berthe_stat2.number_of_LinphoneConferenceStateDeleted + participant_call_ended,
+					              liblinphone_tester_sip_timeout));
 			}
 
 			LinphoneConference *pconference =
@@ -9004,7 +8977,7 @@ static void conference_with_anonymous_participants_base(LinphoneConferenceLayout
 			LinphoneAddress *lise_identity = linphone_address_new(linphone_core_get_identity(lise.getLc()));
 			participantList.insert(
 			    std::make_pair(lise.getCMgr(), add_participant_info_to_list(&participants_info, lise_identity,
-			                                                                LinphoneParticipantRoleSpeaker, -1)));
+				                                                            LinphoneParticipantRoleSpeaker, -1)));
 			linphone_address_unref(lise_identity);
 
 			// Lise and Berthe join the conference
@@ -9332,7 +9305,7 @@ static void conference_with_anonymous_participants_base(LinphoneConferenceLayout
 			LinphoneConferenceInfo *ref_info = linphone_conference_info_clone(focus_info);
 			bctbx_list_t *participants_info2 =
 			    bctbx_list_copy_with_data(linphone_conference_info_get_participant_infos(ref_info),
-			                              (bctbx_list_copy_func)linphone_participant_info_clone);
+				                          (bctbx_list_copy_func)linphone_participant_info_clone);
 			for (bctbx_list_t *it = participants_info2; it; it = bctbx_list_next(it)) {
 				LinphoneParticipantInfo *participant_info = (LinphoneParticipantInfo *)bctbx_list_get_data(it);
 				const LinphoneAddress *info_address = linphone_participant_info_get_address(participant_info);
@@ -9488,12 +9461,12 @@ static void client_changes_layout_in_conference_with_anonymous_participants_base
 		std::map<LinphoneCoreManager *, LinphoneParticipantInfo *> participantList;
 		participantList.insert(std::make_pair(
 		    pauline.getCMgr(), add_participant_info_to_list(&participants_info, pauline.getCMgr()->identity,
-		                                                    LinphoneParticipantRoleSpeaker, -1)));
+			                                                LinphoneParticipantRoleSpeaker, -1)));
 
 		bool_t enable_chat = TRUE;
 		LinphoneAddress *confAddr =
 		    create_conference_on_server(focus, marie, participantList, start_time, end_time, initialSubject,
-		                                description, TRUE, security_level, TRUE, enable_chat, NULL);
+			                            description, TRUE, security_level, TRUE, enable_chat, NULL);
 		BC_ASSERT_PTR_NOT_NULL(confAddr);
 		char *conference_address_str = (confAddr) ? linphone_address_as_string(confAddr) : ms_strdup("sip:");
 
@@ -9752,187 +9725,187 @@ static test_t local_conference_scheduled_conference_basic_tests[] = {
     TEST_NO_TAG("Call to inexisting conference address", LinphoneTest::call_to_inexisting_conference_address),
 #ifndef HAVE_EKT_SERVER_PLUGIN
     TEST_NO_TAG("Encrypted conference on server without e2e support",
-                LinphoneTest::encrypted_conference_on_server_without_e2e_support),
+	            LinphoneTest::encrypted_conference_on_server_without_e2e_support),
 #endif // HAVE_EKT_SERVER_PLUGIN
     TEST_NO_TAG("Conference with participants are late except for one",
-                LinphoneTest::conference_with_participants_late_except_one),
+	            LinphoneTest::conference_with_participants_late_except_one),
     TEST_NO_TAG("Create simple conference", LinphoneTest::create_simple_conference),
     TEST_NO_TAG("Create simple conference using DB conference scheduler",
-                LinphoneTest::create_simple_conference_db_conference_scheduler),
+	            LinphoneTest::create_simple_conference_db_conference_scheduler),
     TEST_NO_TAG("Create simple conference using DB conference scheduler with server restart",
-                LinphoneTest::create_simple_conference_db_conference_scheduler_server_restart),
+	            LinphoneTest::create_simple_conference_db_conference_scheduler_server_restart),
     TEST_NO_TAG("Schedule simple conference using DB conference scheduler",
-                LinphoneTest::schedule_simple_conference_db_conference_scheduler),
+	            LinphoneTest::schedule_simple_conference_db_conference_scheduler),
     TEST_NO_TAG("Create conference with only listeners and uninvited participant",
-                LinphoneTest::create_conference_with_only_listeners_and_uninvited_participant),
+	            LinphoneTest::create_conference_with_only_listeners_and_uninvited_participant),
     TEST_NO_TAG("Create conference with uninvited participant",
-                LinphoneTest::create_conference_with_uninvited_participant),
+	            LinphoneTest::create_conference_with_uninvited_participant),
     TEST_NO_TAG("Create simple conference with server restart",
-                LinphoneTest::create_simple_conference_with_server_restart),
+	            LinphoneTest::create_simple_conference_with_server_restart),
     TEST_NO_TAG("Create simple conference with client restart",
-                LinphoneTest::create_simple_conference_with_client_restart),
+	            LinphoneTest::create_simple_conference_with_client_restart),
     TEST_NO_TAG("Create conference with late participant addition",
-                LinphoneTest::create_conference_with_late_participant_addition),
+	            LinphoneTest::create_conference_with_late_participant_addition),
     TEST_NO_TAG("Organizer schedules 2 conferences", LinphoneTest::organizer_schedule_two_conferences),
     TEST_NO_TAG("Create simple point-to-point encrypted conference",
-                LinphoneTest::create_simple_point_to_point_encrypted_conference),
+	            LinphoneTest::create_simple_point_to_point_encrypted_conference),
     TEST_NO_TAG("Create conference starting immediately", LinphoneTest::create_conference_starting_immediately),
     TEST_NO_TAG("Create conference starting in the past", LinphoneTest::create_conference_starting_in_the_past),
     TEST_NO_TAG("Create conference with recvonly participant",
-                LinphoneTest::create_conference_with_recvonly_participant)};
+	            LinphoneTest::create_conference_with_recvonly_participant)};
 
 static test_t local_conference_scheduled_conference_media_problem_tests[] = {
     TEST_NO_TAG("Create conference on unresponsive server", LinphoneTest::create_conference_on_unresponsive_server),
     TEST_NO_TAG("Conference with media lost on the client side",
-                LinphoneTest::conference_with_media_lost_on_the_client_side),
+	            LinphoneTest::conference_with_media_lost_on_the_client_side),
     TEST_NO_TAG("Conference with media lost on the server side",
-                LinphoneTest::conference_with_media_lost_on_the_server_side),
+	            LinphoneTest::conference_with_media_lost_on_the_server_side),
     TEST_ONE_TAG("Conference with server no RTP timeout",
-                 LinphoneTest::conference_with_server_no_rtp_timeout,
-                 "LeaksMemory"), /* due to Core restart */
+	             LinphoneTest::conference_with_server_no_rtp_timeout,
+	             "LeaksMemory"), /* due to Core restart */
     TEST_NO_TAG("Create conference with participant codec mismatch",
-                LinphoneTest::create_conference_with_participant_codec_mismatch),
+	            LinphoneTest::create_conference_with_participant_codec_mismatch),
     TEST_NO_TAG("Create conference with organizer codec mismatch",
-                LinphoneTest::create_conference_with_organizer_codec_mismatch)};
+	            LinphoneTest::create_conference_with_organizer_codec_mismatch)};
 
 static test_t local_conference_scheduled_conference_advanced_tests[] = {
     TEST_NO_TAG("Create simple SRTP conference", LinphoneTest::create_simple_srtp_conference),
     TEST_NO_TAG("Create SRTP conference with encryption mandatory and call update on connection",
-                LinphoneTest::create_srtp_conference_with_encryption_mandatory_and_call_update_on_connection),
+	            LinphoneTest::create_srtp_conference_with_encryption_mandatory_and_call_update_on_connection),
     TEST_NO_TAG("Create simple ZRTP conference", LinphoneTest::create_simple_zrtp_conference),
     TEST_NO_TAG("Create simple DTLS conference", LinphoneTest::create_simple_dtls_conference),
     TEST_NO_TAG("Create conference with server restart (participant first)",
-                LinphoneTest::create_conference_with_server_restart_participant_first),
+	            LinphoneTest::create_conference_with_server_restart_participant_first),
     TEST_NO_TAG("Create conference with server restart (organizer first)",
-                LinphoneTest::create_conference_with_server_restart_organizer_first),
+	            LinphoneTest::create_conference_with_server_restart_organizer_first),
     TEST_NO_TAG("Create simple conference with update deferred",
-                LinphoneTest::create_simple_conference_with_update_deferred),
+	            LinphoneTest::create_simple_conference_with_update_deferred),
     TEST_NO_TAG("Create simple conference with participant with no labels (Grid layout)",
-                LinphoneTest::create_simple_conference_with_participant_no_label_grid),
+	            LinphoneTest::create_simple_conference_with_participant_no_label_grid),
     TEST_NO_TAG("Create simple conference with participant with no labels (Active speaker layout)",
-                LinphoneTest::create_simple_conference_with_participant_no_label_active_speaker),
+	            LinphoneTest::create_simple_conference_with_participant_no_label_active_speaker),
     TEST_NO_TAG("Create conference with uninvited participant added after end",
-                LinphoneTest::create_conference_with_uninvited_participant_added_after_end),
+	            LinphoneTest::create_conference_with_uninvited_participant_added_after_end),
     TEST_NO_TAG("Create conference with uninvited participant not allowed",
-                LinphoneTest::create_conference_with_uninvited_participant_not_allowed),
+	            LinphoneTest::create_conference_with_uninvited_participant_not_allowed),
     TEST_NO_TAG("Create conference with late participant addition declined",
-                LinphoneTest::create_conference_with_late_participant_addition_declined),
+	            LinphoneTest::create_conference_with_late_participant_addition_declined),
     TEST_NO_TAG("Conference with participants dialing in after conference ends",
-                LinphoneTest::conference_with_participants_dialing_in_after_end),
+	            LinphoneTest::conference_with_participants_dialing_in_after_end),
     TEST_NO_TAG("Conference with participants dialing in before conference starts",
-                LinphoneTest::conference_with_participants_dialing_in_before_start),
+	            LinphoneTest::conference_with_participants_dialing_in_before_start),
     TEST_NO_TAG("Create always available scheduled conference joined before start",
-                LinphoneTest::create_always_available_scheduled_conference_joined_before_start),
+	            LinphoneTest::create_always_available_scheduled_conference_joined_before_start),
     TEST_NO_TAG("Create never ending scheduled conference joined after end",
-                LinphoneTest::create_never_ending_scheduled_conference_joined_after_end),
+	            LinphoneTest::create_never_ending_scheduled_conference_joined_after_end),
     TEST_NO_TAG("Rejoining conference after expiration but before cleanup",
-                LinphoneTest::rejoining_conference_after_expiration_before_cleanup),
+	            LinphoneTest::rejoining_conference_after_expiration_before_cleanup),
     TEST_NO_TAG("Create scheduled conference joined before start",
-                LinphoneTest::create_scheduled_conference_joined_before_start),
+	            LinphoneTest::create_scheduled_conference_joined_before_start),
     TEST_NO_TAG("Create scheduled conference joined after end",
-                LinphoneTest::create_scheduled_conference_joined_after_end),
+	            LinphoneTest::create_scheduled_conference_joined_after_end),
     TEST_NO_TAG("Create one participant conference toggles video in grid layout",
-                LinphoneTest::one_participant_conference_toggles_video_grid),
+	            LinphoneTest::one_participant_conference_toggles_video_grid),
     TEST_NO_TAG("Create one participant conference toggles video in active speaker layout",
-                LinphoneTest::one_participant_conference_toggles_video_active_speaker),
+	            LinphoneTest::one_participant_conference_toggles_video_active_speaker),
     TEST_NO_TAG("2 overlapping conferences from different organizers",
-                LinphoneTest::two_overlapping_scheduled_conferences_from_different_organizers),
+	            LinphoneTest::two_overlapping_scheduled_conferences_from_different_organizers),
     TEST_NO_TAG("Create scheduled conference with active call",
-                LinphoneTest::create_scheduled_conference_with_active_call),
+	            LinphoneTest::create_scheduled_conference_with_active_call),
     TEST_NO_TAG("Create scheduled conference without chat and a one-on-one chatroom with the same address",
-                LinphoneTest::create_scheduled_conference_and_chatroom_using_the_same_address),
+	            LinphoneTest::create_scheduled_conference_and_chatroom_using_the_same_address),
     TEST_ONE_TAG("Change active speaker", LinphoneTest::change_active_speaker, "shaky"),
 #ifndef HAVE_EKT_SERVER_PLUGIN
     TEST_NO_TAG("Failure in creating end to end encrypted conference EKT plugin missing",
-                LinphoneTest::failure_in_creating_end_to_end_encrypted_conference_ekt_plugin_missing)
+	            LinphoneTest::failure_in_creating_end_to_end_encrypted_conference_ekt_plugin_missing)
 #endif // HAVE_EKT_SERVER_PLUGIN
 };
 
 static test_t local_conference_scheduled_conference_audio_only_participant_tests[] = {
     TEST_NO_TAG("Create conference with audio only and uninvited participant",
-                LinphoneTest::create_conference_with_audio_only_and_uninvited_participant),
+	            LinphoneTest::create_conference_with_audio_only_and_uninvited_participant),
     TEST_NO_TAG("Create simple conference with audio only participant enabling video",
-                LinphoneTest::create_simple_conference_with_audio_only_participant_enabling_video),
+	            LinphoneTest::create_simple_conference_with_audio_only_participant_enabling_video),
     TEST_NO_TAG("Create simple conference with audio only participant",
-                LinphoneTest::create_simple_conference_with_audio_only_participant),
+	            LinphoneTest::create_simple_conference_with_audio_only_participant),
     TEST_NO_TAG("Uninvited participant rejoins", LinphoneTest::uninvited_participant_rejoins),
     TEST_NO_TAG("Rejoining conference after end with cleanup period",
-                LinphoneTest::rejoining_conference_after_end_with_cleanup_period),
+	            LinphoneTest::rejoining_conference_after_end_with_cleanup_period),
     TEST_NO_TAG("Rejoining conference after end without cleanup period",
-                LinphoneTest::rejoining_conference_after_end_without_cleanup_period),
+	            LinphoneTest::rejoining_conference_after_end_without_cleanup_period),
     TEST_NO_TAG("Create conference with audio only participants",
-                LinphoneTest::create_conference_with_audio_only_participants),
+	            LinphoneTest::create_conference_with_audio_only_participants),
     TEST_NO_TAG("Create simple audio conference in SFU payload mode",
-                LinphoneTest::create_simple_conference_in_sfu_payload_mode)};
+	            LinphoneTest::create_simple_conference_in_sfu_payload_mode)};
 
 static test_t local_conference_scheduled_conference_with_screen_sharing_tests[] = {
     TEST_NO_TAG("Create simple conference with screen sharing",
-                LinphoneTest::create_simple_conference_with_screen_sharing),
+	            LinphoneTest::create_simple_conference_with_screen_sharing),
     TEST_NO_TAG("Create simple conference with screen sharing and chat rejoining without screen sharing",
-                LinphoneTest::create_simple_conference_with_screen_sharing_and_chat_rejoining_without_screen_sharing),
+	            LinphoneTest::create_simple_conference_with_screen_sharing_and_chat_rejoining_without_screen_sharing),
     TEST_NO_TAG("Create simple conference with screen sharing and chat rejoining with screen sharing",
-                LinphoneTest::create_simple_conference_with_screen_sharing_and_chat_rejoining_with_screen_sharing),
+	            LinphoneTest::create_simple_conference_with_screen_sharing_and_chat_rejoining_with_screen_sharing),
     TEST_NO_TAG("Participant joins simple conference with screen sharing",
-                LinphoneTest::participant_joins_simple_conference_with_screen_sharing),
+	            LinphoneTest::participant_joins_simple_conference_with_screen_sharing),
     TEST_NO_TAG("Create simple conference with screen sharing override",
-                LinphoneTest::create_simple_conference_with_screen_sharing_override),
+	            LinphoneTest::create_simple_conference_with_screen_sharing_override),
     TEST_NO_TAG("Create simple conference with screen sharing turned off",
-                LinphoneTest::create_simple_conference_with_screen_sharing_turn_off),
+	            LinphoneTest::create_simple_conference_with_screen_sharing_turn_off),
     TEST_NO_TAG("Create simple conference with screen sharing override and no camera",
-                LinphoneTest::create_simple_conference_with_screen_sharing_override_no_camera),
+	            LinphoneTest::create_simple_conference_with_screen_sharing_override_no_camera),
     TEST_NO_TAG("Create simple conference with screen sharing and grid layout",
-                LinphoneTest::create_simple_conference_with_screen_sharing_grid_layout),
+	            LinphoneTest::create_simple_conference_with_screen_sharing_grid_layout),
     TEST_NO_TAG("Create simple conference with screen sharing and no video",
-                LinphoneTest::create_simple_conference_with_screen_sharing_no_video),
+	            LinphoneTest::create_simple_conference_with_screen_sharing_no_video),
     TEST_NO_TAG("Conference with screen sharing enabled since the start",
-                LinphoneTest::conference_with_screen_sharing_enabled_since_the_start),
+	            LinphoneTest::conference_with_screen_sharing_enabled_since_the_start),
     TEST_NO_TAG("Conference with two participants having screen sharing enabled since the start",
-                LinphoneTest::conference_with_two_participant_having_screen_sharing_enabled_since_the_start),
+	            LinphoneTest::conference_with_two_participant_having_screen_sharing_enabled_since_the_start),
     TEST_NO_TAG("Conference with screen sharing participant only",
-                LinphoneTest::conference_with_screen_sharing_participant_only),
+	            LinphoneTest::conference_with_screen_sharing_participant_only),
     TEST_NO_TAG("Create simple conference with participant ask to screen share without video send component",
-                LinphoneTest::create_simple_conference_with_screen_sharing_no_video_send_component)};
+	            LinphoneTest::create_simple_conference_with_screen_sharing_no_video_send_component)};
 
 static test_t local_conference_scheduled_conference_with_chat_tests[] = {
     TEST_NO_TAG("Create conference with chat", LinphoneTest::create_conference_with_chat),
     TEST_NO_TAG("Create point-to-point encrypted conference with chat",
-                LinphoneTest::create_point_to_point_encrypted_conference_with_chat),
+	            LinphoneTest::create_point_to_point_encrypted_conference_with_chat),
     TEST_NO_TAG("Create conference with chat and participant rejoining",
-                LinphoneTest::create_conference_with_chat_and_participant_rejoining),
+	            LinphoneTest::create_conference_with_chat_and_participant_rejoining),
     TEST_NO_TAG("Create conference with chat and cores restart",
-                LinphoneTest::create_conference_with_chat_and_cores_restart),
+	            LinphoneTest::create_conference_with_chat_and_cores_restart),
     TEST_NO_TAG("Create conference with chat network drops and participant rejoining",
-                LinphoneTest::create_conference_with_chat_network_drops_and_participant_rejoining),
+	            LinphoneTest::create_conference_with_chat_network_drops_and_participant_rejoining),
     TEST_NO_TAG("Create conference with chat with server restarted before conference expiration",
-                LinphoneTest::create_conference_with_chat_with_server_restarted_before_conference_expires),
+	            LinphoneTest::create_conference_with_chat_with_server_restarted_before_conference_expires),
     TEST_NO_TAG("Create conference with chat, only speakers and uninvited participant",
-                LinphoneTest::create_conference_with_chat_only_speakers_and_uninvited_participant),
+	            LinphoneTest::create_conference_with_chat_only_speakers_and_uninvited_participant),
     TEST_NO_TAG("Create conference with chat where a client enters a conference through the conference API",
-                LinphoneTest::create_conference_with_chat_client_enters_conference),
+	            LinphoneTest::create_conference_with_chat_client_enters_conference),
     TEST_NO_TAG("Create simple conference with chat and server changing GRUU",
-                LinphoneTest::create_simple_conference_with_chat_server_changing_gruu),
+	            LinphoneTest::create_simple_conference_with_chat_server_changing_gruu),
     TEST_NO_TAG("Conference with chat and participants dialing in after conference ends",
-                LinphoneTest::conference_with_chat_and_participants_dialing_in_after_end),
+	            LinphoneTest::conference_with_chat_and_participants_dialing_in_after_end),
     TEST_NO_TAG("Rejoining conference with chat after end with cleanup period",
-                LinphoneTest::rejoining_conference_with_chat_after_end_with_cleanup_period),
+	            LinphoneTest::rejoining_conference_with_chat_after_end_with_cleanup_period),
     TEST_ONE_TAG("Conference with chat joined multiple times",
-                 LinphoneTest::conference_with_chat_joined_multiple_times,
-                 "shaky"),
+	             LinphoneTest::conference_with_chat_joined_multiple_times,
+	             "shaky"),
     TEST_NO_TAG("Alone in conference with chat exits and enters again",
-                LinphoneTest::alone_in_conference_with_chat_exits_enter)};
+	            LinphoneTest::alone_in_conference_with_chat_exits_enter)};
 
 static test_t local_conference_scheduled_conference_with_anonymous_participants_tests[] = {
     TEST_NO_TAG("Active speaker conference with anonymous participants",
-                LinphoneTest::active_speaker_conference_with_anonymous_participants),
+	            LinphoneTest::active_speaker_conference_with_anonymous_participants),
     TEST_ONE_TAG("Grid conference with anonymous participants",
-                 LinphoneTest::grid_conference_with_anonymous_participants,
-                 "shaky"),
+	             LinphoneTest::grid_conference_with_anonymous_participants,
+	             "shaky"),
     TEST_NO_TAG("Conference with anonymous participants and chat",
-                LinphoneTest::conference_with_anonymous_participants_chat),
+	            LinphoneTest::conference_with_anonymous_participants_chat),
     TEST_NO_TAG("Client changes layout in conference with anonymous participants",
-                LinphoneTest::client_changes_layout_in_conference_with_anonymous_participants),
+	            LinphoneTest::client_changes_layout_in_conference_with_anonymous_participants),
     TEST_NO_TAG("Client changes layout in conference with anonymous participants only",
-                LinphoneTest::client_changes_layout_in_conference_with_anonymous_participants_only)};
+	            LinphoneTest::client_changes_layout_in_conference_with_anonymous_participants_only)};
 
 test_suite_t local_conference_test_suite_scheduled_conference_basic = {
     "Local conference tester (Scheduled Conference Basic)",
