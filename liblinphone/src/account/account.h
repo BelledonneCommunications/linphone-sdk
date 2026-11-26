@@ -134,6 +134,9 @@ public:
 	std::list<std::shared_ptr<AbstractChatRoom>> filterChatRooms(const std::string &filter) const;
 	Json::Value getChatRoomsJson(bool onlyGroups) const;
 	void postHttpBackup() const;
+	void requestHttpBackup();
+	const std::list<std::shared_ptr<Address>> &getHttpBackupConferenceAddresses() const;
+	bool isGettingHttpBackup() const;
 
 	int getMissedCallsCount() const;
 	std::list<std::shared_ptr<CallLog>> getCallLogs() const;
@@ -226,6 +229,8 @@ private:
 	std::list<SalAddress *> getOtherContacts();
 	void unsubscribeFromChatRooms();
 	void updateChatRoomList() const;
+	std::string getHttpBackupUrl() const;
+	void readHttpBackup(const std::string &backup);
 
 	void triggerUpdate();
 	void handleDeletion();
@@ -241,6 +246,8 @@ private:
 	bool mIsUnregistering = false;
 	bool hasProxyConfigRef = false;
 	bool mRemoveAuthInfoOnRegistrationCleared = false;
+	bool mGettingHttpBackup = false;
+	std::list<std::shared_ptr<Address>> mHttpBackupConferenceAddresses;
 
 	belle_sip_source_t *mDeletionTimer = nullptr;
 

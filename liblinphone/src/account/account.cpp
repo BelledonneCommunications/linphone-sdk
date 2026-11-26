@@ -1121,17 +1121,26 @@ Json::Value Account::getChatRoomsJson(bool onlyGroups) const {
 	return json;
 }
 
+string Account::getHttpBackupUrl() const {
+	if (!mParams) return string();
+	string serverUrl = mParams->getBackupServerUrl();
+	const auto identity = mParams->getIdentityAddress();
+	if (serverUrl.empty() || !identity) return string();
+
+	if (serverUrl.back() != '/') serverUrl += '/';
+	// A space in the identity, escaped as %20 in its URI, is replaced by '_' in the URL of the backup
+	return serverUrl + Utils::replaceAll(identity->asStringUriOnly(), "%20", "_");
+}
+
 void Account::postHttpBackup() const {
 	if (!mParams) {
 		lWarning() << "postHttpBackup is called but no AccountParams is set on " << *this;
 		return;
 	}
-	string serverUrl = mParams->getBackupServerUrl();
-	const auto identity = mParams->getIdentityAddress();
-	if (serverUrl.empty() || !identity) return;
+	const string url = getHttpBackupUrl();
+	if (url.empty()) return;
 
-	if (serverUrl.back() != '/') serverUrl += '/';
-	const string url = serverUrl + identity->asStringUriOnly();
+	const auto identity = mParams->getIdentityAddress();
 	Json::StreamWriterBuilder builder;
 	builder["indentation"] = "";
 	try {
@@ -1151,6 +1160,71 @@ void Account::postHttpBackup() const {
 	} catch (const std::exception &e) {
 		lError() << "Cannot post HTTP backup to " << url << ": " << e.what();
 	}
+}
+
+void Account::requestHttpBackup() {
+	const string url = getHttpBackupUrl();
+	if (url.empty()) return;
+
+	const auto identity = mParams->getIdentityAddress();
+	lInfo() << *this << " is getting its HTTP backup from " << url;
+	try {
+		auto &request = getCore()->getHttpClient().createRequest("GET", url);
+		request.setAuthInfo(identity->getUsername(), identity->getDomain());
+		weak_ptr<Account> weakAccount = getSharedFromThis();
+		mGettingHttpBackup = true;
+		request.execute([weakAccount, url](const HttpResponse &response) {
+			auto account = weakAccount.lock();
+			if (!account) return;
+			account->mGettingHttpBackup = false;
+			int code = response.getHttpStatusCode();
+			if (response.getStatus() != HttpResponse::Valid || code < 200 || code >= 300) {
+				lError() << "Failed to get HTTP backup from " << url << ": status [" << response.getStatus()
+				         << "], HTTP code [" << code << "]";
+				return;
+			}
+			account->readHttpBackup(response.getBody().getBodyAsUtf8String());
+		});
+	} catch (const std::exception &e) {
+		mGettingHttpBackup = false;
+		lError() << "Cannot get HTTP backup from " << url << ": " << e.what();
+	}
+}
+
+void Account::readHttpBackup(const string &backup) {
+	Json::CharReaderBuilder builder;
+	const unique_ptr<Json::CharReader> reader(builder.newCharReader());
+	Json::Value root;
+	JSONCPP_STRING error;
+	if (!reader->parse(backup.c_str(), backup.c_str() + backup.length(), &root, &error)) {
+		lError() << *this << " cannot read its HTTP backup: " << error;
+		return;
+	}
+	const Json::Value chatRooms = root.isObject() ? root["chat_rooms"] : Json::Value();
+	if (!chatRooms.isArray()) {
+		lWarning() << *this << " has no chat room list in its HTTP backup";
+		return;
+	}
+	mHttpBackupConferenceAddresses.clear();
+	for (const auto &chatRoom : chatRooms) {
+		const Json::Value address = chatRoom.isObject() ? chatRoom["conference_address"] : Json::Value();
+		const auto conferenceAddress = address.isString() ? Address::create(address.asString()) : nullptr;
+		if (!conferenceAddress || !conferenceAddress->isValid()) {
+			lWarning() << *this << " ignores an invalid chat room of its HTTP backup: " << chatRoom.toStyledString();
+			continue;
+		}
+		mHttpBackupConferenceAddresses.push_back(conferenceAddress);
+	}
+	lInfo() << *this << " read " << mHttpBackupConferenceAddresses.size()
+	        << " conference addresses from its HTTP backup";
+}
+
+const std::list<std::shared_ptr<Address>> &Account::getHttpBackupConferenceAddresses() const {
+	return mHttpBackupConferenceAddresses;
+}
+
+bool Account::isGettingHttpBackup() const {
+	return mGettingHttpBackup;
 }
 
 int Account::getMissedCallsCount() const {

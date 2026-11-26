@@ -21,6 +21,7 @@
 #include "liblinphone_tester.h"
 
 #include "account/account-params.h"
+#include "account/account.h"
 #include "address/address.h"
 #include "core/core.h"
 #include "http-server-utils.h"
@@ -593,9 +594,6 @@ addBackupAccount(LinphoneCoreManager *lcm, const std::string &identity, const st
 	return account;
 }
 
-/*
- * Iterates the core until the server has stored a backup at the given path.
- */
 static bool waitForBackup(LinphoneCoreManager *lcm, const BackupHttpServer &server, const std::string &path) {
 	return Linphone::Tester::CoreAssert({L_GET_CPP_PTR_FROM_C_OBJECT(lcm->lc)->getSharedFromThis()})
 	    .wait([&server, &path] { return server.getBody(path).has_value(); });
@@ -755,6 +753,136 @@ static void backup_server_of_core_and_account() {
 	linphone_core_manager_destroy(lcm);
 }
 
+/*
+ * Returns a backup that lists the given conference addresses, in the format posted by the accounts.
+ */
+static std::string backupOf(const std::list<std::string> &conferenceAddresses) {
+	Json::Value chatRooms(Json::arrayValue);
+	for (const auto &address : conferenceAddresses) {
+		Json::Value chatRoom;
+		chatRoom["conference_address"] = address;
+		chatRooms.append(chatRoom);
+	}
+	Json::Value backup;
+	backup["chat_rooms"] = chatRooms;
+	return Json::writeString(Json::StreamWriterBuilder(), backup);
+}
+
+/*
+ * Iterates the core until the account is done getting its HTTP backup.
+ */
+static void waitForAccountGetHttpBackup(LinphoneCoreManager *lcm, const LinphoneAccount *account) {
+	const Account *cppAccount = Account::toCpp(account);
+	BC_ASSERT_TRUE(
+	    Linphone::Tester::CoreAssert({L_GET_CPP_PTR_FROM_C_OBJECT(lcm->lc)->getSharedFromThis()}).wait([cppAccount] {
+		    return !cppAccount->isGettingHttpBackup();
+	    }));
+}
+
+static void get_backup_of_added_account() {
+	BackupHttpServer backupHttpServer;
+	LinphoneCoreManager *lcm = linphone_core_manager_new("empty_rc");
+	// The space of the identity, escaped as %20 in its URI, is replaced by '_' in the URL of the backup
+	const std::string identity = "sip:marie%20test@sip.example.org";
+	const std::string urlPath = "/sip:marie_test@sip.example.org";
+	const std::list<std::string> conferenceAddresses = {
+	    "sip:chatroom-1d~jyR59Fl~gxhbC@conf.example.org;gr=b3ab8653-8a3e-00d3-973f-dd158e277bdf",
+	    "sip:chatroom-WtRDzvBYXZSYK9sL@conf.example.org;gr=b3ab8653-8a3e-00d3-973f-dd158e277bdf"};
+	backupHttpServer.addResource(urlPath);
+	backupHttpServer.setBody(urlPath, backupOf(conferenceAddresses));
+
+	// The core is started: the account is added by the application
+	const LinphoneAccount *account = addBackupAccount(lcm, identity, backupHttpServer.getUrl());
+	waitForAccountGetHttpBackup(lcm, account);
+	// The account keeps the conference addresses in the order of the backup, with their parameters such as the GRUU
+	const auto &readAddresses = Account::toCpp(account)->getHttpBackupConferenceAddresses();
+	BC_ASSERT_EQUAL(readAddresses.size(), conferenceAddresses.size(), size_t, "%zu");
+	auto conferenceAddress = conferenceAddresses.cbegin();
+	for (const auto &readAddress : readAddresses) {
+		if (conferenceAddress == conferenceAddresses.cend()) break;
+		const std::string readUri = readAddress->asStringUriOnly();
+		BC_ASSERT_STRING_EQUAL(readUri.c_str(), (conferenceAddress++)->c_str());
+	}
+
+	linphone_core_manager_destroy(lcm);
+}
+
+static void get_invalid_backup() {
+	BackupHttpServer backupHttpServer;
+	LinphoneCoreManager *lcm = linphone_core_manager_new("empty_rc");
+	const std::string validAddress =
+	    "sip:chatroom-1d~jyR59Fl~gxhbC@conf.example.org;gr=b3ab8653-8a3e-00d3-973f-dd158e277bdf";
+	struct Backup {
+		std::string identity;
+		// No body: the server does not serve the path of the account and answers 404. Empty body: the server serves the
+		// path but has no backup for the account, and answers "[]"
+		std::optional<std::string> body;
+		std::list<std::string> keptConferenceAddresses;
+	};
+	const std::list<Backup> bad_backups = {
+	    {"sip:unknown@sip.example.org", std::nullopt, {}},
+	    {"sip:no_backup@sip.example.org", "", {}},
+	    {"sip:invalid_json@sip.example.org", R"({"chat_rooms":[)", {}},
+	    // Only the chat room with a valid conference address is kept
+	    {"sip:invalid_chat_rooms@sip.example.org",
+	     R"({"chat_rooms":[{},{"conference_address":42},{"conference_address":"not a SIP address"},)"
+	     R"("sip:chatroom-2@conf.example.org",{"conference_address":")" +
+	         validAddress + R"("}]})",
+	     {validAddress}}};
+
+	// For each invalid backup: add it to the backup server, add a matching account,
+	// and check that the invalid content of the backup141111111 does not block anything and is
+	// properly handled
+	for (const auto &backup : bad_backups) {
+		if (backup.body) {
+			backupHttpServer.addResource("/" + backup.identity);
+			if (!backup.body->empty()) {
+				backupHttpServer.setBody("/" + backup.identity, *backup.body);
+			}
+		}
+		const LinphoneAccount *account = addBackupAccount(lcm, backup.identity, backupHttpServer.getUrl());
+		BC_ASSERT_TRUE(Account::toCpp(account)->isGettingHttpBackup());
+		waitForAccountGetHttpBackup(lcm, account);
+		const auto &readAddresses = Account::toCpp(account)->getHttpBackupConferenceAddresses();
+		BC_ASSERT_EQUAL(readAddresses.size(), backup.keptConferenceAddresses.size(), size_t, "%zu");
+		auto keptAddress = backup.keptConferenceAddresses.cbegin();
+		for (const auto &readAddress : readAddresses) {
+			if (keptAddress == backup.keptConferenceAddresses.cend()) break;
+			const std::string readUri = readAddress->asStringUriOnly();
+			BC_ASSERT_STRING_EQUAL(readUri.c_str(), (keptAddress++)->c_str());
+		}
+	}
+
+	linphone_core_manager_destroy(lcm);
+}
+
+static void no_backup_request_at_core_start() {
+	BackupHttpServer backupHttpServer;
+	LinphoneCoreManager *lcm = linphone_core_manager_new("empty_rc");
+	const std::string identity = "sip:marie@sip.example.org";
+	backupHttpServer.addResource("/" + identity);
+	backupHttpServer.setBody("/" + identity, backupOf({"sip:chatroom-1d~jyR59Fl~gxhbC@conf.example.org"}));
+
+	waitForAccountGetHttpBackup(lcm, addBackupAccount(lcm, identity, backupHttpServer.getUrl()));
+	linphone_core_stop(lcm->lc);
+	linphone_core_start(lcm->lc);
+
+	const bctbx_list_t *accounts = linphone_core_get_account_list(lcm->lc);
+	BC_ASSERT_EQUAL(bctbx_list_size(accounts), 1, size_t, "%zu");
+	if (accounts) {
+		const LinphoneAccount *account = static_cast<const LinphoneAccount *>(bctbx_list_get_data(accounts));
+		BC_ASSERT_STRING_EQUAL(linphone_account_params_get_backup_server_url(linphone_account_get_params(account)),
+		                       backupHttpServer.getUrl().c_str());
+		// Leave time for a request that should not be sent to be answered
+		int dummy = 0;
+		wait_for_until(lcm->lc, NULL, &dummy, 1, 500);
+		BC_ASSERT_FALSE(Account::toCpp(account)->isGettingHttpBackup());
+		BC_ASSERT_TRUE(Account::toCpp(account)->getHttpBackupConferenceAddresses().empty());
+	}
+
+	linphone_core_manager_destroy(lcm);
+}
+
 static test_t http_client_tests[] = {
     {"Http get", http_get},
     {"Bad http uri", http_bad_uri},
@@ -774,6 +902,9 @@ static test_t backup_http_client_tests[] = {
     {"Push chatroom list", push_chatroom_list},
     {"Push chatroom list with multiple accounts", push_chatroom_list_multiple_accounts},
     {"Backup server of core and account", backup_server_of_core_and_account},
+    {"Get backup of an added account", get_backup_of_added_account},
+    {"Get invalid backup", get_invalid_backup},
+    {"No backup request at core start", no_backup_request_at_core_start},
 };
 
 test_suite_t http_client_test_suite = {"HTTP Client",

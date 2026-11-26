@@ -3456,6 +3456,10 @@ LinphoneStatus Core::addAccount(std::shared_ptr<Account> account) {
 	}
 
 	account->apply(getCCore());
+	// Only request HTTP backup for accounts added manually, not those loaded from config
+	if (linphone_core_get_global_state(getCCore()) == LinphoneGlobalOn) {
+		account->requestHttpBackup();
+	}
 
 	linphone_core_notify_account_added(getCCore(), account->toC());
 
