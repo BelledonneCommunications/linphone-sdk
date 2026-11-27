@@ -1459,6 +1459,110 @@ static void search_friend_with_name_with_uppercase(void) {
 	linphone_core_manager_destroy(manager);
 }
 
+static void search_friend_with_utf8_case_insensitive(void) {
+	LinphoneMagicSearch *magicSearch = NULL;
+	bctbx_list_t *resultList = NULL;
+	LinphoneCoreManager *manager = linphone_core_manager_new_with_proxies_check("empty_rc", FALSE);
+	LinphoneFriendList *lfl = linphone_core_get_default_friend_list(manager->lc);
+
+	const char *ivanSipUri = "sip:ivan@sip.example.org";
+	const char *yozhikSipUri = "sip:yozhik@sip.example.org";
+	const char *elodieSipUri = "sip:elodie@sip.example.org";
+
+	LinphoneFriend *ivanFriend = linphone_core_create_friend(manager->lc);
+	LinphoneFriend *yozhikFriend = linphone_core_create_friend(manager->lc);
+	LinphoneFriend *elodieFriend = linphone_core_create_friend(manager->lc);
+
+	LinphoneVcard *ivanVcard = linphone_factory_create_vcard(linphone_factory_get());
+	LinphoneVcard *yozhikVcard = linphone_factory_create_vcard(linphone_factory_get());
+	LinphoneVcard *elodieVcard = linphone_factory_create_vcard(linphone_factory_get());
+
+	// Cyrillic U+0410..U+042F (А..П and Р..Я)
+	linphone_vcard_set_full_name(ivanVcard, "ИВАН ПЕТРОВ");
+	linphone_vcard_set_url(ivanVcard, ivanSipUri);
+	linphone_vcard_add_sip_address(ivanVcard, ivanSipUri);
+	linphone_friend_set_vcard(ivanFriend, ivanVcard);
+	linphone_core_add_friend(manager->lc, ivanFriend);
+
+	// Cyrillic U+0450..U+045F (ё, є, і, ї, ў)
+	linphone_vcard_set_full_name(yozhikVcard, "ёжик єнот іван їжак ўлад");
+	linphone_vcard_set_url(yozhikVcard, yozhikSipUri);
+	linphone_vcard_add_sip_address(yozhikVcard, yozhikSipUri);
+	linphone_friend_set_vcard(yozhikFriend, yozhikVcard);
+	linphone_core_add_friend(manager->lc, yozhikFriend);
+
+	// Latin-1 Supplement uppercase (É, Ü)
+	linphone_vcard_set_full_name(elodieVcard, "ÉLODIE MÜLLER");
+	linphone_vcard_set_url(elodieVcard, elodieSipUri);
+	linphone_vcard_add_sip_address(elodieVcard, elodieSipUri);
+	linphone_friend_set_vcard(elodieFriend, elodieVcard);
+	linphone_core_add_friend(manager->lc, elodieFriend);
+
+	magicSearch = linphone_magic_search_new(manager->lc);
+
+	// Lowercase Cyrillic query matching uppercase contact (А..П range)
+	resultList = linphone_magic_search_get_contacts_list(magicSearch, "иван", "", LinphoneMagicSearchSourceAll,
+	                                                     LinphoneMagicSearchAggregationNone);
+	if (BC_ASSERT_PTR_NOT_NULL(resultList)) {
+		BC_ASSERT_EQUAL((int)bctbx_list_size(resultList), 1, int, "%d");
+		_check_friend_result_list(manager->lc, resultList, 0, ivanSipUri, NULL);
+		bctbx_list_free_with_data(resultList, (bctbx_list_free_func)linphone_search_result_unref);
+	}
+	linphone_magic_search_reset_search_cache(magicSearch);
+
+	// Lowercase Cyrillic query matching uppercase contact (Р..Я range)
+	resultList = linphone_magic_search_get_contacts_list(magicSearch, "петров", "", LinphoneMagicSearchSourceAll,
+	                                                     LinphoneMagicSearchAggregationNone);
+	if (BC_ASSERT_PTR_NOT_NULL(resultList)) {
+		BC_ASSERT_EQUAL((int)bctbx_list_size(resultList), 1, int, "%d");
+		_check_friend_result_list(manager->lc, resultList, 0, ivanSipUri, NULL);
+		bctbx_list_free_with_data(resultList, (bctbx_list_free_func)linphone_search_result_unref);
+	}
+	linphone_magic_search_reset_search_cache(magicSearch);
+
+	// Uppercase Cyrillic query (U+0400..U+040F: Ё, Є, І, Ї, Ў) matching lowercase contact
+	resultList = linphone_magic_search_get_contacts_list(magicSearch, "ЁЖИК", "", LinphoneMagicSearchSourceAll,
+	                                                     LinphoneMagicSearchAggregationNone);
+	if (BC_ASSERT_PTR_NOT_NULL(resultList)) {
+		BC_ASSERT_EQUAL((int)bctbx_list_size(resultList), 1, int, "%d");
+		_check_friend_result_list(manager->lc, resultList, 0, yozhikSipUri, NULL);
+		bctbx_list_free_with_data(resultList, (bctbx_list_free_func)linphone_search_result_unref);
+	}
+	linphone_magic_search_reset_search_cache(magicSearch);
+
+	resultList = linphone_magic_search_get_contacts_list(
+	    magicSearch, "ЄНОТ ІВАН ЇЖАК ЎЛАД", "", LinphoneMagicSearchSourceAll, LinphoneMagicSearchAggregationNone);
+	if (BC_ASSERT_PTR_NOT_NULL(resultList)) {
+		BC_ASSERT_EQUAL((int)bctbx_list_size(resultList), 1, int, "%d");
+		_check_friend_result_list(manager->lc, resultList, 0, yozhikSipUri, NULL);
+		bctbx_list_free_with_data(resultList, (bctbx_list_free_func)linphone_search_result_unref);
+	}
+	linphone_magic_search_reset_search_cache(magicSearch);
+
+	// Lowercase Latin-1 Supplement query matching uppercase contact
+	resultList = linphone_magic_search_get_contacts_list(magicSearch, "élodie müller", "", LinphoneMagicSearchSourceAll,
+	                                                     LinphoneMagicSearchAggregationNone);
+	if (BC_ASSERT_PTR_NOT_NULL(resultList)) {
+		BC_ASSERT_EQUAL((int)bctbx_list_size(resultList), 1, int, "%d");
+		_check_friend_result_list(manager->lc, resultList, 0, elodieSipUri, NULL);
+		bctbx_list_free_with_data(resultList, (bctbx_list_free_func)linphone_search_result_unref);
+	}
+	linphone_magic_search_reset_search_cache(magicSearch);
+
+	linphone_friend_list_remove_friend(lfl, ivanFriend);
+	linphone_friend_list_remove_friend(lfl, yozhikFriend);
+	linphone_friend_list_remove_friend(lfl, elodieFriend);
+	linphone_friend_unref(ivanFriend);
+	linphone_friend_unref(yozhikFriend);
+	linphone_friend_unref(elodieFriend);
+	linphone_vcard_unref(ivanVcard);
+	linphone_vcard_unref(yozhikVcard);
+	linphone_vcard_unref(elodieVcard);
+
+	linphone_magic_search_unref(magicSearch);
+	linphone_core_manager_destroy(manager);
+}
+
 static void search_friend_with_multiple_sip_address(void) {
 	LinphoneMagicSearch *magicSearch = NULL;
 	bctbx_list_t *resultList = NULL;
@@ -3776,6 +3880,8 @@ static test_t friends_tests[] = {
     TEST_ONE_TAG("Search friend in excluded cache friend list", search_friend_in_app_cache, "MagicSearch"),
     TEST_ONE_TAG("Search friend with aggregation", search_friend_with_aggregation, "MagicSearch"),
     TEST_ONE_TAG("Search friend with uppercase name", search_friend_with_name_with_uppercase, "MagicSearch"),
+    TEST_ONE_TAG(
+        "Search friend with UTF-8 case-insensitive name", search_friend_with_utf8_case_insensitive, "MagicSearch"),
     TEST_ONE_TAG("Search friend with multiple sip address", search_friend_with_multiple_sip_address, "MagicSearch"),
     TEST_ONE_TAG("Search friend with same address", search_friend_with_same_address, "MagicSearch"),
     TEST_ONE_TAG("Search friend in large friends database", search_friend_large_database, "MagicSearch"),
