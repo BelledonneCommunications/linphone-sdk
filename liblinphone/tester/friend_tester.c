@@ -1601,6 +1601,148 @@ static void search_friend_with_utf8_case_insensitive(void) {
 	linphone_core_manager_destroy(manager);
 }
 
+static void search_friend_with_accents_and_normalization(void) {
+	LinphoneMagicSearch *magicSearch = NULL;
+	bctbx_list_t *resultList = NULL;
+	LinphoneCoreManager *manager = linphone_core_manager_new_with_proxies_check("empty_rc", FALSE);
+	LinphoneFriendList *lfl = linphone_core_get_default_friend_list(manager->lc);
+
+	const char *benoitNfcUri = "sip:benoit.nfc@sip.example.org";
+	const char *benoitNfdUri = "sip:benoit.nfd@sip.example.org";
+	const char *laetitiaUri = "sip:laetitia@sip.example.org";
+	const char *lukaszUri = "sip:lukasz@sip.example.org";
+	const char *grossUri = "sip:gross@sip.example.org";
+	const char *fedorUri = "sip:fedor@sip.example.org";
+	const char *edouardUri = "sip:edouard@sip.example.org";
+	const char *elodieUri = "sip:elodie@sip.example.org";
+	const char *emilieUri = "sip:emilie@sip.example.org";
+
+	const char *names[] = {
+	    "Benoît Dupont",         // NFC Latin-1
+	    "Benoi\xcc\x88t Martin", // NFD ('i' + U+0308 combining diaeresis)
+	    "Lætitia Cœur",          // Ligatures Æ/æ and Latin Extended-A Œ/œ
+	    "Łukasz Świątek",        // Latin Extended-A (Polish)
+	    "Groß Ÿves",             // Sharp S ß and Latin Extended-A Ÿ
+	    "Фёдор",                 // Cyrillic ё -> е
+	    "Edouard",               // Sorting test: edouard < elodie < emilie
+	    "Élodie",                // Sorting test: accented E must sort with E
+	    "Emilie",                // Sorting test
+	};
+	const char *uris[] = {
+	    benoitNfcUri, benoitNfdUri, laetitiaUri, lukaszUri, grossUri, fedorUri, edouardUri, elodieUri, emilieUri,
+	};
+	const size_t count = sizeof(names) / sizeof(names[0]);
+	LinphoneFriend *friends[9];
+	LinphoneVcard *vcards[9];
+
+	for (size_t i = 0; i < count; ++i) {
+		friends[i] = linphone_core_create_friend(manager->lc);
+		vcards[i] = linphone_factory_create_vcard(linphone_factory_get());
+		linphone_vcard_set_full_name(vcards[i], names[i]);
+		linphone_vcard_set_url(vcards[i], uris[i]);
+		linphone_vcard_add_sip_address(vcards[i], uris[i]);
+		linphone_friend_set_vcard(friends[i], vcards[i]);
+		linphone_core_add_friend(manager->lc, friends[i]);
+	}
+
+	magicSearch = linphone_magic_search_new(manager->lc);
+
+	// Unaccented query matches both NFC "Benoît Dupont" and NFD "Benoït Martin", sorted properly
+	resultList = linphone_magic_search_get_contacts_list(magicSearch, "Benoit", "", LinphoneMagicSearchSourceAll,
+	                                                     LinphoneMagicSearchAggregationNone);
+	if (BC_ASSERT_PTR_NOT_NULL(resultList)) {
+		BC_ASSERT_EQUAL((int)bctbx_list_size(resultList), 2, int, "%d");
+		_check_friend_result_list(manager->lc, resultList, 0, benoitNfcUri, NULL);
+		_check_friend_result_list(manager->lc, resultList, 1, benoitNfdUri, NULL);
+		bctbx_list_free_with_data(resultList, (bctbx_list_free_func)linphone_search_result_unref);
+	}
+	linphone_magic_search_reset_search_cache(magicSearch);
+
+	// Accented NFC query ("Benoït") matches both NFC ("Benoît") and NFD ("Benoït")
+	resultList = linphone_magic_search_get_contacts_list(magicSearch, "Benoït", "", LinphoneMagicSearchSourceAll,
+	                                                     LinphoneMagicSearchAggregationNone);
+	if (BC_ASSERT_PTR_NOT_NULL(resultList)) {
+		BC_ASSERT_EQUAL((int)bctbx_list_size(resultList), 2, int, "%d");
+		_check_friend_result_list(manager->lc, resultList, 0, benoitNfcUri, NULL);
+		_check_friend_result_list(manager->lc, resultList, 1, benoitNfdUri, NULL);
+		bctbx_list_free_with_data(resultList, (bctbx_list_free_func)linphone_search_result_unref);
+	}
+	linphone_magic_search_reset_search_cache(magicSearch);
+
+	// Ligatures æ/œ
+	resultList = linphone_magic_search_get_contacts_list(
+	    magicSearch, "laetitia coeur", "", LinphoneMagicSearchSourceAll, LinphoneMagicSearchAggregationNone);
+	if (BC_ASSERT_PTR_NOT_NULL(resultList)) {
+		BC_ASSERT_EQUAL((int)bctbx_list_size(resultList), 1, int, "%d");
+		_check_friend_result_list(manager->lc, resultList, 0, laetitiaUri, NULL);
+		bctbx_list_free_with_data(resultList, (bctbx_list_free_func)linphone_search_result_unref);
+	}
+	linphone_magic_search_reset_search_cache(magicSearch);
+
+	// Latin Extended-A (Polish Ł, Ś, ą)
+	resultList = linphone_magic_search_get_contacts_list(
+	    magicSearch, "lukasz swiatek", "", LinphoneMagicSearchSourceAll, LinphoneMagicSearchAggregationNone);
+	if (BC_ASSERT_PTR_NOT_NULL(resultList)) {
+		BC_ASSERT_EQUAL((int)bctbx_list_size(resultList), 1, int, "%d");
+		_check_friend_result_list(manager->lc, resultList, 0, lukaszUri, NULL);
+		bctbx_list_free_with_data(resultList, (bctbx_list_free_func)linphone_search_result_unref);
+	}
+	linphone_magic_search_reset_search_cache(magicSearch);
+
+	// German sharp S (ß / ẞ) and Latin Extended-A Ÿ / ÿ
+	resultList = linphone_magic_search_get_contacts_list(magicSearch, "gross yves", "", LinphoneMagicSearchSourceAll,
+	                                                     LinphoneMagicSearchAggregationNone);
+	if (BC_ASSERT_PTR_NOT_NULL(resultList)) {
+		BC_ASSERT_EQUAL((int)bctbx_list_size(resultList), 1, int, "%d");
+		_check_friend_result_list(manager->lc, resultList, 0, grossUri, NULL);
+		bctbx_list_free_with_data(resultList, (bctbx_list_free_func)linphone_search_result_unref);
+	}
+	linphone_magic_search_reset_search_cache(magicSearch);
+
+	resultList = linphone_magic_search_get_contacts_list(magicSearch, "GROẞ ÿves", "", LinphoneMagicSearchSourceAll,
+	                                                     LinphoneMagicSearchAggregationNone);
+	if (BC_ASSERT_PTR_NOT_NULL(resultList)) {
+		BC_ASSERT_EQUAL((int)bctbx_list_size(resultList), 1, int, "%d");
+		_check_friend_result_list(manager->lc, resultList, 0, grossUri, NULL);
+		bctbx_list_free_with_data(resultList, (bctbx_list_free_func)linphone_search_result_unref);
+	}
+	linphone_magic_search_reset_search_cache(magicSearch);
+
+	// Cyrillic ё -> е folding
+	resultList = linphone_magic_search_get_contacts_list(magicSearch, "федор", "", LinphoneMagicSearchSourceAll,
+	                                                     LinphoneMagicSearchAggregationNone);
+	if (BC_ASSERT_PTR_NOT_NULL(resultList)) {
+		BC_ASSERT_EQUAL((int)bctbx_list_size(resultList), 1, int, "%d");
+		_check_friend_result_list(manager->lc, resultList, 0, fedorUri, NULL);
+		bctbx_list_free_with_data(resultList, (bctbx_list_free_func)linphone_search_result_unref);
+	}
+	linphone_magic_search_reset_search_cache(magicSearch);
+
+	// Diacritic-insensitive alphabetical sorting: Edouard < Élodie < Emilie
+	resultList = linphone_magic_search_get_contacts_list(magicSearch, "", "", LinphoneMagicSearchSourceAll,
+	                                                     LinphoneMagicSearchAggregationNone);
+	if (BC_ASSERT_PTR_NOT_NULL(resultList)) {
+		BC_ASSERT_EQUAL((int)bctbx_list_size(resultList), (int)count, int, "%d");
+		// Sorted normalized order:
+		// 0: benoit dupont, 1: benoit martin, 2: edouard, 3: elodie, 4: emilie,
+		// 5: gross yves, 6: laetitia coeur, 7: lukasz swiatek, 8: федор
+		_check_friend_result_list(manager->lc, resultList, 2, edouardUri, NULL);
+		_check_friend_result_list(manager->lc, resultList, 3, elodieUri, NULL);
+		_check_friend_result_list(manager->lc, resultList, 4, emilieUri, NULL);
+		bctbx_list_free_with_data(resultList, (bctbx_list_free_func)linphone_search_result_unref);
+	}
+	linphone_magic_search_reset_search_cache(magicSearch);
+
+	for (size_t i = 0; i < count; ++i) {
+		linphone_friend_list_remove_friend(lfl, friends[i]);
+		linphone_friend_unref(friends[i]);
+		linphone_vcard_unref(vcards[i]);
+	}
+
+	linphone_magic_search_unref(magicSearch);
+	linphone_core_manager_destroy(manager);
+}
+
 static void search_friend_with_multiple_sip_address(void) {
 	LinphoneMagicSearch *magicSearch = NULL;
 	bctbx_list_t *resultList = NULL;
@@ -3920,6 +4062,9 @@ static test_t friends_tests[] = {
     TEST_ONE_TAG("Search friend with uppercase name", search_friend_with_name_with_uppercase, "MagicSearch"),
     TEST_ONE_TAG(
         "Search friend with UTF-8 case-insensitive name", search_friend_with_utf8_case_insensitive, "MagicSearch"),
+    TEST_ONE_TAG("Search friend with accents and Unicode normalization",
+                 search_friend_with_accents_and_normalization,
+                 "MagicSearch"),
     TEST_ONE_TAG("Search friend with multiple sip address", search_friend_with_multiple_sip_address, "MagicSearch"),
     TEST_ONE_TAG("Search friend with same address", search_friend_with_same_address, "MagicSearch"),
     TEST_ONE_TAG("Search friend in large friends database", search_friend_large_database, "MagicSearch"),

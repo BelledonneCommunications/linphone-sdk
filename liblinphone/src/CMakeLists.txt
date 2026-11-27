@@ -307,6 +307,7 @@ set(LINPHONE_CXX_OBJECTS_PRIVATE_HEADER_FILES
 	search/magic-search.h
 	search/remote-contact-directory.h
 	search/remote-contact-directory.cpp
+	search/search-normalizer.h
 	search/search-request.h
 	search/search-result.h
 	signal-information/signal-information.h
@@ -644,6 +645,7 @@ set(LINPHONE_CXX_OBJECTS_SOURCE_FILES
 	sal/potential_config_graph.cpp
 	search/magic-search.cpp
 	search/search-async-data.cpp
+	search/search-normalizer.cpp
 	search/search-request.cpp
 	search/search-result.cpp
 	search/remote-contact-directory.cpp

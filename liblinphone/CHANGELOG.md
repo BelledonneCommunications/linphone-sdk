@@ -8,12 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This changelog file was started on October 2019. Previous changes were more or less tracked in the *NEWS* file.
 
-## [Latest]
+## [5.5.48] - 2026-12-11
 
 ### Added
 - API to get authenticated method with `linphone_auth_info_get_requested_method`
 
 ### Changed
+- MagicSearch: improve UTF-8 contact matching and alphabetical sorting with locale-independent case folding, accent/diacritic normalization (Latin-1 Supplement, Latin Extended-A, ligatures, NFD combining marks), and Cyrillic support (including `Ё`/`ё` to `е`).
 - Use of ldaps now permitted (was previously connecting without TLS). Ldap with STARTTLS remains unchanged.
 
 ### Fixed
