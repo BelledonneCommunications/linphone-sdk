@@ -40,6 +40,7 @@
 #include "core/core.h"
 #include "magic-search-plugin.h"
 #include "search-async-data.h"
+#include "search-normalizer.h"
 #include "search-request.h"
 #include "search-result.h"
 
@@ -405,6 +406,7 @@ private:
 	std::list<std::shared_ptr<SearchResult>> mCacheResult;
 	SearchAsyncData mAsyncData;
 	std::list<std::shared_ptr<MagicSearchPlugin>> mPlugins;
+	SearchNormalizer mNormalizer;
 };
 
 class MagicSearchCbs : public bellesip::HybridObject<LinphoneMagicSearchCbs, MagicSearchCbs>,

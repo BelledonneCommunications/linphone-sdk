@@ -265,71 +265,29 @@ bool MagicSearch::getContactListFromFilterStartAsync(const SearchRequest &reques
 	return resultsFromCache;
 }
 
-static std::string utf8ToLower(const std::string &input) {
-	std::string result = input;
-	for (size_t i = 0; i < result.length(); ++i) {
-		unsigned char c = static_cast<unsigned char>(result[i]);
-		if (c < 0x80) {
-			if (c >= 'A' && c <= 'Z') {
-				result[i] = static_cast<char>(c + ('a' - 'A'));
-			}
-		} else if (c == 0xC3 && i + 1 < result.length()) {
-			unsigned char c2 = static_cast<unsigned char>(result[i + 1]);
-			if ((c2 & 0xC0) == 0x80) {
-				if (c2 >= 0x80 && c2 <= 0x9E && c2 != 0x97) {
-					// Latin-1 Supplement uppercase (U+00C0..U+00DE except U+00D7 '×')
-					result[i + 1] = static_cast<char>(c2 + 0x20);
-				}
-				++i;
-			}
-		} else if (c == 0xD0 && i + 1 < result.length()) {
-			unsigned char c2 = static_cast<unsigned char>(result[i + 1]);
-			if ((c2 & 0xC0) == 0x80) {
-				if (c2 >= 0x80 && c2 <= 0x8F) {
-					// Cyrillic U+0400..U+040F (Ё, Є, І, Ї, Ў, etc.) -> U+0450..U+045F
-					result[i] = static_cast<char>(0xD1);
-					result[i + 1] = static_cast<char>(c2 + 0x10);
-				} else if (c2 >= 0x90 && c2 <= 0x9F) {
-					// Cyrillic U+0410..U+041F (А..П) -> U+0430..U+043F (а..п)
-					result[i + 1] = static_cast<char>(c2 + 0x20);
-				} else if (c2 >= 0xA0 && c2 <= 0xAF) {
-					// Cyrillic U+0420..U+042F (Р..Я) -> U+0440..U+044F (р..я)
-					result[i] = static_cast<char>(0xD1);
-					result[i + 1] = static_cast<char>(c2 - 0x20);
-				}
-				++i;
-			}
-		} else if (c >= 0xC0) {
-			while (i + 1 < result.length() && (static_cast<unsigned char>(result[i + 1]) & 0xC0) == 0x80) {
-				++i;
-			}
-		}
-	}
-	return result;
+static int compareStringItems(const string &lsr, const string &rsr, const SearchNormalizer &normalizer) {
+	return normalizer.normalize(lsr).compare(normalizer.normalize(rsr));
 }
 
-static int compareStringItems(const string &lsr, const string &rsr) {
-	return utf8ToLower(lsr).compare(utf8ToLower(rsr));
-}
-
-static void sortResultsList(list<shared_ptr<SearchResult>> &resultList) {
+static void sortResultsList(list<shared_ptr<SearchResult>> &resultList, const SearchNormalizer &normalizer) {
 	lDebug() << "[Magic Search] Sorting " << resultList.size() << " results";
-	resultList.sort([](const shared_ptr<SearchResult> &lsr, const shared_ptr<SearchResult> &rsr) {
+	resultList.sort([&normalizer](const shared_ptr<SearchResult> &lsr, const shared_ptr<SearchResult> &rsr) {
 		const string &name1 = lsr->getDisplayName();
 		const string &name2 = rsr->getDisplayName();
-		int nameComp = compareStringItems(name1, name2);
+		int nameComp = compareStringItems(name1, name2, normalizer);
 
 		// Check in order: Friend's display name, address username, address domain, phone number
 		if (nameComp == 0) {
 			if (lsr->getAddress() && rsr->getAddress()) {
 				const auto lsrAddress = lsr->getAddress();
 				const auto rsrAddress = rsr->getAddress();
-				int usernameComp = compareStringItems(lsrAddress->getUsername(), rsrAddress->getUsername());
+				int usernameComp = compareStringItems(lsrAddress->getUsername(), rsrAddress->getUsername(), normalizer);
 				if (usernameComp == 0) {
-					int domainComp = compareStringItems(lsrAddress->getDomain(), rsrAddress->getDomain());
+					int domainComp = compareStringItems(lsrAddress->getDomain(), rsrAddress->getDomain(), normalizer);
 					if (domainComp == 0) {
 						if (!lsr->getPhoneNumber().empty() && !rsr->getPhoneNumber().empty()) {
-							int phoneComp = compareStringItems(lsr->getPhoneNumber(), rsr->getPhoneNumber());
+							int phoneComp =
+							    compareStringItems(lsr->getPhoneNumber(), rsr->getPhoneNumber(), normalizer);
 							if (phoneComp == 0) {
 								return true;
 							} else {
@@ -349,12 +307,12 @@ static void sortResultsList(list<shared_ptr<SearchResult>> &resultList) {
 	});
 }
 
-static void sortResultsByFriendInList(list<shared_ptr<SearchResult>> &resultList) {
+static void sortResultsByFriendInList(list<shared_ptr<SearchResult>> &resultList, const SearchNormalizer &normalizer) {
 	lDebug() << "[Magic Search] Sorting " << resultList.size() << " results by Friend";
-	resultList.sort([](const shared_ptr<SearchResult> &lsr, const shared_ptr<SearchResult> &rsr) {
+	resultList.sort([&normalizer](const shared_ptr<SearchResult> &lsr, const shared_ptr<SearchResult> &rsr) {
 		const string &name1 = lsr->getDisplayName();
 		const string &name2 = rsr->getDisplayName();
-		return compareStringItems(name1, name2) < 0;
+		return compareStringItems(name1, name2, normalizer) < 0;
 	});
 }
 
@@ -362,13 +320,13 @@ void MagicSearch::processResults(list<shared_ptr<SearchResult>> &pResultList) {
 	if (mAsyncData.getSearchRequest().getAggregation() == LinphoneMagicSearchAggregationFriend) {
 		lDebug() << "[Magic Search] Found " << pResultList.size()
 		         << " results before sorting, aggregation & removing duplicates";
-		sortResultsByFriendInList(pResultList);
+		sortResultsByFriendInList(pResultList, mNormalizer);
 		uniqueFriendsInList(pResultList);
 		lDebug() << "[Magic Search] Found " << pResultList.size()
 		         << " results after sorting, aggregation & removing duplicates";
 	} else {
 		lDebug() << "[Magic Search] Found " << pResultList.size() << " results before sorting & removing duplicates";
-		sortResultsList(pResultList);
+		sortResultsList(pResultList, mNormalizer);
 		uniqueItemsList(pResultList);
 		lDebug() << "[Magic Search] Found " << pResultList.size() << " results after sorting & removing duplicates";
 	}
@@ -1003,31 +961,31 @@ unsigned int MagicSearch::searchInAddress(const shared_ptr<const Address> &lAddr
 }
 
 void MagicSearch::setupRegex(const string &filter) {
-	string lowercaseFilter = utf8ToLower(filter);
+	string normalizedFilter = mNormalizer.normalize(filter);
 
-	if (lowercaseFilter.empty()) {
+	if (normalizedFilter.empty()) {
 		// Match anything
-		lowercaseFilter = ".*";
+		normalizedFilter = ".*";
 	} else {
-		lowercaseFilter = regex_replace(lowercaseFilter, charactersToEscape, "\\$&");
+		normalizedFilter = regex_replace(normalizedFilter, charactersToEscape, "\\$&");
 		// Replace white space by wildcard (used by LDAP)
-		lowercaseFilter = Utils::replaceAll(lowercaseFilter, " ", ".*");
-		if (lowercaseFilter != ".*") {
-			lowercaseFilter = ".*" + lowercaseFilter + ".*";
+		normalizedFilter = Utils::replaceAll(normalizedFilter, " ", ".*");
+		if (normalizedFilter != ".*") {
+			normalizedFilter = ".*" + normalizedFilter + ".*";
 		}
 	}
 
 	// Replace any regex special character by escaped version of it, such as '+' for example
-	lDebug() << "[Magic Search] Building regex [" << lowercaseFilter << "]";
-	mFilterRegex = lowercaseFilter;
+	lDebug() << "[Magic Search] Building regex [" << normalizedFilter << "]";
+	mFilterRegex = normalizedFilter;
 	mFilterApplyFullSipUri =
 	    (filter.rfind("sip:", 0) == 0 || filter.rfind("sips:", 0) == 0 || filter.rfind("@") != string::npos);
 }
 
 unsigned int MagicSearch::getWeight(const string &haystack) const {
-	string lowercaseHaystack = utf8ToLower(haystack);
+	string normalizedHaystack = mNormalizer.normalize(haystack);
 
-	if (bctbx_is_matching_regex_log_context(lowercaseHaystack.c_str(), mFilterRegex.c_str(), TRUE,
+	if (bctbx_is_matching_regex_log_context(normalizedHaystack.c_str(), mFilterRegex.c_str(), TRUE,
 #ifdef _MSC_VER
 	                                        __FUNCSIG__
 #else
