@@ -1466,16 +1466,22 @@ static void search_friend_with_utf8_case_insensitive(void) {
 	LinphoneFriendList *lfl = linphone_core_get_default_friend_list(manager->lc);
 
 	const char *ivanSipUri = "sip:ivan@sip.example.org";
+	const char *ivan2SipUri = "sip:ivan.alekseev@sip.example.org";
 	const char *yozhikSipUri = "sip:yozhik@sip.example.org";
 	const char *elodieSipUri = "sip:elodie@sip.example.org";
+	const char *elodie2SipUri = "sip:elodie.dupont@sip.example.org";
 
 	LinphoneFriend *ivanFriend = linphone_core_create_friend(manager->lc);
+	LinphoneFriend *ivan2Friend = linphone_core_create_friend(manager->lc);
 	LinphoneFriend *yozhikFriend = linphone_core_create_friend(manager->lc);
 	LinphoneFriend *elodieFriend = linphone_core_create_friend(manager->lc);
+	LinphoneFriend *elodie2Friend = linphone_core_create_friend(manager->lc);
 
 	LinphoneVcard *ivanVcard = linphone_factory_create_vcard(linphone_factory_get());
+	LinphoneVcard *ivan2Vcard = linphone_factory_create_vcard(linphone_factory_get());
 	LinphoneVcard *yozhikVcard = linphone_factory_create_vcard(linphone_factory_get());
 	LinphoneVcard *elodieVcard = linphone_factory_create_vcard(linphone_factory_get());
+	LinphoneVcard *elodie2Vcard = linphone_factory_create_vcard(linphone_factory_get());
 
 	// Cyrillic U+0410..U+042F (А..П and Р..Я)
 	linphone_vcard_set_full_name(ivanVcard, "ИВАН ПЕТРОВ");
@@ -1483,6 +1489,13 @@ static void search_friend_with_utf8_case_insensitive(void) {
 	linphone_vcard_add_sip_address(ivanVcard, ivanSipUri);
 	linphone_friend_set_vcard(ivanFriend, ivanVcard);
 	linphone_core_add_friend(manager->lc, ivanFriend);
+
+	// Lowercase Cyrillic friend that must sort before "ИВАН ПЕТРОВ"
+	linphone_vcard_set_full_name(ivan2Vcard, "иван алексеев");
+	linphone_vcard_set_url(ivan2Vcard, ivan2SipUri);
+	linphone_vcard_add_sip_address(ivan2Vcard, ivan2SipUri);
+	linphone_friend_set_vcard(ivan2Friend, ivan2Vcard);
+	linphone_core_add_friend(manager->lc, ivan2Friend);
 
 	// Cyrillic U+0450..U+045F (ё, є, і, ї, ў)
 	linphone_vcard_set_full_name(yozhikVcard, "ёжик єнот іван їжак ўлад");
@@ -1498,14 +1511,22 @@ static void search_friend_with_utf8_case_insensitive(void) {
 	linphone_friend_set_vcard(elodieFriend, elodieVcard);
 	linphone_core_add_friend(manager->lc, elodieFriend);
 
+	// Lowercase Latin-1 friend that must sort before "ÉLODIE MÜLLER"
+	linphone_vcard_set_full_name(elodie2Vcard, "élodie dupont");
+	linphone_vcard_set_url(elodie2Vcard, elodie2SipUri);
+	linphone_vcard_add_sip_address(elodie2Vcard, elodie2SipUri);
+	linphone_friend_set_vcard(elodie2Friend, elodie2Vcard);
+	linphone_core_add_friend(manager->lc, elodie2Friend);
+
 	magicSearch = linphone_magic_search_new(manager->lc);
 
-	// Lowercase Cyrillic query matching uppercase contact (А..П range)
+	// Lowercase Cyrillic query matching both lowercase and uppercase contacts, sorted case-insensitively
 	resultList = linphone_magic_search_get_contacts_list(magicSearch, "иван", "", LinphoneMagicSearchSourceAll,
 	                                                     LinphoneMagicSearchAggregationNone);
 	if (BC_ASSERT_PTR_NOT_NULL(resultList)) {
-		BC_ASSERT_EQUAL((int)bctbx_list_size(resultList), 1, int, "%d");
-		_check_friend_result_list(manager->lc, resultList, 0, ivanSipUri, NULL);
+		BC_ASSERT_EQUAL((int)bctbx_list_size(resultList), 2, int, "%d");
+		_check_friend_result_list(manager->lc, resultList, 0, ivan2SipUri, NULL);
+		_check_friend_result_list(manager->lc, resultList, 1, ivanSipUri, NULL);
 		bctbx_list_free_with_data(resultList, (bctbx_list_free_func)linphone_search_result_unref);
 	}
 	linphone_magic_search_reset_search_cache(magicSearch);
@@ -1539,6 +1560,17 @@ static void search_friend_with_utf8_case_insensitive(void) {
 	}
 	linphone_magic_search_reset_search_cache(magicSearch);
 
+	// Lowercase Latin-1 Supplement query matching both lowercase and uppercase contacts, sorted case-insensitively
+	resultList = linphone_magic_search_get_contacts_list(magicSearch, "élodie", "", LinphoneMagicSearchSourceAll,
+	                                                     LinphoneMagicSearchAggregationNone);
+	if (BC_ASSERT_PTR_NOT_NULL(resultList)) {
+		BC_ASSERT_EQUAL((int)bctbx_list_size(resultList), 2, int, "%d");
+		_check_friend_result_list(manager->lc, resultList, 0, elodie2SipUri, NULL);
+		_check_friend_result_list(manager->lc, resultList, 1, elodieSipUri, NULL);
+		bctbx_list_free_with_data(resultList, (bctbx_list_free_func)linphone_search_result_unref);
+	}
+	linphone_magic_search_reset_search_cache(magicSearch);
+
 	// Lowercase Latin-1 Supplement query matching uppercase contact
 	resultList = linphone_magic_search_get_contacts_list(magicSearch, "élodie müller", "", LinphoneMagicSearchSourceAll,
 	                                                     LinphoneMagicSearchAggregationNone);
@@ -1550,14 +1582,20 @@ static void search_friend_with_utf8_case_insensitive(void) {
 	linphone_magic_search_reset_search_cache(magicSearch);
 
 	linphone_friend_list_remove_friend(lfl, ivanFriend);
+	linphone_friend_list_remove_friend(lfl, ivan2Friend);
 	linphone_friend_list_remove_friend(lfl, yozhikFriend);
 	linphone_friend_list_remove_friend(lfl, elodieFriend);
+	linphone_friend_list_remove_friend(lfl, elodie2Friend);
 	linphone_friend_unref(ivanFriend);
+	linphone_friend_unref(ivan2Friend);
 	linphone_friend_unref(yozhikFriend);
 	linphone_friend_unref(elodieFriend);
+	linphone_friend_unref(elodie2Friend);
 	linphone_vcard_unref(ivanVcard);
+	linphone_vcard_unref(ivan2Vcard);
 	linphone_vcard_unref(yozhikVcard);
 	linphone_vcard_unref(elodieVcard);
+	linphone_vcard_unref(elodie2Vcard);
 
 	linphone_magic_search_unref(magicSearch);
 	linphone_core_manager_destroy(manager);
