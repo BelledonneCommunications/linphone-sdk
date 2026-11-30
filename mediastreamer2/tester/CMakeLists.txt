@@ -182,6 +182,7 @@ if(ENABLE_BAUDOT)
 		sounds/baudot_mono_alphabet_us.wav
 		sounds/baudot_mono_digits_us.wav
 		sounds/baudot_stereo_alphabet_us.wav
+		sounds/iphone_tty_sample.wav
 	)
 endif()
 

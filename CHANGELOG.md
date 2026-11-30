@@ -42,6 +42,7 @@ From the 5.6 SDK release, all changes are tracked in this changelog. Changelogs 
 - mediastreamer2: make `MSMediaStreamSessions` an opaque, reference-counted object shared between `MediaStream` and `MS2Stream`, removing `media_stream_reclaim_sessions()` and fixing a race-condition memory leak of auxiliary RTP sessions in RTP bundle mode.
 
 ### Fixed
+- mediastreamer2: fix Baudot/TTY detection without initial carrier preamble, support 1.5 stop bits, and synchronize character framing on start bits (improves iPhone Software TTY interoperability).
 - Fix ICE getting stuck in progress if a re-INVITE is received during the connectivity checks.
 - Fix use-after-free crash in `linphone_chat_message_get_event_log()` / `linphone_event_log_get_type()` when the `EventLog` was not kept alive in `MainDb`'s cache.
 - Fix various TURN issues:

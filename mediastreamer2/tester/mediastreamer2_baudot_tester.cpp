@@ -46,6 +46,7 @@ using namespace std;
 #define BAUDOT_LETTER_BY_LETTER_US_INPUT_FILE "sounds/baudot_mono_alphabet_letter_by_letter_us.wav"
 #define BAUDOT_STEREO_ALPHABET_US_INPUT_FILE "sounds/baudot_stereo_alphabet_us.wav"
 #define BAUDOT_ALPHABET_SILENCE_INPUT_FILE "sounds/baudot_alphabet_silence.wav"
+#define BAUDOT_IPHONE_TTY_SAMPLE_FILE "sounds/iphone_tty_sample.wav"
 #define HELLO_8K_FILE "sounds/hello8000.wav"
 #define RECORDED_8K_FILE "recorded_baudot-"
 
@@ -92,6 +93,10 @@ public:
 
 	void receiveCharacter(char receivedCharacter) {
 		mReceivedCharacters.push_back((uint8_t)receivedCharacter);
+	}
+
+	std::string getReceivedText() const {
+		return std::string(mReceivedCharacters.begin(), mReceivedCharacters.end());
 	}
 
 	void reset() {
@@ -856,6 +861,67 @@ static void test_baudot_detection_from_file_no_detection() {
 	                                                  MARGAUX_RTP_PORT, MARGAUX_RTCP_PORT);
 }
 
+static void test_baudot_detection_from_file_iphone_tty() {
+	MSFilter *player = ms_factory_create_filter(sgFactory, MS_FILE_PLAYER_ID);
+	MSFilter *detector = ms_factory_create_filter(sgFactory, MS_BAUDOT_DETECTOR_ID);
+	MSFilter *sink = ms_factory_create_filter(sgFactory, MS_VOID_SINK_ID);
+	BaudotTestStats stats;
+	char *inputFile = bc_tester_res(BAUDOT_IPHONE_TTY_SAMPLE_FILE);
+
+	BC_ASSERT_PTR_NOT_NULL(player);
+	BC_ASSERT_PTR_NOT_NULL(detector);
+	BC_ASSERT_PTR_NOT_NULL(sink);
+
+	BC_ASSERT_EQUAL(ms_filter_call_method(player, MS_FILE_PLAYER_OPEN, inputFile), 0, int, "%d");
+
+	int rate = 8000;
+	int nchannels = 1;
+	ms_filter_call_method(player, MS_FILTER_GET_SAMPLE_RATE, &rate);
+	ms_filter_call_method(player, MS_FILTER_GET_NCHANNELS, &nchannels);
+	ms_message("Playing %s (rate=%d, nchannels=%d)", inputFile, rate, nchannels);
+
+	ms_filter_call_method(detector, MS_FILTER_SET_SAMPLE_RATE, &rate);
+	ms_filter_call_method(detector, MS_FILTER_SET_NCHANNELS, &nchannels);
+
+	ms_filter_add_notify_callback(player, test_baudot_soundread_notify_cb, &stats, TRUE);
+	ms_filter_add_notify_callback(detector, test_baudot_detector_notify_cb, &stats, TRUE);
+
+	ms_filter_link(player, 0, detector, 0);
+	ms_filter_link(detector, 0, sink, 0);
+
+	MSTickerParams tickerParams = {};
+	tickerParams.name = "Baudot detector test ticker";
+	tickerParams.no_real_time = TRUE;
+	MSTicker *ticker = ms_ticker_new_with_params(&tickerParams);
+
+	BC_ASSERT_EQUAL(ms_filter_call_method_noarg(player, MS_FILE_PLAYER_START), 0, int, "%d");
+	ms_ticker_attach(ticker, player);
+
+	int timeoutMs = 15000;
+	while (stats.mNbEndOfFile == 0 && timeoutMs > 0) {
+		bctbx_sleep_ms(10);
+		timeoutMs -= 10;
+	}
+
+	ms_ticker_detach(ticker, player);
+	ms_filter_call_method_noarg(player, MS_FILE_PLAYER_CLOSE);
+	ms_filter_unlink(player, 0, detector, 0);
+	ms_filter_unlink(detector, 0, sink, 0);
+	ms_filter_destroy(player);
+	ms_filter_destroy(detector);
+	ms_filter_destroy(sink);
+	ms_ticker_destroy(ticker);
+	free(inputFile);
+
+	std::string receivedText = stats.getReceivedText();
+	ms_message("Baudot iPhone TTY test summary: EOF=%d, TTY45=%d, TTY50=%d, chars=%zu, text=\"%s\"", stats.mNbEndOfFile,
+	           stats.mNbDetectorStateTty45, stats.mNbDetectorStateTty50, receivedText.size(), receivedText.c_str());
+
+	BC_ASSERT_EQUAL(stats.mNbEndOfFile, 1, int, "%d");
+	stats.checkStandard(MSBaudotStandardUs);
+	stats.checkReceivedCharacters("THIS IS A TEST CALL TO TEST LINPHONE BAUDOT DETECTOR ");
+}
+
 static test_t tests[] = {
     TEST_NO_TAG("Baudot text encoding - Uppercase alphabet", test_baudot_text_encoding_uppercase_alphabet),
     TEST_NO_TAG("Baudot text encoding - Lowercase alphabet", test_baudot_text_encoding_lowercase_alphabet),
@@ -894,6 +960,7 @@ static test_t tests[] = {
                 test_baudot_detection_from_file_letter_by_letter_us),
     TEST_NO_TAG("Baudot detection from file - Stereo Alphabet US", test_baudot_detection_from_file_stereo_alphabet_us),
     TEST_NO_TAG("Baudot detection from file - No detection", test_baudot_detection_from_file_no_detection),
+    TEST_NO_TAG("Baudot detection from file - iPhone TTY sample", test_baudot_detection_from_file_iphone_tty),
 };
 
 extern "C" {

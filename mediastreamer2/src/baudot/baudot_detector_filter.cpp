@@ -174,26 +174,44 @@ private:
 		if (nb == 0) return;
 
 		for (uint16_t i = 0; i < nb; i++) {
-			if (value) {
-				mCurrentCode = mCurrentCode | (1 << mCurrentCodeBit);
-			}
-			mCurrentCodeBit++;
-			if (mCurrentCodeBit == 8) {
-				if (!mDecodingEnabled && (mCurrentCode == BAUDOT_LETTERS_CODE)) {
-					switch (mDetectionState) {
-						case RunningUs:
-							notifyState(f, MSBaudotDetectorStateTty45);
-							break;
-						case RunningEurope:
-							notifyState(f, MSBaudotDetectorStateTty50);
-							break;
-						default:
-							break;
-					}
+			if (mCurrentCodeBit == 0) {
+				// Idle state: ignore mark bits until a space start bit (0) arrives.
+				if (value) {
+					break;
 				}
-				mContext.feed(mCurrentCode);
-				mCurrentCodeBit = 0;
 				mCurrentCode = 0;
+				mCurrentCodeBit = 1;
+			} else if (mCurrentCodeBit < 6) {
+				if (value) {
+					mCurrentCode = mCurrentCode | (1 << mCurrentCodeBit);
+				}
+				mCurrentCodeBit++;
+			} else {
+				// Stop bit expected (mark = 1).
+				if (value) {
+					mCurrentCode |= 0b11000000;
+					if (!mDecodingEnabled && (mCurrentCode == BAUDOT_LETTERS_CODE)) {
+						switch (mDetectionState) {
+							case RunningUs:
+								notifyState(f, MSBaudotDetectorStateTty45);
+								break;
+							case RunningEurope:
+								notifyState(f, MSBaudotDetectorStateTty50);
+								break;
+							default:
+								break;
+						}
+					}
+					mContext.feed(mCurrentCode);
+					mCurrentCodeBit = 0;
+					mCurrentCode = 0;
+					// Remaining mark bits are stop/idle bits.
+					break;
+				} else {
+					// Framing error: resynchronize using this space bit as a new start bit.
+					mCurrentCode = 0;
+					mCurrentCodeBit = 1;
+				}
 			}
 		}
 	}
@@ -242,14 +260,32 @@ private:
 					changeDetectionState(WaitingForLettersSpace);
 				}
 				break;
-			case WaitingForLettersMark:
-				if (calcNbBits(mConsecutiveMarkMs, MSBaudotStandardEurope) == 7 &&
-				    calcNbBits(mConsecutiveMarkMs, MSBaudotStandardUs) != 7) {
+			case WaitingForLettersMark: {
+				// LETTERS (0x1F) consists of 5 mark data bits + 1.5 or 2 stop bits:
+				// - Europe (50 baud, 20 ms/bit): 130 ms (6.5 bits) to 140 ms (7 bits)
+				// - US (45.45 baud, 22 ms/bit):  143 ms (6.5 bits) to 154 ms (7 bits)
+				bool isEurope = false;
+				bool isUs = false;
+				if ((mConsecutiveMarkMs >= 125) && (mConsecutiveMarkMs <= 136)) {
+					isEurope = true;
+				} else if ((mConsecutiveMarkMs >= 147) && (mConsecutiveMarkMs <= 165)) {
+					isUs = true;
+				} else if ((mConsecutiveMarkMs >= 137) && (mConsecutiveMarkMs <= 146)) {
+					// Overlap zone between Europe 7-bit (140 ms) and US 6.5-bit (143 ms):
+					// use both mark duration and preceding 1-bit space duration to disambiguate.
+					if ((mConsecutiveMarkMs >= 143) ||
+					    ((mConsecutiveMarkMs >= 141) && (mLastLettersSpaceMs >= US_TONE_DURATION))) {
+						isUs = true;
+					} else {
+						isEurope = true;
+					}
+				}
+
+				if (isEurope) {
 					changeDetectionState(RunningEurope);
 					notifyState(f, MSBaudotDetectorStateTty50);
 					mContext.feed(BAUDOT_LETTERS_CODE);
-				} else if (calcNbBits(mConsecutiveMarkMs, MSBaudotStandardUs) == 7 &&
-				           calcNbBits(mConsecutiveMarkMs, MSBaudotStandardEurope) != 7) {
+				} else if (isUs) {
 					changeDetectionState(RunningUs);
 					notifyState(f, MSBaudotDetectorStateTty45);
 					mContext.feed(BAUDOT_LETTERS_CODE);
@@ -257,6 +293,7 @@ private:
 					changeDetectionState(WaitingForCarrier);
 				}
 				break;
+			}
 			case RunningUs:
 				addBits(f, true, calcNbBits(mConsecutiveMarkMs, MSBaudotStandardUs));
 				break;
@@ -276,9 +313,11 @@ private:
 		if (mConsecutiveSpaceMs == 0) return;
 
 		switch (mDetectionState) {
+			case WaitingForCarrier:
 			case WaitingForLettersSpace:
 				if ((mConsecutiveSpaceMs >= (EUROPE_TONE_DURATION - 2)) &&
 				    (mConsecutiveSpaceMs <= (US_TONE_DURATION + 3))) {
+					mLastLettersSpaceMs = mConsecutiveSpaceMs;
 					changeDetectionState(WaitingForLettersMark);
 				}
 				break;
@@ -288,7 +327,6 @@ private:
 			case RunningEurope:
 				addBits(f, false, calcNbBits(mConsecutiveSpaceMs, MSBaudotStandardEurope));
 				break;
-			case WaitingForCarrier:
 			case WaitingForLettersMark:
 			default:
 				// Do nothing...
@@ -392,6 +430,7 @@ private:
 	uint16_t mConsecutiveSpaceMs = 0;
 	uint16_t mConsecutiveMarkMs = 0;
 	uint16_t mConsecutiveUndeterminedMs = 0;
+	uint16_t mLastLettersSpaceMs = 0;
 	uint8_t mCurrentCode = 0;
 	uint8_t mCurrentCodeBit = 0;
 	bool mDecodingEnabled = false;
