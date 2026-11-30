@@ -274,9 +274,7 @@ int LdapParams::checkServer() const {
 				if (scheme == "") checkResult |= LinphoneLdapCheckServerNoScheme;
 				else {
 					scheme = Utils::stringToLower(scheme);
-					if (scheme == "ldaps") {
-						checkResult |= LinphoneLdapCheckServerLdaps;
-					} else if (scheme != "ldap") checkResult |= LinphoneLdapCheckServerNotLdap;
+					if (scheme != "ldap" && scheme != "ldaps") checkResult |= LinphoneLdapCheckServerNotLdap;
 				}
 				sal_address_unref(addr);
 			}

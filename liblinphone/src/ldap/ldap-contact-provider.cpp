@@ -125,13 +125,11 @@ void LdapContactProvider::fallbackToNextServerUrl() {
 }
 
 void LdapContactProvider::ldapTlsConnection() {
-	void *value = LDAP_OPT_ON;
 	int ldapReturnStatus;
 	int resultStatus;
 	int timeout = configValueToInt("timeout_tls_ms");
 	// 1) Start TLS
-	if (mTlsConnectionId < 0) {                              // Start TLS
-		ldap_set_option(mLd, LDAP_OPT_CONNECT_ASYNC, value); // If not Async, ldap_start_tls can block on connect.
+	if (mTlsConnectionId < 0) {                                                // Start TLS
 		ldapReturnStatus = ldap_start_tls(mLd, NULL, NULL, &mTlsConnectionId); // Try to open a socket.
 		if (ldapReturnStatus != LDAP_SUCCESS) {
 			lError() << "[LDAP] Cannot start TLS connection (" << ldap_err2string(ldapReturnStatus) << ") for "
@@ -210,21 +208,28 @@ static void onLdapLog(const char *msg) {
 	}
 }
 
+static bool isLdapsUrl(const std::string &url) {
+	return url.size() >= 8 && Utils::stringToLower(url.substr(0, 8)) == "ldaps://";
+}
+
 void LdapContactProvider::initializeLdap() {
 	int proto_version = LDAP_VERSION3;
 	int ret = ldap_set_option(NULL, LDAP_OPT_PROTOCOL_VERSION, &proto_version);
 	int debLevel = 0;
-	struct timeval timeout = {configValueToInt("timeout"), 0};
+	struct timeval transportTimeout = {getTransportTimeout(), 0};
 	mCurrentAction = ACTION_NONE;
+	const bool isLdaps = isLdapsUrl(mServerUrl[mServerUrlIndex]);
+	const bool useStartTls = !isLdaps && mConfig.count("use_tls") > 0 && mConfig["use_tls"][0] == "1";
+	const bool useTls = isLdaps || useStartTls;
 
 	ber_set_option(NULL, LBER_OPT_LOG_PRINT_FN, (const void *)onLdapLog);
 
 	if (ret != LDAP_SUCCESS)
 		lError() << "[LDAP] Problem initializing default Protocol version to 3 : " << ret << ", ("
 		         << ldap_err2string(ret) << ")";
-	ret = ldap_set_option(NULL, LDAP_OPT_NETWORK_TIMEOUT, &timeout);
+	ret = ldap_set_option(NULL, LDAP_OPT_NETWORK_TIMEOUT, &transportTimeout);
 	if (ret != LDAP_SUCCESS)
-		lError() << "[LDAP] Problem initializing default timeout to " << timeout.tv_sec << " : " << ret << " ("
+		lError() << "[LDAP] Problem initializing default timeout to " << transportTimeout.tv_sec << " : " << ret << " ("
 		         << ldap_err2string(ret) << ")";
 	// Setting global options for the next initialization. These options cannot be done with the LDAP instance directly.
 	// if (mConfig.count("debug") > 0 &&
@@ -239,7 +244,7 @@ void LdapContactProvider::initializeLdap() {
 	if (ret != LDAP_SUCCESS)
 		lError() << "[LDAP] Problem initializing debug options LDAP_OPT_DEBUG_LEVEL : " << ret << " ("
 		         << ldap_err2string(ret) << ")";
-	if (mConfig.count("use_tls") > 0 && mConfig["use_tls"][0] == "1") {
+	if (useTls) {
 		std::string caFile = L_C_TO_STRING(linphone_core_get_root_ca(mCore->getCCore()));
 		bool enableVerification = true;
 		if (mConfig.count("verify_server_certificates") > 0) {
@@ -272,30 +277,42 @@ void LdapContactProvider::initializeLdap() {
 		lError() << "[LDAP] Problem setting protocol version " << proto_version << ": " << ret << " ("
 		         << ldap_err2string(ret) << ")";
 		fallbackToNextServerUrl();
-	} else if (ret != LDAP_SUCCESS) {
-		int err;
-		ldap_get_option(mLd, LDAP_OPT_RESULT_CODE, &err);
-		lError() << "[LDAP] Cannot initialize address to " << mServerUrl[mServerUrlIndex] << " : " << ret << " ("
-		         << ldap_err2string(ret) << "), err " << err << " (" << ldap_err2string(err) << ")";
-		fallbackToNextServerUrl();
-	} else if (mConfig.count("use_tls") > 0 && mConfig["use_tls"][0] == "1") {
-		if (mConfig.count("use_sal") > 0 &&
+	} else {
+		// Enable LDAP_OPT_CONNECT_ASYNC so plain ldap:// TCP connect() does not block the main LinphoneCore thread
+		// (OpenLDAP defers writing via LDAP_REQST_WRITING).
+		// Note: OpenLDAP limitation — ldap_int_tls_start() still runs the TLS handshake synchronously in
+		// ldap_int_poll() (both for ldaps:// during ldap_sasl_bind() and for StartTLS during ldap_install_tls()),
+		// bounded by LDAP_OPT_NETWORK_TIMEOUT (transportTimeout). A dedicated worker thread is needed for 100%
+		// non-blocking TLS.
+		ret = ldap_set_option(mLd, LDAP_OPT_CONNECT_ASYNC, LDAP_OPT_ON);
+		if (ret != LDAP_SUCCESS) {
+			lWarning() << "[LDAP] Problem setting LDAP_OPT_CONNECT_ASYNC: " << ret << " (" << ldap_err2string(ret)
+			           << ")";
+		}
+		if (useTls && mConfig.count("use_sal") > 0 &&
 		    mConfig["use_sal"][0] ==
-		        "1") { // Using Sal give an IP for a domain. So check the domain rather than the IP.
+		        "1") { // Using Sal gives an IP for a domain. So check the domain rather than the IP.
 			belle_generic_uri_t *serverUri = belle_generic_uri_parse(
 			    mConfig["server"][mConfigServerIndex].c_str()); // mServer are results of sal. Use the root urls.
-			const char *cHost = belle_generic_uri_get_host(serverUri);
+			const char *cHost = serverUri ? belle_generic_uri_get_host(serverUri) : nullptr;
 			std::string hostname = L_C_TO_STRING(cHost);
-			ldap_set_option(mLd, LDAP_OPT_X_TLS_PEER_CN, &hostname[0]);
+			if (!hostname.empty()) ldap_set_option(mLd, LDAP_OPT_X_TLS_PEER_CN, &hostname[0]);
 			if (serverUri) belle_sip_object_unref(serverUri);
 		}
-		mTlsConnectionId = -1;
-		mCurrentAction = ACTION_WAIT_TLS_CONNECT;
-		mTlsConnectionTimeout = time(NULL);
-	} else {
-		lDebug() << "[LDAP] Initialization success";
-		mConnected = true;
+		if (useStartTls) {
+			mTlsConnectionId = -1;
+			mCurrentAction = ACTION_WAIT_TLS_CONNECT;
+			mTlsConnectionTimeout = time(NULL);
+		} else {
+			lDebug() << "[LDAP] Initialization success";
+			mCurrentAction = ACTION_BIND;
+			mBindConnectionTimeout = time(NULL);
+		}
 	}
+}
+
+int LdapContactProvider::getTransportTimeout() const {
+	return std::max(1, configValueToInt("timeout") / 2);
 }
 
 int LdapContactProvider::configValueToInt(const std::string &key) const {
@@ -518,20 +535,21 @@ bool LdapContactProvider::iterate(void *data) {
 					const char *cHost = belle_generic_uri_get_host(uri);
 					std::string domain = cHost ? cHost : "localhost";
 					int port = belle_generic_uri_get_port(uri);
+					const char *cScheme = belle_generic_uri_get_scheme(uri);
+					std::string scheme = cScheme ? Utils::stringToLower(cScheme) : "ldap";
+					provider->mCurrentServerScheme = scheme;
 					if (port <= 0) {
-						const char *cScheme = belle_generic_uri_get_scheme(uri);
-						std::string scheme = cScheme ? Utils::stringToLower(cScheme) : "ldap";
 						if (scheme == "ldap") port = 389;
 						else port = 636;
 					}
 					belle_sip_object_unref(uri);
-					lDebug() << "[LDAP] Check with Sal : " << domain << ":" << port;
+					lDebug() << "[LDAP] Check with Sal : " << scheme << "://" << domain << ":" << port;
 					if (provider->mSalContext) {
 						belle_sip_object_unref(provider->mSalContext);
 						provider->mSalContext = NULL;
 					}
 					provider->mSalContext = provider->mCore->getCCore()->sal->resolve(
-					    "ldap", "tcp", domain.c_str(), port,
+					    scheme.c_str(), "tcp", domain.c_str(), port,
 					    (linphone_core_ipv6_enabled(provider->mCore->getCCore()) ? AF_INET6 : AF_INET),
 					    ldapServerResolved, provider);
 					if (provider->mSalContext) {
@@ -584,13 +602,14 @@ bool LdapContactProvider::iterate(void *data) {
 				ms_free(passwd.bv_val);
 				if (ret == LDAP_SUCCESS) {
 					provider->mCurrentAction = ACTION_WAIT_BIND;
+					provider->mBindConnectionTimeout = time(NULL);
 				} else {
 					int err = 0;
 					ldap_get_option(provider->mLd, LDAP_OPT_RESULT_CODE, &err);
 					lError() << "[LDAP] ldap_sasl_bind error returned " << ret << ", err " << err << " ("
 					         << ldap_err2string(err) << "), auth_method: " << auth_mechanism;
-					provider->mCurrentAction = ACTION_ERROR;
 					provider->mAwaitingMessageId = 0;
+					provider->fallbackToNextServerUrl();
 				}
 			} else {
 				lError() << "[LDAP] Special authentifications is not supported. You must use SIMPLE or ANONYMOUS";
@@ -612,7 +631,23 @@ bool LdapContactProvider::iterate(void *data) {
 					provider->mCurrentAction = ACTION_WAIT_REQUEST;
 				} else {
 					lError() << "[LDAP] Cannot bind to server : " << ret << " (" << ldap_err2string(ret) << ")";
+					provider->mAwaitingMessageId = 0;
 					provider->mCurrentAction = ACTION_ERROR;
+				}
+			} else if (ret == -1) {
+				int err = 0;
+				ldap_get_option(provider->mLd, LDAP_OPT_RESULT_CODE, &err);
+				lError() << "[LDAP] Cannot bind to server (connection error): " << err << " (" << ldap_err2string(err)
+				         << ")";
+				provider->mAwaitingMessageId = 0;
+				provider->fallbackToNextServerUrl();
+			} else if (ret == 0) {
+				int transportTimeout = provider->getTransportTimeout();
+				if (difftime(time(NULL), provider->mBindConnectionTimeout) > transportTimeout) {
+					lError() << "[LDAP] Bind timed out after " << transportTimeout << "s at "
+					         << provider->mServerUrl[provider->mServerUrlIndex];
+					provider->mAwaitingMessageId = 0;
+					provider->fallbackToNextServerUrl();
 				}
 			}
 		}
@@ -694,7 +729,7 @@ void LdapContactProvider::ldapServerResolved(void *data, belle_sip_resolver_resu
 		if (err != 0)
 			lError() << "[LDAP] DNS resolver: bctbx_addrinfo_to_printable_ip_address error " << gai_strerror(err);
 		else lDebug() << "[LDAP] find : " << ipstring;
-		provider->mServerUrl.push_back("ldap://" + std::string(ipstring));
+		provider->mServerUrl.push_back(provider->mCurrentServerScheme + "://" + std::string(ipstring));
 		addr = addr->ai_next;
 	}
 	if (provider->mServerUrl.size() == 0) provider->fallbackToNextServerUrl();

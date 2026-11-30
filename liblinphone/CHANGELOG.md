@@ -13,6 +13,13 @@ This changelog file was started on October 2019. Previous changes were more or l
 ### Added
 - API to get authenticated method with `linphone_auth_info_get_requested_method`
 
+### Changed
+- Use of ldaps now permitted (was previously connecting without TLS). Ldap with STARTTLS remains unchanged.
+
+### Fixed
+- TLS Handshake failure caused by MBEDTLS_DEBUG_C conditional code when connecting to Active Directory.
+
+
 ## [5.5.42] - 2026-11-24
 
 ### Changed

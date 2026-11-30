@@ -630,7 +630,7 @@ typedef enum _LinphoneLdapCheck {
 	LinphoneLdapCheckServerNoScheme = 4, /**< The server doesn't contain a scheme*/
 	LinphoneLdapCheckServerNotLdap = 8,  /**< The server is not a LDAP scheme */
 	LinphoneLdapCheckServerLdaps =
-	    16, /**< LDAP over SSL is non-standardized and deprecated: ldaps has been specified */
+	    16, /**< @deprecated ldaps scheme is now supported; this error flag is no longer returned. */
 
 	LinphoneLdapCheckBaseObjectEmpty = 32, /**< Base Object has been specified */
 
