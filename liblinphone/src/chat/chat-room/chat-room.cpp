@@ -416,7 +416,7 @@ list<shared_ptr<ImdnMessage>> ChatRoom::createImdnMessages(const list<shared_ptr
 		for (const auto &[peerAddress, messagePair] : messagesByImdnChatRoom) {
 			imdns.push_back(
 			    shared_ptr<ImdnMessage>(new ImdnMessage(getImdnChatRoom(Address::create(peerAddress)),
-				                                        messagePair.deliveredMessages, messagePair.displayedMessages)));
+			                                            messagePair.deliveredMessages, messagePair.displayedMessages)));
 		}
 	} else {
 		for (const auto &message : deliveredMessages) {

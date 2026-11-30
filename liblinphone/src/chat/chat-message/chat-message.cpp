@@ -63,55 +63,55 @@ LINPHONE_BEGIN_NAMESPACE
 
 static FsmIntegrityChecker<ChatMessage::State> chatMessageFsmChecker{
     {{ChatMessage::State::Idle,
-	  {ChatMessage::State::PendingDelivery, ChatMessage::State::Queued, ChatMessage::State::InProgress,
-	   ChatMessage::State::Delivered, ChatMessage::State::NotDelivered, ChatMessage::State::DeliveredToUser,
-	   ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress, ChatMessage::State::FileTransferError,
-	   ChatMessage::State::FileTransferDone}},
-	 {ChatMessage::State::InProgress,
-	  {ChatMessage::State::Delivered, ChatMessage::State::NotDelivered, ChatMessage::State::DeliveredToUser,
-	   ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress, ChatMessage::State::FileTransferError,
-	   ChatMessage::State::FileTransferDone}},
-	 {ChatMessage::State::Delivered,
-	  {ChatMessage::State::InProgress, ChatMessage::State::NotDelivered, ChatMessage::State::DeliveredToUser,
-	   ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress, ChatMessage::State::FileTransferError,
-	   ChatMessage::State::FileTransferDone}},
-	 {ChatMessage::State::Queued,
-	  {ChatMessage::State::Idle, ChatMessage::State::InProgress, ChatMessage::State::PendingDelivery,
-	   ChatMessage::State::Delivered, ChatMessage::State::NotDelivered, ChatMessage::State::DeliveredToUser,
-	   ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress, ChatMessage::State::FileTransferError,
-	   ChatMessage::State::FileTransferDone}},
-	 {ChatMessage::State::PendingDelivery,
-	  {ChatMessage::State::Idle, ChatMessage::State::InProgress, ChatMessage::State::Queued,
-	   ChatMessage::State::PendingDelivery, ChatMessage::State::Delivered, ChatMessage::State::NotDelivered,
-	   ChatMessage::State::DeliveredToUser, ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress,
-	   ChatMessage::State::FileTransferError, ChatMessage::State::FileTransferDone}},
-	 {ChatMessage::State::NotDelivered,
-	  {ChatMessage::State::Idle, ChatMessage::State::InProgress, ChatMessage::State::PendingDelivery,
-	   ChatMessage::State::Queued, ChatMessage::State::Delivered, ChatMessage::State::DeliveredToUser,
-	   ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress, ChatMessage::State::FileTransferError,
-	   ChatMessage::State::FileTransferDone}},
-	 {ChatMessage::State::DeliveredToUser,
-	  {ChatMessage::State::InProgress, ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress,
-	   ChatMessage::State::FileTransferError, ChatMessage::State::FileTransferDone}},
-	 {ChatMessage::State::Displayed,
-	  {ChatMessage::State::InProgress, ChatMessage::State::FileTransferInProgress,
-	   ChatMessage::State::FileTransferError, ChatMessage::State::FileTransferDone}},
-	 {ChatMessage::State::FileTransferCancelling,
-	  {ChatMessage::State::NotDelivered, ChatMessage::State::FileTransferError}},
-	 {ChatMessage::State::FileTransferInProgress,
-	  {ChatMessage::State::PendingDelivery, ChatMessage::State::InProgress, ChatMessage::State::NotDelivered,
-	   ChatMessage::State::Delivered, ChatMessage::State::DeliveredToUser, ChatMessage::State::Displayed,
-	   ChatMessage::State::FileTransferError, ChatMessage::State::FileTransferCancelling,
-	   ChatMessage::State::FileTransferDone}},
-	 {ChatMessage::State::FileTransferError,
-	  {ChatMessage::State::InProgress, ChatMessage::State::NotDelivered, ChatMessage::State::Delivered,
-	   ChatMessage::State::DeliveredToUser, ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress,
-	   ChatMessage::State::FileTransferDone}},
-	 {ChatMessage::State::FileTransferDone,
-	  {ChatMessage::State::Queued, ChatMessage::State::InProgress, ChatMessage::State::NotDelivered,
-	   ChatMessage::State::Delivered, ChatMessage::State::PendingDelivery, ChatMessage::State::DeliveredToUser,
-	   ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress,
-	   ChatMessage::State::FileTransferError}}}};
+      {ChatMessage::State::PendingDelivery, ChatMessage::State::Queued, ChatMessage::State::InProgress,
+       ChatMessage::State::Delivered, ChatMessage::State::NotDelivered, ChatMessage::State::DeliveredToUser,
+       ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress, ChatMessage::State::FileTransferError,
+       ChatMessage::State::FileTransferDone}},
+     {ChatMessage::State::InProgress,
+      {ChatMessage::State::Delivered, ChatMessage::State::NotDelivered, ChatMessage::State::DeliveredToUser,
+       ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress, ChatMessage::State::FileTransferError,
+       ChatMessage::State::FileTransferDone}},
+     {ChatMessage::State::Delivered,
+      {ChatMessage::State::InProgress, ChatMessage::State::NotDelivered, ChatMessage::State::DeliveredToUser,
+       ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress, ChatMessage::State::FileTransferError,
+       ChatMessage::State::FileTransferDone}},
+     {ChatMessage::State::Queued,
+      {ChatMessage::State::Idle, ChatMessage::State::InProgress, ChatMessage::State::PendingDelivery,
+       ChatMessage::State::Delivered, ChatMessage::State::NotDelivered, ChatMessage::State::DeliveredToUser,
+       ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress, ChatMessage::State::FileTransferError,
+       ChatMessage::State::FileTransferDone}},
+     {ChatMessage::State::PendingDelivery,
+      {ChatMessage::State::Idle, ChatMessage::State::InProgress, ChatMessage::State::Queued,
+       ChatMessage::State::PendingDelivery, ChatMessage::State::Delivered, ChatMessage::State::NotDelivered,
+       ChatMessage::State::DeliveredToUser, ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress,
+       ChatMessage::State::FileTransferError, ChatMessage::State::FileTransferDone}},
+     {ChatMessage::State::NotDelivered,
+      {ChatMessage::State::Idle, ChatMessage::State::InProgress, ChatMessage::State::PendingDelivery,
+       ChatMessage::State::Queued, ChatMessage::State::Delivered, ChatMessage::State::DeliveredToUser,
+       ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress, ChatMessage::State::FileTransferError,
+       ChatMessage::State::FileTransferDone}},
+     {ChatMessage::State::DeliveredToUser,
+      {ChatMessage::State::InProgress, ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress,
+       ChatMessage::State::FileTransferError, ChatMessage::State::FileTransferDone}},
+     {ChatMessage::State::Displayed,
+      {ChatMessage::State::InProgress, ChatMessage::State::FileTransferInProgress,
+       ChatMessage::State::FileTransferError, ChatMessage::State::FileTransferDone}},
+     {ChatMessage::State::FileTransferCancelling,
+      {ChatMessage::State::NotDelivered, ChatMessage::State::FileTransferError}},
+     {ChatMessage::State::FileTransferInProgress,
+      {ChatMessage::State::PendingDelivery, ChatMessage::State::InProgress, ChatMessage::State::NotDelivered,
+       ChatMessage::State::Delivered, ChatMessage::State::DeliveredToUser, ChatMessage::State::Displayed,
+       ChatMessage::State::FileTransferError, ChatMessage::State::FileTransferCancelling,
+       ChatMessage::State::FileTransferDone}},
+     {ChatMessage::State::FileTransferError,
+      {ChatMessage::State::InProgress, ChatMessage::State::NotDelivered, ChatMessage::State::Delivered,
+       ChatMessage::State::DeliveredToUser, ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress,
+       ChatMessage::State::FileTransferDone}},
+     {ChatMessage::State::FileTransferDone,
+      {ChatMessage::State::Queued, ChatMessage::State::InProgress, ChatMessage::State::NotDelivered,
+       ChatMessage::State::Delivered, ChatMessage::State::PendingDelivery, ChatMessage::State::DeliveredToUser,
+       ChatMessage::State::Displayed, ChatMessage::State::FileTransferInProgress,
+       ChatMessage::State::FileTransferError}}}};
 
 ChatMessagePrivate::ChatMessagePrivate(const std::shared_ptr<AbstractChatRoom> &chatRoom, ChatMessage::Direction dir)
     : fileTransferChatMessageModifier(chatRoom->getCore()->getHttpClient().getProvider()) {
@@ -488,11 +488,11 @@ void ChatMessagePrivate::setState(ChatMessage::State newState, LinphoneReason re
 
 	bool needsToBeStored =
 	    ((state != ChatMessage::State::InProgress) && (state != ChatMessage::State::FileTransferError) &&
-		 (state != ChatMessage::State::FileTransferInProgress) &&
-		 (state != ChatMessage::State::FileTransferCancelling) &&
-		 !((state == ChatMessage::State::NotDelivered) &&
-		   ((reason == LinphoneReasonUnsupportedContent) || (reason == LinphoneReasonNotAcceptable)) &&
-		   (direction == ChatMessage::Direction::Incoming)));
+	     (state != ChatMessage::State::FileTransferInProgress) &&
+	     (state != ChatMessage::State::FileTransferCancelling) &&
+	     !((state == ChatMessage::State::NotDelivered) &&
+	       ((reason == LinphoneReasonUnsupportedContent) || (reason == LinphoneReasonNotAcceptable)) &&
+	       (direction == ChatMessage::Direction::Incoming)));
 	// 3. Specific case, upon reception do not attempt to store in db before asking the user if he wants to do so or not
 	if (state == ChatMessage::State::FileTransferDone && direction == ChatMessage::Direction::Incoming) {
 		if (!hasFileTransferContent() && isMarkedAsRead()) {
