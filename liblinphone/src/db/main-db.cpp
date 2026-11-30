@@ -215,35 +215,35 @@ constexpr auto ConferenceChatMessageFilter = SqlEventFilterBuilder<EventLog::Typ
 
 constexpr auto ConferenceInfoNoDeviceFilter =
     SqlEventFilterBuilder<EventLog::Type::ConferenceCreated,
-	                      EventLog::Type::ConferenceTerminated,
-	                      EventLog::Type::ConferenceParticipantAdded,
-	                      EventLog::Type::ConferenceParticipantRemoved,
-	                      EventLog::Type::ConferenceParticipantSetAdmin,
-	                      EventLog::Type::ConferenceParticipantUnsetAdmin,
-	                      EventLog::Type::ConferenceSubjectChanged,
-	                      EventLog::Type::ConferenceSecurityEvent,
-	                      EventLog::Type::ConferenceEphemeralMessageLifetimeChanged,
-	                      EventLog::Type::ConferenceEphemeralMessageManagedByAdmin,
-	                      EventLog::Type::ConferenceEphemeralMessageManagedByParticipants,
-	                      EventLog::Type::ConferenceEphemeralMessageEnabled,
-	                      EventLog::Type::ConferenceEphemeralMessageDisabled>::get();
+                          EventLog::Type::ConferenceTerminated,
+                          EventLog::Type::ConferenceParticipantAdded,
+                          EventLog::Type::ConferenceParticipantRemoved,
+                          EventLog::Type::ConferenceParticipantSetAdmin,
+                          EventLog::Type::ConferenceParticipantUnsetAdmin,
+                          EventLog::Type::ConferenceSubjectChanged,
+                          EventLog::Type::ConferenceSecurityEvent,
+                          EventLog::Type::ConferenceEphemeralMessageLifetimeChanged,
+                          EventLog::Type::ConferenceEphemeralMessageManagedByAdmin,
+                          EventLog::Type::ConferenceEphemeralMessageManagedByParticipants,
+                          EventLog::Type::ConferenceEphemeralMessageEnabled,
+                          EventLog::Type::ConferenceEphemeralMessageDisabled>::get();
 
 constexpr auto ConferenceInfoFilter =
     ConferenceInfoNoDeviceFilter + "," +
     SqlEventFilterBuilder<EventLog::Type::ConferenceParticipantDeviceAdded,
-	                      EventLog::Type::ConferenceParticipantDeviceRemoved,
-	                      EventLog::Type::ConferenceParticipantDeviceStatusChanged,
-	                      EventLog::Type::ConferenceParticipantDeviceMediaCapabilityChanged,
-	                      EventLog::Type::ConferenceParticipantDeviceMediaAvailabilityChanged>::get();
+                          EventLog::Type::ConferenceParticipantDeviceRemoved,
+                          EventLog::Type::ConferenceParticipantDeviceStatusChanged,
+                          EventLog::Type::ConferenceParticipantDeviceMediaCapabilityChanged,
+                          EventLog::Type::ConferenceParticipantDeviceMediaAvailabilityChanged>::get();
 
 constexpr auto ConferenceChatMessageSecurityFilter =
     ConferenceChatMessageFilter + "," +
     SqlEventFilterBuilder<EventLog::Type::ConferenceSecurityEvent,
-	                      EventLog::Type::ConferenceEphemeralMessageLifetimeChanged,
-	                      EventLog::Type::ConferenceEphemeralMessageEnabled,
-	                      EventLog::Type::ConferenceEphemeralMessageDisabled,
-	                      EventLog::Type::ConferenceEphemeralMessageManagedByAdmin,
-	                      EventLog::Type::ConferenceEphemeralMessageManagedByParticipants>::get();
+                          EventLog::Type::ConferenceEphemeralMessageLifetimeChanged,
+                          EventLog::Type::ConferenceEphemeralMessageEnabled,
+                          EventLog::Type::ConferenceEphemeralMessageDisabled,
+                          EventLog::Type::ConferenceEphemeralMessageManagedByAdmin,
+                          EventLog::Type::ConferenceEphemeralMessageManagedByParticipants>::get();
 #endif // ifdef _WIN32
 
 constexpr EnumToSql<MainDb::Filter> EventFilterToSql[] = {
@@ -1898,8 +1898,8 @@ void MainDbPrivate::updateConferenceChatMessageEvent(const shared_ptr<EventLog> 
 		// Do not store transfer state.
 		const int stateInt =
 		    int(state == ChatMessage::State::InProgress || state == ChatMessage::State::FileTransferDone ||
-			            state == ChatMessage::State::FileTransferInProgress ||
-			            state == ChatMessage::State::FileTransferError
+		                state == ChatMessage::State::FileTransferInProgress ||
+		                state == ChatMessage::State::FileTransferError
 		            ? dbState
 		            : state);
 		const int markedAsReadInt = markedAsRead ? 1 : 0;
@@ -1943,7 +1943,7 @@ void MainDbPrivate::updateConferenceChatMessageEvent(const shared_ptr<EventLog> 
 	// 5. Update participants.
 	bool updateParticipants =
 	    (isOutgoing && stateRequiresUpdatingParticipants &&
-		 (chatRoom->getCapabilities() & AbstractChatRoom::Capabilities::Conference) && chatMessage->isValid());
+	     (chatRoom->getCapabilities() & AbstractChatRoom::Capabilities::Conference) && chatMessage->isValid());
 	if (updateParticipants) {
 		static const string query = "SELECT sip_address.value"
 		                            " FROM sip_address, chat_message_participant"
@@ -2363,7 +2363,7 @@ shared_ptr<ConferenceInfo> MainDbPrivate::selectConferenceInfo(const soci::row &
 	conferenceInfo->setUtf8Description(row.get<string>(6));
 	conferenceInfo->setState(
 	    ConferenceInfo::State(row.get<int>(7))); // state is a TinyInt in database, don't cast it to unsigned,
-		                                         // otherwise you'll get a std::bad_cast from soci.
+	                                             // otherwise you'll get a std::bad_cast from soci.
 	unsigned int icsSequence = dbSession.getUnsignedInt(row, 8, 0);
 	conferenceInfo->setIcsSequence(icsSequence);
 
@@ -2530,7 +2530,7 @@ std::list<std::shared_ptr<Friend>> MainDbPrivate::getFriends(const std::shared_p
 	            "FROM friend "
 	            "WHERE friends_list_id = :dbFriendListId "
 	            "ORDER BY id",
-		 soci::use(dbFriendListId));
+	     soci::use(dbFriendListId));
 	for (const auto &row : rows) {
 		auto f = selectFriend(row);
 		f->mFriendList = list.get();
@@ -3074,7 +3074,7 @@ void MainDbPrivate::updateSchema() {
 
 		soci::rowset<soci::row> originalParticipantDeviceRows =
 		    (session->prepare << "SELECT chat_room_participant_id, participant_device_sip_address_id, state, name, "
-			                     "joining_method, joining_time FROM chat_room_participant_device");
+		                         "joining_method, joining_time FROM chat_room_participant_device");
 		for (const auto &row : originalParticipantDeviceRows) {
 			const auto participantId = dbSession.resolveId(row, 0);
 			const auto deviceId = dbSession.resolveId(row, 1);
@@ -3121,7 +3121,7 @@ void MainDbPrivate::updateSchema() {
 
 		soci::rowset<soci::row> participantDeviceRows =
 		    (session->prepare << "SELECT chat_room_participant_id, participant_device_sip_address_id, state, name, "
-			                     "joining_method, joining_time FROM chat_room_participant_device_clone");
+		                         "joining_method, joining_time FROM chat_room_participant_device_clone");
 		for (const auto &row : participantDeviceRows) {
 			const auto participantId = dbSession.resolveId(row, 0);
 			const auto deviceId = dbSession.resolveId(row, 1);
@@ -4230,7 +4230,7 @@ void MainDb::init() {
 		                ","
 
 		                "  name VARCHAR(191)," // 191 = max indexable (KEY or UNIQUE) varchar size for mysql < 5.7
-						                       // with charset utf8mb4
+		                                       // with charset utf8mb4
 		                "  data BLOB NOT NULL,"
 
 		                "  PRIMARY KEY (chat_message_content_id, name),"
@@ -4246,7 +4246,7 @@ void MainDb::init() {
 		                ","
 
 		                "  name VARCHAR(191)," // 191 = max indexable (KEY or UNIQUE) varchar size for mysql < 5.7
-						                       // with charset utf8mb4
+		                                       // with charset utf8mb4
 		                "  data BLOB NOT NULL,"
 
 		                "  PRIMARY KEY (event_id, name),"
@@ -4262,11 +4262,11 @@ void MainDb::init() {
 		                ","
 
 		                "  name VARCHAR(191) UNIQUE," // 191 = max indexable (KEY or UNIQUE) varchar size for mysql
-						                              // < 5.7 with charset utf8mb4
+		                                              // < 5.7 with charset utf8mb4
 
-						// /!\ Warning : if varchar columns > 255 are indexed, their size must be set back to 191 =
-						// max indexable (KEY or UNIQUE) varchar size for mysql < 5.7 with charset utf8mb4 (both
-						// here and in migrations)
+		                // /!\ Warning : if varchar columns > 255 are indexed, their size must be set back to 191 =
+		                // max indexable (KEY or UNIQUE) varchar size for mysql < 5.7 with charset utf8mb4 (both
+		                // here and in migrations)
 		                "  rls_uri VARCHAR(2047),"
 		                "  sync_uri VARCHAR(2047),"
 		                "  revision INT UNSIGNED NOT NULL"
@@ -4312,7 +4312,7 @@ void MainDb::init() {
 		                ","
 
 		                "  name VARCHAR(191)," // 191 = max indexable (KEY or UNIQUE) varchar size for mysql < 5.7
-						                       // with charset utf8mb4
+		                                       // with charset utf8mb4
 		                "  data BLOB NOT NULL,"
 
 		                "  PRIMARY KEY (friend_id, name),"
@@ -4930,8 +4930,8 @@ int MainDb::getEventCount(FilterMask mask) const {
 #ifdef HAVE_DB_STORAGE
 	const string query =
 	    "SELECT COUNT(*) FROM event" + buildSqlEventFilter({ConferenceCallFilter, ConferenceChatMessageFilter,
-		                                                    ConferenceInfoFilter, ConferenceInfoNoDeviceFilter},
-		                                                   mask);
+	                                                        ConferenceInfoFilter, ConferenceInfoNoDeviceFilter},
+	                                                       mask);
 
 	// DurationLogger durationLogger("Get event count with mask=" + Utils::toString(mask) + ".");
 
@@ -5884,7 +5884,7 @@ list<shared_ptr<ChatMessage>> MainDb::findQueuedChatMessages() const {
 	static const string query =
 	    Statements::get(Statements::SelectConferenceEvents) +
 	    string(" WHERE conference_event_view.id IN (SELECT event_id FROM conference_chat_message_event WHERE state = "
-		       ":queuedState AND direction = :direction AND CAST(") +
+	           ":queuedState AND direction = :direction AND CAST(") +
 	    timediffExpression + std::string(" As ") + integerCastType + std::string(") >= 0)");
 
 	/*
@@ -5947,7 +5947,7 @@ list<shared_ptr<ChatMessage>> MainDb::findChatMessagesToBeNotifiedAsDelivered() 
 	static const string query =
 	    Statements::get(Statements::SelectConferenceEvents) +
 	    string(" WHERE conference_event_view.id IN (SELECT event_id FROM conference_chat_message_event WHERE "
-		       "delivery_notification_required <> 0 AND direction = :direction AND CAST(") +
+	           "delivery_notification_required <> 0 AND direction = :direction AND CAST(") +
 	    timediffExpression + std::string(" As ") + integerCastType + std::string(") >= 0)");
 
 	/*
@@ -6074,8 +6074,8 @@ list<shared_ptr<EventLog>> MainDb::getHistoryRangeNear(const ConferenceId &confe
 	const string baseQuery = Statements::get(Statements::SelectConferenceEvents) + string(" WHERE chat_room_id = :1");
 	const string baseFilter =
 	    buildSqlEventFilter({ConferenceCallFilter, ConferenceChatMessageFilter, ConferenceInfoFilter,
-		                     ConferenceInfoNoDeviceFilter, ConferenceChatMessageSecurityFilter},
-		                    mask, "AND");
+	                         ConferenceInfoNoDeviceFilter, ConferenceChatMessageSecurityFilter},
+	                        mask, "AND");
 
 	string query;
 	if (event == nullptr) {
@@ -6164,8 +6164,8 @@ list<shared_ptr<EventLog>> MainDb::getHistoryRangeBetween(const ConferenceId &co
 	const string baseQuery = Statements::get(Statements::SelectConferenceEvents) + string(" WHERE chat_room_id = :1");
 	const string baseFilter =
 	    buildSqlEventFilter({ConferenceCallFilter, ConferenceChatMessageFilter, ConferenceInfoFilter,
-		                     ConferenceInfoNoDeviceFilter, ConferenceChatMessageSecurityFilter},
-		                    mask, "AND");
+	                         ConferenceInfoNoDeviceFilter, ConferenceChatMessageSecurityFilter},
+	                        mask, "AND");
 
 	string query = "SELECT * FROM (" + baseQuery + baseFilter +
 	               " AND event_id > :2 AND event_id < :3) "
@@ -6443,8 +6443,8 @@ void MainDb::enableAllDeliveryNotificationRequired() {
 			    soci::use(state), soci::use(eventId);
 			soci::rowset<soci::row> participantRows =
 			    (session->prepare << "SELECT participant_sip_address_id FROM conference_chat_message_event WHERE "
-				                     "event_id = :eventId",
-				 soci::use(eventId));
+			                         "event_id = :eventId",
+			     soci::use(eventId));
 			for (const auto &participantRow : participantRows) {
 				const long long participantId = d->dbSession.resolveId(participantRow, 0);
 				*session << "UPDATE chat_message_participant SET state = :messageState WHERE (event_id = :eventId) AND "
@@ -6641,8 +6641,8 @@ shared_ptr<AbstractChatRoom> MainDb::mergeChatRooms(const shared_ptr<AbstractCha
 	            "WHERE "
 	            "event.id = conference_event.event_id AND conference_event.chat_room_id = :chatRoomId AND "
 	            "event.creation_time > :creationTimeMin AND event.creation_time < :creationTimeMax",
-		 soci::use(dbChatRoomToRemoveId), soci::use(oldestCreationTimeSoci.first, oldestCreationTimeSoci.second),
-		 soci::use(newestCreationTimeSoci.first, newestCreationTimeSoci.second));
+	     soci::use(dbChatRoomToRemoveId), soci::use(oldestCreationTimeSoci.first, oldestCreationTimeSoci.second),
+	     soci::use(newestCreationTimeSoci.first, newestCreationTimeSoci.second));
 
 	// Update row one by one to avoid disk IO Errors from SQL
 	for (const auto &row : rows) {
@@ -6982,7 +6982,7 @@ list<shared_ptr<AbstractChatRoom>> MainDb::getChatRooms() {
 							for (const auto &previousIdRow : previousIdRows) {
 								ConferenceId previousId =
 								    ConferenceId(Address::create(previousIdRow.get<string>(0), true), localAddress,
-									             conferenceIdParams);
+								                 conferenceIdParams);
 								if (previousId != conferenceId) {
 									lInfo() << "Keeping around previous chat room ID [" << previousId
 									        << "] in case BYE is received for exhumed chat room " << *conference << " ["
@@ -7468,7 +7468,7 @@ MainDb::selectChatRoomParticipants(const vector<long long> &chatRoomIds) const {
 				     ++participants, ++allParticipantsIdsIt) {
 					auto participantPos =
 					    std::find_if(allParticipantsIdsIt->second.begin(), allParticipantsIdsIt->second.end(),
-						             [participantId](const long long &id) { return id == participantId; });
+					                 [participantId](const long long &id) { return id == participantId; });
 					if (participantPos != allParticipantsIdsIt->second.end()) {
 						auto participantIt = participants->second.begin();
 						advance(participantIt, distance(allParticipantsIdsIt->second.begin(), participantPos));
