@@ -95,11 +95,11 @@ public:
 	 *could not check the hostname. You may deactivate the verifications if wanted to force the connection.
 	 *
 	 *   - "use_tls" : "1".
-	 * Encrypt transactions by LDAP over TLS(StartTLS). You must use \'ldap\' scheme. \'ldaps\' for LDAP over SSL is
-	 *non-standardized and deprecated. StartTLS in an extension to the LDAP protocol which uses the TLS protocol to
-	 *encrypt communication. It works by establishing a normal - i.e. unsecured - connection with the LDAP server before
-	 *a handshake negotiation between the server and the web services is carried out. Here, the server sends its
-	 *certificate to prove its identity before the secure connection is established.
+	 * Encrypt transactions by LDAP over TLS (StartTLS) when using the 'ldap' scheme. When using the 'ldaps' scheme,
+	 * implicit TLS is always used regardless of this option. StartTLS is an extension to the LDAP protocol which uses
+	 * the TLS protocol to encrypt communication. It works by establishing a normal - i.e. unsecured - connection with
+	 * the LDAP server before a handshake negotiation between the server and the client is carried out. Here, the server
+	 * sends its certificate to prove its identity before the secure connection is established.
 	 *
 	 *   - "debug" : "0".
 	 * Debug mode

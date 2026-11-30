@@ -76,10 +76,10 @@ LINPHONE_PUBLIC const char *linphone_ldap_params_get_custom_value(const Linphone
 /*****************************************************************************************************************/
 
 /**
- * @brief LDAP Server.  eg: ldap:/// for a localhost server or ldap://ldap.example.org/
+ * @brief LDAP Server. eg: ldap:/// for a localhost server, ldap://ldap.example.org/ or ldaps://ldap.example.org/
  * Default value: "ldap:///". This field is required.
  *
- * You must use 'ldap' scheme. 'ldaps' for LDAP over SSL is non-standardized and deprecated.
+ * Both 'ldap' (plain or with StartTLS) and 'ldaps' (implicit TLS, default port 636) schemes are supported.
  *
  * @param params The #LinphoneLdapParams object. @notnil
  * @param server LDAP Server address. @notnil
@@ -397,26 +397,28 @@ LINPHONE_PUBLIC bool_t linphone_ldap_params_sal_enabled(const LinphoneLdapParams
 /*************************************************************************************/
 
 /**
- * @brief Encrypt transactions by LDAP over TLS(StartTLS). You must use 'ldap' scheme. 'ldaps' for LDAP over SSL is
- *non-standardized and deprecated. StartTLS in an extension to the LDAP protocol which uses the TLS protocol to encrypt
- *communication. It works by establishing a normal - i.e. unsecured - connection with the LDAP server before a handshake
- *negotiation between the server and the web services is carried out. Here, the server sends its certificate to prove
- *its identity before the secure connection is established. Default value : TRUE.
+ * @brief Encrypt transactions by LDAP over TLS (StartTLS) when using the 'ldap' scheme.
+ * StartTLS is an extension to the LDAP protocol which uses the TLS protocol to encrypt communication. It works by
+ * establishing a normal - i.e. unsecured - connection with the LDAP server before a handshake negotiation between the
+ * server and the client is carried out. Here, the server sends its certificate to prove its identity before the secure
+ * connection is established. Default value : TRUE.
+ *
+ * @note This option only applies to 'ldap://' URLs. When using an 'ldaps://' URL, this setting is ignored (even if set
+ * to FALSE) and implicit TLS is always used (default port 636).
  *
  * @param params The #LinphoneLdapParams object. @notnil
- * @param enable Enable or not the use of TLS.
+ * @param enable Enable or not the use of TLS (StartTLS).
  **/
 LINPHONE_PUBLIC void linphone_ldap_params_enable_tls(LinphoneLdapParams *params, bool_t enable);
 
 /**
- * @brief Return if transactions are encrypted by LDAP over TLS(StartTLS). You must use \'ldap\' scheme. \'ldaps\' for
- *LDAP over SSL is non-standardized and deprecated. StartTLS in an extension to the LDAP protocol which uses the TLS
- *protocol to encrypt communication. It works by establishing a normal - i.e. unsecured - connection with the LDAP
- *server before a handshake negotiation between the server and the web services is carried out. Here, the server sends
- *its certificate to prove its identity before the secure connection is established.
+ * @brief Return if transactions are encrypted by LDAP over TLS (StartTLS) when using the 'ldap' scheme.
+ *
+ * @note This option only applies to 'ldap://' URLs. When using an 'ldaps://' URL, this setting is ignored (even if set
+ * to FALSE) and implicit TLS is always used (default port 636).
  *
  * @param params The #LinphoneLdapParams object. @notnil
- * @return Enable or not the use of TLS.
+ * @return Enable or not the use of TLS (StartTLS).
  **/
 LINPHONE_PUBLIC bool_t linphone_ldap_params_tls_enabled(const LinphoneLdapParams *params);
 

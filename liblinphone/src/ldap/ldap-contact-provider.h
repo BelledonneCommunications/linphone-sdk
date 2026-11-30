@@ -65,7 +65,7 @@ public:
 	//	CREATION
 	/**
 	 * @brief LdapContactProvider Instance to make searches on a LDAP server. Use create() to get all usable
-	 * #LdapContactProvider. Only LDAP/STARTTLS is supported.
+	 * #LdapContactProvider. Supports LDAP, LDAP/STARTTLS, and LDAPS.
 	 * @param core The Linphone core for Configurations, thread processing and callbacks
 	 * @param ldap The LDAP server to use from linphone_core_get_ldap_list()
 	 */
@@ -196,6 +196,12 @@ private:
 	 */
 	void fallbackToNextServerUrl();
 
+	/**
+	 * @brief getTransportTimeout Return the per-server transport/connection timeout in seconds (half of the global
+	 * search timeout, minimum 1s) so that fallback to secondary servers can occur before MagicSearch times out.
+	 */
+	int getTransportTimeout() const;
+
 	std::shared_ptr<Core> mCore;
 	std::shared_ptr<LdapParams>
 	    mLdapServer; // The LDAP server coming from core if set. Useful to know what server is using.
@@ -210,12 +216,14 @@ private:
 	belle_sip_source_t *mIteration;            // Iteration loop
 	belle_sip_resolver_context_t *mSalContext; // Sal Context for DNS
 	std::vector<std::string> mServerUrl;       // URL to use for connection. It can be different from configuration
+	std::string mCurrentServerScheme = "ldap"; // Scheme of the server currently being resolved via SAL
 	size_t mServerUrlIndex = 0;
 	size_t mConfigServerIndex = 0;
 
-	// TLS connection
+	// TLS / Bind connection
 	int mTlsConnectionId = -1; // Used for getting async results from a start_tls
-	time_t mTlsConnectionTimeout;
+	time_t mTlsConnectionTimeout = 0;
+	time_t mBindConnectionTimeout = 0;
 
 	uint64_t
 	    mLastRequestTime; // Store bctbx_get_cur_time_ms and use it as reference to make a delay between LDAP requests.

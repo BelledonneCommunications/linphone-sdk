@@ -15,6 +15,13 @@ It has been updated until the 5.5 SDK release. Please refer to the changelog at 
 - API to get authenticated method with `linphone_auth_info_get_requested_method`
 - Reworked how Android trigger core.reloadSoundDevices() method in the Platform Helper
 
+### Changed
+- Use of ldaps now permitted (was previously connecting without TLS). Ldap with STARTTLS remains unchanged.
+
+### Fixed
+- TLS Handshake failure caused by MBEDTLS_DEBUG_C conditional code when connecting to Active Directory.
+
+
 ## [5.5.42] - 2026-11-24
 
 ### Changed

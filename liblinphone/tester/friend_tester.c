@@ -2863,6 +2863,57 @@ static void ldap_search(void) {
 	linphone_core_manager_destroy(manager);
 }
 
+static void ldaps_search(void) {
+	LinphoneCoreManager *manager = linphone_core_manager_new("marie_rc");
+	LinphoneLdap *ldap = NULL;
+
+	prepare_friends(manager, &ldap);
+	bool ldap_available = !!linphone_core_ldap_available(manager->lc);
+
+	if (ldap_available) {
+		LinphoneMagicSearch *magicSearch = linphone_magic_search_new(manager->lc);
+		LinphoneMagicSearchCbs *searchHandler = linphone_factory_create_magic_search_cbs(linphone_factory_get());
+		linphone_magic_search_cbs_set_search_results_received(searchHandler, _onMagicSearchResultsReceived);
+		linphone_config_set_bool(linphone_core_get_config(manager->lc), "magic_search", "filter_plugins_results", TRUE);
+		linphone_magic_search_add_callbacks(magicSearch, searchHandler);
+
+		stats *stat = get_stats(manager->lc);
+		linphone_magic_search_cbs_set_user_data(searchHandler, stat);
+
+		// Test ldaps:// both with enable_tls=FALSE and enable_tls=TRUE (implicit TLS on port 636 in both cases)
+		for (int i = 0; i < 2; ++i) {
+			LinphoneLdapParams *params = linphone_ldap_params_clone(linphone_ldap_get_params(ldap));
+			linphone_ldap_params_set_server(params, "ldaps://ldap.example.org/");
+			linphone_ldap_params_enable_tls(params, i == 0 ? FALSE : TRUE);
+			BC_ASSERT_EQUAL(linphone_ldap_params_check(params), LinphoneLdapCheckOk, int, "%d");
+			linphone_ldap_set_params(ldap, params);
+			linphone_ldap_params_unref(params);
+
+			linphone_magic_search_reset_search_cache(magicSearch);
+			linphone_magic_search_get_contacts_list_async(magicSearch, "", "", LinphoneMagicSearchSourceLdapServers,
+			                                              LinphoneMagicSearchAggregationNone);
+			BC_ASSERT_TRUE(wait_for(manager->lc, NULL, &stat->number_of_LinphoneMagicSearchResultReceived, 1));
+			stat->number_of_LinphoneMagicSearchResultReceived = 0;
+			bctbx_list_t *resultList = linphone_magic_search_get_last_search(magicSearch);
+			check_results(manager, resultList, LinphoneMagicSearchSourceLdapServers);
+			bctbx_list_free_with_data(resultList, (bctbx_list_free_func)linphone_search_result_unref);
+		}
+
+		linphone_magic_search_cbs_unref(searchHandler);
+		linphone_magic_search_unref(magicSearch);
+	} else {
+		ms_warning("LDAP not available.");
+	}
+
+	if (ldap) {
+		linphone_core_clear_ldaps(manager->lc);
+		BC_ASSERT_PTR_NULL(linphone_core_get_ldap_list(manager->lc));
+		linphone_ldap_unref(ldap);
+	}
+
+	linphone_core_manager_destroy(manager);
+}
+
 static void ldap_search_with_local_cache(void) {
 	// Prepare datas : Friends, Call logs, Chat rooms, ldap
 	LinphoneCoreManager *manager = linphone_core_manager_new("marie_rc");
@@ -2946,15 +2997,19 @@ static void ldap_params_edition_with_check(void) {
 		LinphoneLdapParams *params = linphone_ldap_params_clone(linphone_ldap_get_params(ldap));
 		BC_ASSERT_TRUE(linphone_ldap_params_check(params) == LinphoneLdapCheckOk);
 
+		// ldaps is supported
+		linphone_ldap_params_set_server(params, "ldaps://ldap.example.org/");
+		BC_ASSERT_EQUAL(linphone_ldap_params_check(params), LinphoneLdapCheckOk, int, "%d");
+
 		linphone_ldap_params_set_base_object(params, "");
-		linphone_ldap_params_set_server(params, "ldaps://ldap.example.org/"); // ldaps is not supported
+		linphone_ldap_params_set_server(params, "http://ldap.example.org/");
 		linphone_ldap_params_set_filter(params, "glouglou");
 
 		// Check errors //
 		// Double errors
 		int check = linphone_ldap_params_check(params);
 		BC_ASSERT_FALSE(check == LinphoneLdapCheckOk);
-		BC_ASSERT_TRUE((check & LinphoneLdapCheckServerLdaps) == LinphoneLdapCheckServerLdaps);
+		BC_ASSERT_TRUE((check & LinphoneLdapCheckServerNotLdap) == LinphoneLdapCheckServerNotLdap);
 		BC_ASSERT_TRUE((check & LinphoneLdapCheckBaseObjectEmpty) == LinphoneLdapCheckBaseObjectEmpty);
 
 		// Server error
@@ -3741,6 +3796,7 @@ static test_t friends_tests[] = {
     TEST_ONE_TAG("Search friend in non default friend list", search_friend_non_default_list, "MagicSearch"),
     TEST_ONE_TAG("Async search friend in sources", async_search_friend_in_sources, "MagicSearch"),
     TEST_TWO_TAGS("Ldap search", ldap_search, "MagicSearch", "LDAP"),
+    TEST_TWO_TAGS("Ldaps search", ldaps_search, "MagicSearch", "LDAP"),
     TEST_TWO_TAGS("Ldap search with local cache", ldap_search_with_local_cache, "MagicSearch", "LDAP"),
     TEST_TWO_TAGS("Ldap features delay", ldap_features_delay, "MagicSearch", "LDAP"),
     TEST_TWO_TAGS("Ldap features min characters", ldap_features_min_characters, "MagicSearch", "LDAP"),
