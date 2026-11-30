@@ -527,7 +527,7 @@ static void call_with_video_added_2(void) {
 	bool_t call_ok;
 	/*in this variant marie is already in automatically accept*/
 	LinphoneVideoActivationPolicy *vpol = linphone_factory_create_video_activation_policy(linphone_factory_get());
-	vpol->automatically_accept = TRUE;
+	linphone_video_activation_policy_set_automatically_accept(vpol, TRUE);
 	linphone_core_set_video_activation_policy(marie->lc, vpol);
 	linphone_video_activation_policy_unref(vpol);
 
@@ -2868,7 +2868,7 @@ static void asymmetrical_video_call(bool_t with_call_params, bool_t with_flexfec
 	LinphoneVideoActivationPolicy *vpol = linphone_factory_create_video_activation_policy(linphone_factory_get());
 	linphone_video_activation_policy_set_automatically_accept(vpol, TRUE);
 	linphone_video_activation_policy_set_automatically_initiate(vpol, FALSE);
-	vpol->accept_media_direction = LinphoneMediaDirectionRecvOnly;
+	linphone_video_activation_policy_set_automatically_accept_direction(vpol, LinphoneMediaDirectionRecvOnly);
 	linphone_core_set_video_activation_policy(marie->lc, vpol);
 	linphone_core_set_video_activation_policy(pauline->lc, vpol);
 	linphone_video_activation_policy_unref(vpol);
@@ -3016,7 +3016,7 @@ static void asymmetrical_video_call_with_callee_enabled_video_first() {
 	LinphoneVideoActivationPolicy *vpol = linphone_factory_create_video_activation_policy(linphone_factory_get());
 	linphone_video_activation_policy_set_automatically_accept(vpol, TRUE);
 	linphone_video_activation_policy_set_automatically_initiate(vpol, FALSE);
-	vpol->accept_media_direction = LinphoneMediaDirectionRecvOnly;
+	linphone_video_activation_policy_set_automatically_accept_direction(vpol, LinphoneMediaDirectionRecvOnly);
 	linphone_core_set_video_activation_policy(marie->lc, vpol);
 	linphone_core_set_video_activation_policy(pauline->lc, vpol);
 	linphone_video_activation_policy_unref(vpol);
@@ -3129,7 +3129,7 @@ static void asymmetrical_video_call_2(void) {
 	LinphoneVideoActivationPolicy *vpol = linphone_factory_create_video_activation_policy(linphone_factory_get());
 	linphone_video_activation_policy_set_automatically_accept(vpol, TRUE);
 	linphone_video_activation_policy_set_automatically_initiate(vpol, FALSE);
-	vpol->accept_media_direction = LinphoneMediaDirectionRecvOnly;
+	linphone_video_activation_policy_set_automatically_accept_direction(vpol, LinphoneMediaDirectionRecvOnly);
 	linphone_core_set_video_activation_policy(marie->lc, vpol);
 	linphone_core_set_video_activation_policy(pauline->lc, vpol);
 	linphone_video_activation_policy_unref(vpol);
@@ -3251,7 +3251,7 @@ static void asymmetrical_video_call_with_recording() {
 	LinphoneVideoActivationPolicy *vpol = linphone_factory_create_video_activation_policy(linphone_factory_get());
 	linphone_video_activation_policy_set_automatically_accept(vpol, TRUE);
 	linphone_video_activation_policy_set_automatically_initiate(vpol, FALSE);
-	vpol->accept_media_direction = LinphoneMediaDirectionRecvOnly;
+	linphone_video_activation_policy_set_automatically_accept_direction(vpol, LinphoneMediaDirectionRecvOnly);
 	linphone_core_set_video_activation_policy(marie->lc, vpol);
 	linphone_core_set_video_activation_policy(pauline->lc, vpol);
 	linphone_video_activation_policy_unref(vpol);
@@ -3449,7 +3449,7 @@ static void video_call_with_mire_and_analyse(void) {
 	LinphoneCall *caller_call;
 
 	LinphoneVideoActivationPolicy *vpol = linphone_factory_create_video_activation_policy(linphone_factory_get());
-	vpol->automatically_accept = TRUE;
+	linphone_video_activation_policy_set_automatically_accept(vpol, TRUE);
 	linphone_core_set_video_activation_policy(callee->lc, vpol);
 	linphone_video_activation_policy_unref(vpol);
 
@@ -3527,7 +3527,7 @@ static void video_call_with_video_devices_reload(void) {
 	LinphoneCall *caller_call;
 
 	LinphoneVideoActivationPolicy *vpol = linphone_factory_create_video_activation_policy(linphone_factory_get());
-	vpol->automatically_accept = TRUE;
+	linphone_video_activation_policy_set_automatically_accept(vpol, TRUE);
 	linphone_core_set_video_activation_policy(callee->lc, vpol);
 	linphone_video_activation_policy_unref(vpol);
 

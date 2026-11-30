@@ -1151,14 +1151,14 @@ void MediaSessionPrivate::fixCallParams(std::shared_ptr<SalMediaDescription> &rm
 				}
 			}
 		} else {
-			if (rcp->videoEnabled() && cCore->video_policy->automatically_accept &&
+			if (rcp->videoEnabled() && linphone_video_activation_policy_get_automatically_accept(cCore->video_policy) &&
 			    linphone_core_video_enabled(cCore)) {
 				if (!getParams()->videoEnabled()) {
 					lInfo()
 					    << "CallSession [" << q
 					    << "]: re-enabling video in our call params because the remote wants it and the policy allows "
 					       "to automatically accept";
-					getParams()->setVideoDirection(cCore->video_policy->accept_media_direction);
+					getParams()->setVideoDirection(linphone_video_activation_policy_get_automatically_accept_direction(cCore->video_policy));
 					getParams()->enableVideo(true);
 				}
 			}

@@ -276,15 +276,15 @@ void MediaSessionParams::initDefault(const std::shared_ptr<Core> &core, Linphone
 		d->videoEnabled = !!linphone_conference_params_video_enabled(params);
 	} else {
 		if (dir == LinphoneCallOutgoing) {
-			d->videoEnabled = cCore->video_policy->automatically_initiate;
+			d->videoEnabled = linphone_video_activation_policy_get_automatically_initiate(cCore->video_policy);
 			// if sdp_200_ack is true, we ask the other person to make an offer and it's up to us to accept.
 			if (cCore->sip_conf.sdp_200_ack) {
-				d->videoDirection = cCore->video_policy->accept_media_direction;
+				d->videoDirection = linphone_video_activation_policy_get_automatically_accept_direction(cCore->video_policy);
 			}
 		} else {
-			d->videoEnabled = cCore->video_policy->automatically_accept;
-			if (cCore->video_policy->automatically_accept) {
-				d->videoDirection = cCore->video_policy->accept_media_direction;
+			d->videoEnabled = linphone_video_activation_policy_get_automatically_accept(cCore->video_policy);
+			if (linphone_video_activation_policy_get_automatically_accept(cCore->video_policy)) {
+				d->videoDirection = linphone_video_activation_policy_get_automatically_accept_direction(cCore->video_policy);
 			}
 		}
 	}
