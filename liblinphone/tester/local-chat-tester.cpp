@@ -2719,20 +2719,19 @@ void group_chat_room_with_focus_shutdown_during_invitation() {
 	group_chat_room_with_focus_shutdown_during_invitation_base(false);
 }
 
-void chat_room_session_state_changed_no_ack(BCTBX_UNUSED(LinphoneChatRoom *cr),
-                                            LinphoneCallState cstate,
-                                            BCTBX_UNUSED(const char *msg)) {
+void disable_network_on_chatroom_session_state_connected_cb(LinphoneChatRoom *cr,
+                                                            LinphoneCallState cstate,
+                                                            BCTBX_UNUSED(const char *msg)) {
 	if (cstate == LinphoneCallConnected) {
-		LinphoneCoreManager *marie2 = (LinphoneCoreManager *)linphone_chat_room_get_user_data(cr);
-		LinphoneAddress *marie2DeviceAddr =
-		    linphone_account_get_contact_address(linphone_core_get_default_account(marie2->lc));
-		char *marie2_proxy_contact_str = linphone_address_as_string(marie2DeviceAddr);
-		ms_message("Disabling network of core %s (contact %s)", linphone_core_get_identity(marie2->lc),
-		           marie2_proxy_contact_str);
-		ms_free(marie2_proxy_contact_str);
-		linphone_core_set_network_reachable(marie2->lc, FALSE);
+		LinphoneCoreManager *mgr = (LinphoneCoreManager *)linphone_chat_room_get_user_data(cr);
+		LinphoneAddress *deviceAddr = linphone_account_get_contact_address(linphone_core_get_default_account(mgr->lc));
+		char *deviceContactStr = linphone_address_as_string(deviceAddr);
+		ms_message("Disabling network of core %s (contact %s)", linphone_core_get_identity(mgr->lc), deviceContactStr);
+		ms_free(deviceContactStr);
+		linphone_core_set_network_reachable(mgr->lc, FALSE);
 	}
 }
+
 static void group_chat_room_with_invite_error_when_updating_subject() {
 	Focus focus("chloe_rc");
 	{ // to make sure focus is destroyed after clients.
@@ -2834,6 +2833,26 @@ static void group_chat_room_with_invite_error_when_updating_subject() {
 		marieCr = marie.searchChatRoom(marieDeviceAddr, confAddr);
 		BC_ASSERT_PTR_NOT_NULL(marieCr);
 
+		// The restart has reset Marie's counters: wait for her new subscription to the conference before cutting her
+		// network, otherwise its outcome races with the cut
+		BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneSubscriptionActive, 1,
+		                             liblinphone_tester_sip_timeout));
+		initialMarieStats = marie.getStats();
+
+		// Marie's network must be cut before she receives the focus' 200 OK, so that she never sends the ACK. Cut it
+		// from the focus, as soon as its session reaches the Connected state: cutting it once wait_for_list() returns
+		// is too late, as wait_for_list() iterates every core before checking the counter, Marie included.
+		std::list<std::pair<LinphoneChatRoom *, LinphoneChatRoomCbs *>> disableNetworkCbs;
+		for (auto chatRoom : focus.getCore().getChatRooms()) {
+			LinphoneChatRoom *cr = chatRoom->toC();
+			linphone_chat_room_set_user_data(cr, marie.getCMgr());
+			LinphoneChatRoomCbs *cbs = linphone_factory_create_chat_room_cbs(linphone_factory_get());
+			linphone_chat_room_cbs_set_session_state_changed(cbs,
+			                                                 disable_network_on_chatroom_session_state_connected_cb);
+			linphone_chat_room_add_callbacks(cr, cbs);
+			disableNetworkCbs.emplace_back(cr, cbs);
+		}
+
 		stats initialFocusStats = focus.getStats();
 		// Marie now changes the subject
 		const char *newSubject = "Let's go drink a beer";
@@ -2841,15 +2860,20 @@ static void group_chat_room_with_invite_error_when_updating_subject() {
 		BC_ASSERT_TRUE(wait_for_list(coresList, &focus.getStats().number_of_LinphoneChatRoomSessionConnected,
 		                             initialFocusStats.number_of_LinphoneChatRoomSessionConnected + 1,
 		                             liblinphone_tester_sip_timeout));
-		char *marie_proxy_contact_str = linphone_address_as_string(marieDeviceAddr);
-		ms_message("Disabling network of core %s (contact %s)", linphone_core_get_identity(marie.getLc()),
-		           marie_proxy_contact_str);
-		linphone_core_set_network_reachable(marie.getLc(), FALSE);
+		BC_ASSERT_FALSE(linphone_core_is_network_reachable(marie.getLc()));
+		// Only this session may cut Marie's network. Once it has ended, the focus invites her again, and that new
+		// session reaches the Connected state once her network is back: the callbacks would cut it a second time.
+		for (auto &[cr, cbs] : disableNetworkCbs) {
+			linphone_chat_room_remove_callbacks(cr, cbs);
+			linphone_chat_room_cbs_unref(cbs);
+		}
+		disableNetworkCbs.clear();
 		BC_ASSERT_TRUE(wait_for_list(coresList, &focus.getStats().number_of_LinphoneChatRoomSessionEnd,
 		                             initialFocusStats.number_of_LinphoneChatRoomSessionEnd + 1, 80000));
+		char *marieProxyContactStr = linphone_address_as_string(marieDeviceAddr);
 		ms_message("Enabling network of core %s (contact %s)", linphone_core_get_identity(marie.getLc()),
-		           marie_proxy_contact_str);
-		ms_free(marie_proxy_contact_str);
+		           marieProxyContactStr);
+		ms_free(marieProxyContactStr);
 		linphone_core_set_network_reachable(marie.getLc(), TRUE);
 
 		BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneSubscriptionActive,
@@ -2921,9 +2945,10 @@ static void group_chat_room_with_invite_error_when_updating_subject() {
 			// Add chat room session state changed callback to turn off Marie2's network as soon as the call session
 			// reaches the Connected state
 			LinphoneChatRoomCbs *cbs = linphone_factory_create_chat_room_cbs(linphone_factory_get());
-			linphone_chat_room_cbs_set_session_state_changed(cbs, chat_room_session_state_changed_no_ack);
+			linphone_chat_room_cbs_set_session_state_changed(cbs,
+			                                                 disable_network_on_chatroom_session_state_connected_cb);
 			linphone_chat_room_add_callbacks(cr, cbs);
-			linphone_chat_room_cbs_unref(cbs);
+			disableNetworkCbs.emplace_back(cr, cbs);
 			// Add Marie's devices
 			linphone_chat_room_set_participant_devices(cr, marie.getCMgr()->identity, devices);
 		}
@@ -2934,6 +2959,13 @@ static void group_chat_room_with_invite_error_when_updating_subject() {
 		BC_ASSERT_TRUE(wait_for_list(coresList, &focus.getStats().number_of_LinphoneChatRoomSessionConnected,
 		                             initialFocusStats.number_of_LinphoneChatRoomSessionConnected + 1,
 		                             liblinphone_tester_sip_timeout));
+		BC_ASSERT_FALSE(linphone_core_is_network_reachable(marie2.getLc()));
+		// As for Marie, only this session may cut Marie2's network
+		for (auto &[cr, cbs] : disableNetworkCbs) {
+			linphone_chat_room_remove_callbacks(cr, cbs);
+			linphone_chat_room_cbs_unref(cbs);
+		}
+		disableNetworkCbs.clear();
 
 		BC_ASSERT_TRUE(wait_for_list(coresList, &focus.getStats().number_of_LinphoneChatRoomSessionEnd,
 		                             initialFocusStats.number_of_LinphoneChatRoomSessionEnd + 1, 80000));
