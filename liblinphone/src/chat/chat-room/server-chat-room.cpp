@@ -486,7 +486,8 @@ void ServerChatRoom::handleEphemeralSettingsChange(const shared_ptr<CallSession>
 	}
 	if (getCurrentParams()->getChatParams()->ephemeralAllowed()) {
 		const auto op = session->getPrivate()->getOp();
-		const string ephemerable = L_C_TO_STRING(sal_custom_header_find(op->getRecvCustomHeaders(), ChatRoom::kEphemerableHeader.c_str()));
+		const string ephemerable =
+		    L_C_TO_STRING(sal_custom_header_find(op->getRecvCustomHeaders(), ChatRoom::kEphemerableHeader.c_str()));
 		const string ephemeralLifetime = L_C_TO_STRING(
 		    sal_custom_header_find(op->getRecvCustomHeaders(), ChatRoom::kEphemeralLifeTimeHeader.c_str()));
 		const string ephemeralNotReadLifetime = L_C_TO_STRING(
