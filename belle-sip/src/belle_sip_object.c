@@ -17,6 +17,8 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <stdint.h>
+
 #include "belle_sip_internal.h"
 
 static void _belle_sip_object_pool_remove_from_stack(belle_sip_object_pool_t *pool);
@@ -529,26 +531,56 @@ belle_sip_error_code belle_sip_object_marshal(belle_sip_object_t *obj, char *buf
 	return BELLE_SIP_NOT_IMPLEMENTED; /*no implementation found*/
 }
 
-static char *belle_sip_object_to_alloc_string(const belle_sip_object_t *obj, int size_hint) {
-	char *buf = belle_sip_malloc(size_hint);
-	size_t offset = 0;
-	belle_sip_error_code error = belle_sip_object_marshal((belle_sip_object_t *)obj, buf, size_hint - 1, &offset);
-	obj->vptr->tostring_bufsize_hint = size_hint;
-	if (error == BELLE_SIP_BUFFER_OVERFLOW) {
-		belle_sip_message(
-		    "belle_sip_object_to_alloc_string(): hint buffer was too short while doing to_string() for %s, retrying",
-		    belle_sip_object_vptr_get_type_name(obj));
-		belle_sip_free(buf);
-		return belle_sip_object_to_alloc_string(obj, 2 * size_hint);
-	}
-	buf = belle_sip_realloc(buf, offset + 1);
-	buf[offset] = '\0';
-	return buf;
-}
-
-static int get_hint_size(int size) {
+static size_t get_hint_size(size_t size) {
 	if (size < 128) return 128;
 	return size;
+}
+
+static char *belle_sip_object_to_alloc_string(const belle_sip_object_t *obj, size_t size_hint) {
+	if (size_hint < 2) {
+		/* Allocating a zero or one byte memory area for a string is stupid */
+		belle_sip_error("belle_sip_object_to_alloc_string(): invalid size_hint (%zu) for %s, adjusting to minimum",
+		                size_hint, belle_sip_object_vptr_get_type_name(obj));
+		size_hint = get_hint_size(size_hint);
+	}
+	while (TRUE) {
+		char *buf = belle_sip_malloc(size_hint);
+		size_t offset = 0;
+		belle_sip_error_code error;
+		if (buf == NULL) {
+			belle_sip_error("belle_sip_object_to_alloc_string(): failed to allocate %zu bytes for %s", size_hint,
+			                belle_sip_object_vptr_get_type_name(obj));
+			return NULL;
+		}
+		error = belle_sip_object_marshal((belle_sip_object_t *)obj, buf, size_hint - 1, &offset);
+		if (error == BELLE_SIP_BUFFER_OVERFLOW) {
+			belle_sip_message(
+			    "belle_sip_object_to_alloc_string(): hint buffer (%zu) was too short while doing to_string() for %s, "
+			    "retrying",
+			    size_hint, belle_sip_object_vptr_get_type_name(obj));
+			belle_sip_free(buf);
+			if (size_hint > SIZE_MAX / 2) {
+				belle_sip_error(
+				    "belle_sip_object_to_alloc_string(): buffer size overflow while doing to_string() for %s",
+				    belle_sip_object_vptr_get_type_name(obj));
+				return NULL;
+			}
+			size_hint *= 2;
+			continue;
+		}
+		if (error != BELLE_SIP_OK) {
+			belle_sip_error("belle_sip_object_to_alloc_string(): failed to marshal %s (error %i)",
+			                belle_sip_object_vptr_get_type_name(obj), error);
+			belle_sip_free(buf);
+			return NULL;
+		}
+		obj->vptr->tostring_bufsize_hint = size_hint;
+		buf = belle_sip_realloc(buf, offset + 1);
+		if (buf != NULL) {
+			buf[offset] = '\0';
+		}
+		return buf;
+	}
 }
 
 char *belle_sip_object_to_string(const void *_obj) {
@@ -563,11 +595,16 @@ char *belle_sip_object_to_string(const void *_obj) {
 		if (error == BELLE_SIP_BUFFER_OVERFLOW) {
 			belle_sip_message(
 			    "belle_sip_object_to_string(): temporary buffer is too short while doing to_string() for %s, retrying",
-			    obj->vptr->type_name);
-			return belle_sip_object_to_alloc_string(obj, get_hint_size(2 * (int)offset));
+			    belle_sip_object_vptr_get_type_name(obj));
+			return belle_sip_object_to_alloc_string(obj, 2 * sizeof(buff));
+		}
+		if (error != BELLE_SIP_OK) {
+			belle_sip_error("belle_sip_object_to_string(): failed to marshal %s (error %i)",
+			                belle_sip_object_vptr_get_type_name(obj), error);
+			return NULL;
 		}
 		buff[offset] = '\0';
-		obj->vptr->tostring_bufsize_hint = get_hint_size(2 * (int)offset);
+		obj->vptr->tostring_bufsize_hint = get_hint_size(2 * offset);
 		return belle_sip_strdup(buff);
 	}
 }

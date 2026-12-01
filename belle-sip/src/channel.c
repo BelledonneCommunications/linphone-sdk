@@ -1410,7 +1410,6 @@ static void _send_message(belle_sip_channel_t *obj) {
 	size_t body_len = bh ? belle_sip_body_handler_get_size(bh) : 0;
 	int sendret;
 	size_t off;
-	int ret;
 
 	while (obj->ewouldblock_buffer) {
 		sendret = send_buffer(obj, (const char *)obj->ewouldblock_buffer + obj->ewouldblock_offset,
@@ -1448,11 +1447,15 @@ static void _send_message(belle_sip_channel_t *obj) {
 				belle_sip_body_handler_begin_send_transfer(bh);
 				do {
 					max_body_len = sizeof(buffer) - 1 - len;
-					ret = belle_sip_body_handler_send_chunk(bh, msg, (uint8_t *)buffer + len, &max_body_len);
-					if (max_body_len == 0)
-						belle_sip_warning("belle_sip_body_handler_send_chunk on channel [%p], 0 bytes read", obj);
+					error = belle_sip_body_handler_send_chunk(bh, msg, (uint8_t *)buffer + len, &max_body_len);
+					if (error != BELLE_SIP_OK) {
+						belle_sip_error("belle_sip_body_handler_send_chunk on channel [%p] failed with error [%i]", obj,
+						                error);
+						belle_sip_body_handler_end_transfer(bh);
+						goto done;
+					}
 					len += max_body_len;
-				} while (ret == BELLE_SIP_CONTINUE);
+				} while (max_body_len > 0);
 				belle_sip_body_handler_end_transfer(bh);
 			} else {
 				if (body_len == 0) {
@@ -1480,9 +1483,15 @@ static void _send_message(belle_sip_channel_t *obj) {
 		} while (1);
 	}
 	if (obj->out_state == OUTPUT_STREAM_SENDING_BODY) {
+		size_t chunk_len;
 		do {
-			size_t chunk_len = sizeof(buffer) - 1;
-			ret = belle_sip_body_handler_send_chunk(bh, msg, (uint8_t *)buffer, &chunk_len);
+			chunk_len = sizeof(buffer) - 1;
+			error = belle_sip_body_handler_send_chunk(bh, msg, (uint8_t *)buffer, &chunk_len);
+			if (error != BELLE_SIP_OK) {
+				belle_sip_error("belle_sip_body_handler_send_chunk on channel [%p] failed with error [%i]", obj, error);
+				belle_sip_body_handler_end_transfer(bh);
+				goto done;
+			}
 			if (chunk_len != 0) {
 				off = 0;
 				do {
@@ -1500,7 +1509,7 @@ static void _send_message(belle_sip_channel_t *obj) {
 					}
 				} while (1);
 			}
-		} while (ret == BELLE_SIP_CONTINUE);
+		} while (chunk_len > 0);
 		belle_sip_body_handler_end_transfer(bh);
 	}
 done:

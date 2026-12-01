@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 It has been updated until the 5.5 SDK release. Please refer to the changelog at root of the linphone-sdk project for changes from the 5.6 SDK release onwards.
 
+# [5.5.46] - 2026-12-02
+
+### Added
+- Exponential retry backoff with jitter for REGISTER.
+- Stack-level custom DNS entries API for automated testing.
+
+### Changed
+- Improved refresher failover and channel retention on SRV targets with `reconnect_to_primary_asap`.
+
+### Fixed
+- Fixed unsigned integer underflow and buffer overflow during multipart body serialization (`belle_sip_multipart_body_handler_send_chunk`), handling of empty multipart parts, and return code consistency for `belle_sip_body_handler_send_chunk`.
+- Fixed refresher connection loss detection after a successful registration.
+- Memory leak fixes.
+- Fixed unsigned integer underflow and buffer overflow during multipart body serialization (`belle_sip_multipart_body_handler_send_chunk`), handling of empty multipart parts, and return code consistency for `belle_sip_body_handler_send_chunk`.
+
 ## [5.5.0] - 2026-05-25
 
 ### Fixed

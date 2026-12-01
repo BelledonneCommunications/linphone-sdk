@@ -1295,20 +1295,33 @@ void (*begin_recv_transfer)(belle_sip_body_handler_t *obj);
 void (*begin_send_transfer)(belle_sip_body_handler_t *obj);
 void (*end_transfer)(belle_sip_body_handler_t *obj);
 void (*chunk_recv)(belle_sip_body_handler_t *obj, belle_sip_message_t *msg, off_t offset, uint8_t *buf, size_t size);
-int (*chunk_send)(belle_sip_body_handler_t *obj, belle_sip_message_t *msg, off_t offset, uint8_t *buf, size_t *size);
+belle_sip_error_code (*chunk_send)(
+    belle_sip_body_handler_t *obj, belle_sip_message_t *msg, off_t offset, uint8_t *buf, size_t *size);
 BELLE_SIP_DECLARE_CUSTOM_VPTR_END
 
 void belle_sip_body_handler_begin_recv_transfer(belle_sip_body_handler_t *obj);
-void belle_sip_body_handler_begin_send_transfer(belle_sip_body_handler_t *obj);
+BELLESIP_EXPORT void belle_sip_body_handler_begin_send_transfer(belle_sip_body_handler_t *obj);
 void belle_sip_body_handler_recv_chunk(belle_sip_body_handler_t *obj,
                                        belle_sip_message_t *msg,
                                        uint8_t *buf,
                                        size_t size);
-int belle_sip_body_handler_send_chunk(belle_sip_body_handler_t *obj,
-                                      belle_sip_message_t *msg,
-                                      uint8_t *buf,
-                                      size_t *size);
-void belle_sip_body_handler_end_transfer(belle_sip_body_handler_t *obj);
+/**
+ * Reads the next chunk of data from the body handler into @p buf.
+ *
+ * @param obj  Body handler instance.
+ * @param msg  Optional SIP/HTTP message associated with the transfer.
+ * @param buf  Destination buffer.
+ * @param size In/out parameter: on input, the maximum number of bytes that can be written into @p buf;
+ *             on output (when returning BELLE_SIP_OK), the number of bytes actually written, or 0 when
+ *             the end of the body has been reached. Undefined on error.
+ * @return BELLE_SIP_OK on success (including end-of-body with *size == 0),
+ *         BELLE_SIP_BUFFER_OVERFLOW if @p buf is too small to hold the next chunk.
+ */
+BELLESIP_EXPORT belle_sip_error_code belle_sip_body_handler_send_chunk(belle_sip_body_handler_t *obj,
+                                                                       belle_sip_message_t *msg,
+                                                                       uint8_t *buf,
+                                                                       size_t *size);
+BELLESIP_EXPORT void belle_sip_body_handler_end_transfer(belle_sip_body_handler_t *obj);
 
 BELLE_SIP_DECLARE_CUSTOM_VPTR_BEGIN(belle_sip_memory_body_handler_t, belle_sip_body_handler_t)
 BELLE_SIP_DECLARE_CUSTOM_VPTR_END

@@ -84,6 +84,8 @@ BELLESIP_EXPORT unsigned long belle_sip_main_loop_add_timeout(belle_sip_main_loo
  * Adds a timeout into the main loop
  * The caller of this function is responsible for freeing (with belle_sip_object_unref()) the returned
  *belle_sip_source_t object when it is no longer needed.
+ * @warning unrefing the source object does not cancel the timer, since the main loop itself holds the source object.
+ * timer cancellation is to be done using belle_sip_source_cancel().
  * @param ml
  * @param func a callback function to be called to notify timeout expiration
  * @param data a pointer to be passed to the callback
@@ -101,6 +103,8 @@ BELLESIP_EXPORT belle_sip_source_t *belle_sip_main_loop_create_timeout(belle_sip
  * Adds a timeout into the main loop
  * The caller of this function is responsible for freeing (with belle_sip_object_unref()) the returned
  *belle_sip_source_t object when it is no longer needed.
+ * @warning unrefing the source object does not cancel the timer, since the main loop itself holds the source object.
+ * timer cancellation is to be done using belle_sip_source_cancel().
  * @param ml
  * @param func a callback function to be called to notify timeout expiration
  * @param data a pointer to be passed to the callback
@@ -249,7 +253,7 @@ using BelleSipDoLaterFunc = std::function<void()>;
  * // Unref the timer when you doesn't need it anymore
  * belle_sip_object_unref(timer);
  *
- * @warning Not thread-sfae
+ * @warning Not thread-safe
  * @deprecated Since 2020-04-17.
  */
 BELLESIP_DEPRECATED BELLESIP_EXPORT belle_sip_source_t *
@@ -286,6 +290,9 @@ BELLESIP_EXPORT belle_sip_source_t *belle_sip_main_loop_create_cpp_timeout_2(bel
  *												, 1000
  *												,"timer for c++");
  *
+ * @warning The destruction of the returned BelleSipSourcePtr simply calls belle_sip_object_unref() on the
+ * underlying belle_sip_source_t object, and hence does not cancel the timer (the main loop itself holds the source
+ *object.) Timer cancellation is to be done using belle_sip_source_cancel().
  */
 BELLESIP_EXPORT BelleSipSourcePtr belle_sip_main_loop_create_cpp_timeout(belle_sip_main_loop_t *ml,
                                                                          const belle_sip_source_cpp_func_t &func,

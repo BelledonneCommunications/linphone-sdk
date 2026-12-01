@@ -57,16 +57,16 @@ static void belle_sip_body_handler_destroy(belle_sip_body_handler_t *obj) {
 
 static belle_sip_error_code
 belle_sip_body_handler_marshal(belle_sip_body_handler_t *obj, char *buff, size_t buff_size, size_t *offset) {
-	int ret;
+	belle_sip_error_code ret;
 	size_t len;
 	if (*offset == 0) belle_sip_body_handler_begin_send_transfer(obj);
 	do {
 		len = buff_size - *offset;
 		ret = belle_sip_body_handler_send_chunk(obj, NULL, (uint8_t *)buff + *offset, &len);
+		if (ret != BELLE_SIP_OK) return ret;
 		*offset += len;
-	} while ((ret == BELLE_SIP_CONTINUE) && (len > 0));
-	if ((ret == BELLE_SIP_CONTINUE) || (ret == BELLE_SIP_BUFFER_OVERFLOW)) return BELLE_SIP_BUFFER_OVERFLOW;
-	if (ret == BELLE_SIP_STOP) belle_sip_body_handler_end_transfer(obj);
+	} while (len > 0);
+	belle_sip_body_handler_end_transfer(obj);
 	return BELLE_SIP_OK;
 }
 
@@ -158,37 +158,37 @@ void belle_sip_body_handler_recv_chunk(belle_sip_body_handler_t *obj,
 	update_progress(obj, msg);
 }
 
-int belle_sip_body_handler_send_chunk(belle_sip_body_handler_t *obj,
-                                      belle_sip_message_t *msg,
-                                      uint8_t *buf,
-                                      size_t *size) {
-	int ret;
+belle_sip_error_code
+belle_sip_body_handler_send_chunk(belle_sip_body_handler_t *obj, belle_sip_message_t *msg, uint8_t *buf, size_t *size) {
+	belle_sip_error_code ret;
 	size_t to_send = *size;
 	if (obj->expected_size != 0) {
+		if (obj->transfered_size == obj->expected_size) {
+			/* Nothing left to send (EOF) */
+			*size = 0;
+			return BELLE_SIP_OK;
+		}
 		to_send = MIN(*size, obj->expected_size - obj->transfered_size);
-	}
-	if (to_send == 0 && obj->transfered_size == obj->expected_size) {
-		// An eWouldBlock error added a call to the function, nothing to send so return
-		// In some case to_send=0 because not buffer is available but sendings not finished.
-		belle_sip_message("body handler [%p] : Nothing to send", obj);
-		*size = 0;
-		return BELLE_SIP_STOP;
+		if (to_send == 0) {
+			/* Caller provided a 0-byte buffer while data still remains */
+			return BELLE_SIP_BUFFER_OVERFLOW;
+		}
 	}
 	ret = BELLE_SIP_OBJECT_VPTR(obj, belle_sip_body_handler_t)
 	          ->chunk_send(obj, msg, (off_t)obj->transfered_size, buf, &to_send);
+	if (ret != BELLE_SIP_OK) {
+		return ret;
+	}
 	obj->transfered_size += to_send;
 	*size = to_send;
-	update_progress(obj, msg);
-	if (obj->expected_size != 0) {
-		if (obj->transfered_size == obj->expected_size) {
-			return BELLE_SIP_STOP;
-		}
-		if (ret == BELLE_SIP_STOP && obj->transfered_size < obj->expected_size) {
-			belle_sip_error("body handler [%p] transfered only [%i] bytes while [%i] were expected", obj,
-			                (int)obj->transfered_size, (int)obj->expected_size);
-		}
+	if (to_send > 0) {
+		update_progress(obj, msg);
 	}
-	return ret;
+	if (obj->expected_size != 0 && to_send == 0 && obj->transfered_size < obj->expected_size) {
+		belle_sip_error("body handler [%p] transfered only [%zu] bytes while [%zu] were expected", obj,
+		                obj->transfered_size, obj->expected_size);
+	}
+	return BELLE_SIP_OK;
 }
 
 void belle_sip_body_handler_end_transfer(belle_sip_body_handler_t *obj) {
@@ -231,14 +231,19 @@ static void belle_sip_memory_body_handler_recv_chunk(
 	obj->buffer[offset + size] = '\0';
 }
 
-static int belle_sip_memory_body_handler_send_chunk(
+static belle_sip_error_code belle_sip_memory_body_handler_send_chunk(
     belle_sip_body_handler_t *base, belle_sip_message_t *msg, off_t offset, uint8_t *buf, size_t *size) {
 	belle_sip_memory_body_handler_t *obj = (belle_sip_memory_body_handler_t *)base;
 	size_t to_send = MIN(*size, obj->base.expected_size - offset);
-	if (obj->buffer == NULL) return BELLE_SIP_STOP;
-	memcpy(buf, obj->buffer + offset, to_send);
+	if (obj->buffer == NULL) {
+		*size = 0;
+		return BELLE_SIP_OK;
+	}
+	if (to_send > 0) {
+		memcpy(buf, obj->buffer + offset, to_send);
+	}
 	*size = to_send;
-	return (obj->base.expected_size - offset == *size) ? BELLE_SIP_STOP : BELLE_SIP_CONTINUE;
+	return BELLE_SIP_OK;
 }
 
 BELLE_SIP_DECLARE_NO_IMPLEMENTED_INTERFACES(belle_sip_memory_body_handler_t);
@@ -548,6 +553,7 @@ struct belle_sip_user_body_handler {
 	belle_sip_user_body_handler_send_callback_t send_cb;
 	belle_sip_user_body_handler_stop_callback_t stop_cb;
 	belle_sip_body_handler_buffer_t buffer;
+	bool_t transfer_stopped;
 };
 
 static void belle_sip_user_body_handler_destroy(belle_sip_user_body_handler_t *obj) {
@@ -559,6 +565,7 @@ static void belle_sip_user_body_handler_destroy(belle_sip_user_body_handler_t *o
 
 static void belle_sip_user_body_handler_begin_transfer(belle_sip_body_handler_t *base) {
 	belle_sip_user_body_handler_t *obj = (belle_sip_user_body_handler_t *)base;
+	obj->transfer_stopped = FALSE;
 	if (obj->start_cb) obj->start_cb((belle_sip_user_body_handler_t *)base, base->user_data);
 }
 
@@ -585,14 +592,23 @@ static void belle_sip_user_body_handler_recv_chunk(
 	}
 }
 
-static int belle_sip_user_body_handler_send_chunk(
+static belle_sip_error_code belle_sip_user_body_handler_send_chunk(
     belle_sip_body_handler_t *base, belle_sip_message_t *msg, off_t offset, uint8_t *buf, size_t *size) {
 	belle_sip_user_body_handler_t *obj = (belle_sip_user_body_handler_t *)base;
-	if (obj->send_cb)
-		return obj->send_cb((belle_sip_user_body_handler_t *)base, msg, base->user_data, offset, buf, size);
-	else belle_sip_warning("belle_sip_user_body_handler_t ignoring send chunk.");
+	if (obj->transfer_stopped) {
+		*size = 0;
+		return BELLE_SIP_OK;
+	}
+	if (obj->send_cb) {
+		int ret = obj->send_cb((belle_sip_user_body_handler_t *)base, msg, base->user_data, offset, buf, size);
+		if (ret == BELLE_SIP_STOP) {
+			obj->transfer_stopped = TRUE;
+		}
+		return BELLE_SIP_OK;
+	}
+	belle_sip_warning("belle_sip_user_body_handler_t ignoring send chunk.");
 	*size = 0;
-	return BELLE_SIP_STOP;
+	return BELLE_SIP_OK;
 }
 
 static void belle_sip_user_body_handler_end_transfer(belle_sip_body_handler_t *base) {
@@ -678,6 +694,7 @@ struct belle_sip_file_body_handler {
 	belle_sip_user_body_handler_t *user_bh;
 	belle_sip_body_handler_buffer_t buffer;
 	belle_sip_direction_t direction;
+	bool_t transfer_stopped;
 };
 
 static void belle_sip_file_body_handler_destroy(belle_sip_file_body_handler_t *obj) {
@@ -732,6 +749,7 @@ static void belle_sip_file_body_handler_begin_recv_transfer(belle_sip_body_handl
 static void belle_sip_file_body_handler_begin_send_transfer(belle_sip_body_handler_t *base) {
 	belle_sip_file_body_handler_t *obj = (belle_sip_file_body_handler_t *)base;
 	bctbx_vfs_t *vfs = bctbx_vfs_get_default();
+	obj->transfer_stopped = FALSE;
 
 	if (obj->direction != BELLE_SIP_DIRECTION_SEND)
 		bctbx_error("Attempting to send a file with a body handler initialized for receiving");
@@ -800,28 +818,33 @@ static void belle_sip_file_body_handler_end_transfer(belle_sip_body_handler_t *b
 	}
 }
 
-static int belle_sip_file_body_handler_send_chunk(
+static belle_sip_error_code belle_sip_file_body_handler_send_chunk(
     belle_sip_body_handler_t *base, belle_sip_message_t *msg, off_t offset, uint8_t *buf, size_t *size) {
 	belle_sip_file_body_handler_t *obj = (belle_sip_file_body_handler_t *)base;
 	ssize_t size_t_ret;
 	size_t to_send = MIN(*size, obj->base.expected_size - offset);
 
-	if (obj->file == NULL) return BELLE_SIP_STOP;
+	if (obj->file == NULL || obj->transfer_stopped) {
+		*size = 0;
+		return BELLE_SIP_OK;
+	}
 	size_t_ret = bctbx_file_read(obj->file, buf, to_send, offset);
 	if (size_t_ret == BCTBX_VFS_ERROR) {
 		bctbx_error("File body handler send read error at offset %lu", (unsigned long)offset);
-		return BELLE_SIP_STOP;
+		*size = 0;
+		return BELLE_SIP_OK;
 	}
 	*size = (size_t)size_t_ret;
 
 	if (obj->user_bh && obj->user_bh->send_cb) {
 		int result = obj->user_bh->send_cb((belle_sip_user_body_handler_t *)&(obj->user_bh->base), msg,
 		                                   obj->user_bh->base.user_data, offset, buf, size);
-		if (result == BELLE_SIP_STOP) return result;
+		if (result == BELLE_SIP_STOP) {
+			obj->transfer_stopped = TRUE;
+		}
 	}
 
-	return (((obj->base.expected_size - offset) == (size_t)size_t_ret) || (*size == 0)) ? BELLE_SIP_STOP
-	                                                                                    : BELLE_SIP_CONTINUE;
+	return BELLE_SIP_OK;
 }
 
 BELLE_SIP_DECLARE_NO_IMPLEMENTED_INTERFACES(belle_sip_file_body_handler_t);
@@ -969,24 +992,30 @@ static void belle_sip_multipart_body_handler_recv_chunk(
 	obj_multipart->buffer[offset + size] = '\0';
 }
 
-static int belle_sip_multipart_body_handler_send_chunk(
+static belle_sip_error_code belle_sip_multipart_body_handler_send_chunk(
     belle_sip_body_handler_t *obj, belle_sip_message_t *msg, off_t offset, uint8_t *buffer, size_t *size) {
 	belle_sip_multipart_body_handler_t *obj_multipart = (belle_sip_multipart_body_handler_t *)obj;
 
-	if (obj_multipart->transfer_current_part &&
-	    obj_multipart->transfer_current_part->data) { /* we have a part, get its content from handler */
-		int retval = BELLE_SIP_STOP;
+	while (obj_multipart->transfer_current_part &&
+	       obj_multipart->transfer_current_part->data) { /* we have a part, get its content from handler */
+		belle_sip_error_code retval;
 		size_t offsetSize =
 		    0; /* used to store size of data added by this function and not given by the body handler of current part */
 		size_t boundary_len = strlen(obj_multipart->boundary);
+		size_t available_size = *size;
 		belle_sip_body_handler_t *current_part = (belle_sip_body_handler_t *)obj_multipart->transfer_current_part->data;
-		*size -= strlen(obj_multipart->boundary) +
-		         8; /* just in case it will be the end of the message, ask for less characters than possible in order to
-		               be able to add the multipart message termination. 8 is for "\r\n--" and "--\r\n" */
+		if (available_size < boundary_len + 8) {
+			return BELLE_SIP_BUFFER_OVERFLOW;
+		}
+		available_size -=
+		    boundary_len +
+		    8; /* just in case it will be the end of the message, ask for less characters than possible
+		          in order to be able to add the multipart message termination. 8 is for "\r\n--" and "--\r\n" */
 
 		if (current_part->transfered_size ==
 		    0) { /* Nothing transfered yet on this part, include a separator and the header if exists */
 			size_t headersSize = 0;
+			size_t minDataSize = (current_part->expected_size > 0) ? 1 : 0;
 			if (current_part != (belle_sip_body_handler_t *)obj_multipart->parts->data) {
 				offsetSize += 2; /*delimiter := CRLF dash-boundary*/
 			}
@@ -996,17 +1025,18 @@ static int belle_sip_multipart_body_handler_send_chunk(
 				headersSize = strlen(current_part->headerStringBuffer);
 			}
 
-			/* check if buffer is large enough to get the whole header + separtor and at least a byte of data */
-			if (*size < headersSize + offsetSize + 1) {
+			/* check if buffer is large enough to get the whole header + separator and at least a byte of data (if any)
+			 */
+			if (available_size < headersSize + offsetSize + minDataSize) {
 				return BELLE_SIP_BUFFER_OVERFLOW;
 			}
 
 			/* insert separator */
 			if (current_part != (belle_sip_body_handler_t *)obj_multipart->parts->data) {
-				snprintf((char *)buffer, *size, "\r\n--%s\r\n",
+				snprintf((char *)buffer, offsetSize + 1, "\r\n--%s\r\n",
 				         obj_multipart->boundary); /*delimiter := CRLF dash-boundary*/
 			} else {
-				snprintf((char *)buffer, *size, "--%s\r\n", obj_multipart->boundary);
+				snprintf((char *)buffer, offsetSize + 1, "--%s\r\n", obj_multipart->boundary);
 			}
 
 			/* insert part header */
@@ -1015,33 +1045,44 @@ static int belle_sip_multipart_body_handler_send_chunk(
 				offsetSize += headersSize;
 			}
 
-			*size -= offsetSize; /* decrease data length requested to the current part handler */
+			available_size -= offsetSize; /* decrease data length requested to the current part handler */
+		} else if (available_size == 0) {
+			return BELLE_SIP_BUFFER_OVERFLOW;
+		}
+		/* add offsetSize to the buffer address in order to
+		 * point at the begining of free space (after header if included) */
+		retval = belle_sip_body_handler_send_chunk(current_part, msg, buffer + offsetSize, &available_size);
+		if (retval != BELLE_SIP_OK) {
+			return retval;
 		}
 
-		retval = belle_sip_body_handler_send_chunk(current_part, msg, buffer + offsetSize,
-		                                           size); /* add offsetSize to the buffer address in order to point at
-		                                                     the begining of free space (after header if included) */
-		*size += offsetSize; /* restore total of data given including potential separator and header */
+		bool_t part_done = (available_size == 0) || (current_part->expected_size != 0 &&
+		                                             current_part->transfered_size == current_part->expected_size);
+		size_t total_written = available_size + offsetSize;
 
-		if (retval == BELLE_SIP_CONTINUE) {
-			return BELLE_SIP_CONTINUE; /* there is still data to be sent, continue */
+		if (!part_done) {
+			*size = total_written;
+			return BELLE_SIP_OK; /* there is still data to be sent in this part, continue */
+		} else {                 /* this part has reached the end, pass to next one if there is one */
+			if (obj_multipart->transfer_current_part->next != NULL) { /* there is another part to be sent */
+				obj_multipart->transfer_current_part = belle_sip_list_next(obj_multipart->transfer_current_part);
+				if (total_written == 0) {
+					continue; /* avoid returning 0 bytes (EOF) while another part remains */
+				}
+				*size = total_written;
+				return BELLE_SIP_OK;
+			} else { /* there is nothing else, close the message */
+				memcpy(buffer + total_written, "\r\n--", 4);
+				memcpy(buffer + total_written + 4, obj_multipart->boundary, boundary_len);
+				memcpy(buffer + total_written + 4 + boundary_len, "--\r\n", 4);
+				obj_multipart->transfer_current_part = NULL;
+				*size = total_written + boundary_len + 8;
+				return BELLE_SIP_OK;
+			}
 		}
-
-		/* this part has reach the end, pass to next one if there is one */
-		if (obj_multipart->transfer_current_part->next != NULL) { /* there is an other part to be sent */
-			obj_multipart->transfer_current_part = belle_sip_list_next(obj_multipart->transfer_current_part);
-			return BELLE_SIP_CONTINUE;
-		}
-
-		/* there is nothing else, close the message and return STOP */
-		boundary_len = strlen(obj_multipart->boundary);
-		memcpy(buffer + *size, "\r\n--", 4);
-		memcpy(buffer + *size + 4, obj_multipart->boundary, boundary_len);
-		memcpy(buffer + *size + 4 + boundary_len, "--\r\n", 4);
-		*size += boundary_len + 8;
-		return BELLE_SIP_STOP;
 	}
-	return BELLE_SIP_STOP;
+	*size = 0;
+	return BELLE_SIP_OK;
 }
 
 BELLE_SIP_DECLARE_NO_IMPLEMENTED_INTERFACES(belle_sip_multipart_body_handler_t);

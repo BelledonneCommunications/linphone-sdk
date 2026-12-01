@@ -182,10 +182,10 @@ struct _belle_sip_object_vptr {
 	belle_sip_object_marshal_t marshal;
 	belle_sip_object_on_first_ref_t on_first_ref; /*called when object is ref'd for the first time*/
 	belle_sip_object_on_last_ref_t on_last_ref;   /*called in unref() when the last reference of the object remains*/
-	int tostring_bufsize_hint; /*optimization: you can suggest here the typical size for a to_string() result.*/
-	int is_cpp;                /*indicates whether this object kind is defined in c++*/
-	int cpp_offset;            /*offset to apply to the belle_sip_object_t to find the pointer to the corresponding
-	                              bellesip::Object, if any*/
+	size_t tostring_bufsize_hint; /*optimization: you can suggest here the typical size for a to_string() result.*/
+	int is_cpp;                   /*indicates whether this object kind is defined in c++*/
+	int cpp_offset;               /*offset to apply to the belle_sip_object_t to find the pointer to the corresponding
+	                                 bellesip::Object, if any*/
 };
 
 typedef struct _belle_sip_object_vptr belle_sip_object_vptr_t;
@@ -415,6 +415,24 @@ BELLESIP_EXPORT char *belle_sip_object_to_string(const void *obj);
 /**
  * Writes a string representation of the object into the supplied buffer.
  * Same as belle_sip_object_to_string(), but without allocating space for the output string.
+ *
+ * Contract:
+ * - On entry, @p buff must point to a writable buffer of at least @p buff_size bytes, and @p *offset
+ *   indicates the starting write position within @p buff (must be <= @p buff_size).
+ * - The implementation must never write past @p buff + @p buff_size, even on error.
+ * - On return == BELLE_SIP_OK, @p *offset is updated to the new write position (advanced by the number
+ *   of bytes written). The output is not guaranteed to be null-terminated beyond @p *offset.
+ * - On return != BELLE_SIP_OK (e.g. BELLE_SIP_BUFFER_OVERFLOW when @p buff_size - @p *offset is too small,
+ *   or BELLE_SIP_NOT_IMPLEMENTED), the contents written to @p buff and the resulting value of @p *offset
+ *   are unspecified: callers must check the return code before performing any arithmetic on @p *offset,
+ *   and must save/restore @p *offset if they intend to retry with a larger buffer.
+ *
+ * @param obj       Object to marshal.
+ * @param buff      Destination buffer.
+ * @param buff_size Total capacity of @p buff in bytes.
+ * @param offset    In/out write offset within @p buff.
+ * @return BELLE_SIP_OK on success, BELLE_SIP_BUFFER_OVERFLOW if the buffer is too small,
+ *         or BELLE_SIP_NOT_IMPLEMENTED if the object type does not implement marshaling.
  **/
 BELLESIP_EXPORT belle_sip_error_code belle_sip_object_marshal(belle_sip_object_t *obj,
                                                               char *buff,
