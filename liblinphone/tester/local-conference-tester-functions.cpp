@@ -5687,7 +5687,7 @@ void create_conference_with_screen_sharing_base(time_t start_time,
 					             (turn_off_screen_sharing && laure_can_screen_share));
 				    if (video_enabled) {
 					    params_ok &= (linphone_call_params_sending_camera_stream_enabled(call_rparams) ==
-					                  (laure_can_screen_share ? enable_camera : clients_have_video_send_component));
+						              (laure_can_screen_share ? enable_camera : clients_have_video_send_component));
 				    }
 				    return params_ok;
 			    });
