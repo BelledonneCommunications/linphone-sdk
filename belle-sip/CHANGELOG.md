@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [5.5.46] - 2026-12-02
 
 ### Added
 - Exponential retry backoff with jitter for REGISTER.
@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Improved refresher failover and channel retention on SRV targets with `reconnect_to_primary_asap`.
 
 ### Fixed
+- Fixed unsigned integer underflow and buffer overflow during multipart body serialization (`belle_sip_multipart_body_handler_send_chunk`), handling of empty multipart parts, and return code consistency for `belle_sip_body_handler_send_chunk`.
 - Fixed refresher connection loss detection after a successful registration.
 - Memory leak fixes.
 

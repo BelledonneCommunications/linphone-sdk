@@ -287,10 +287,242 @@ static void test_truncated_compressed_body(void) {
 	belle_sip_object_unref(mbh);
 }
 
-static test_t core_tests[] = {TEST_NO_TAG("Object Data", test_object_data),
-                              TEST_NO_TAG("Presence marshal", test_presence_marshal),
-                              TEST_NO_TAG("Compressed body", test_compressed_body),
-                              TEST_NO_TAG("Truncated compressed body", test_truncated_compressed_body)};
+static belle_sip_multipart_body_handler_t *
+create_test_multipart(const char *const *bodies, size_t count, const char *boundary) {
+	belle_sip_multipart_body_handler_t *mpbh = belle_sip_multipart_body_handler_new(NULL, NULL, NULL, boundary);
+	belle_sip_object_ref(mpbh);
+	for (size_t i = 0; i < count; i++) {
+		belle_sip_header_t *content_type =
+		    BELLE_SIP_HEADER(belle_sip_header_content_type_create("text", "plain; charset=\"UTF-8\""));
+		belle_sip_memory_body_handler_t *mbh =
+		    belle_sip_memory_body_handler_new_copy_from_buffer((const void *)bodies[i], strlen(bodies[i]), NULL, NULL);
+		belle_sip_body_handler_add_header(BELLE_SIP_BODY_HANDLER(mbh), content_type);
+		belle_sip_multipart_body_handler_add_part(mpbh, BELLE_SIP_BODY_HANDLER(mbh));
+	}
+	return mpbh;
+}
+
+static void test_multipart_marshal_small_buffers(void) {
+	static const char *bodies[] = {"First part payload with some data", "Second part payload", "Third part payload!"};
+	const size_t canary_len = 64;
+	const uint8_t canary_byte = 0xAA;
+	belle_sip_multipart_body_handler_t *mpbh = create_test_multipart(bodies, 3, NULL);
+	size_t expected_size = belle_sip_body_handler_get_size(BELLE_SIP_BODY_HANDLER(mpbh));
+	char *buf = (char *)belle_sip_malloc(expected_size + 16 + canary_len);
+
+	/* Exhaustively test every buffer size from 0 up to expected_size + 10,
+	 * hitting every boundary condition including remaining < boundary_len + 8. */
+	for (size_t buf_size = 0; buf_size <= expected_size + 10; buf_size++) {
+		size_t offset = 0;
+		memset(buf, 0x55, buf_size);
+		memset(buf + buf_size, canary_byte, canary_len);
+
+		belle_sip_error_code err = belle_sip_object_marshal(BELLE_SIP_OBJECT(mpbh), buf, buf_size, &offset);
+		if (buf_size < expected_size) {
+			BC_ASSERT_EQUAL(err, BELLE_SIP_BUFFER_OVERFLOW, int, "%i");
+			BC_ASSERT_LOWER_STRICT(offset, buf_size + 1, size_t, "%zu");
+		} else {
+			BC_ASSERT_EQUAL(err, BELLE_SIP_OK, int, "%i");
+			BC_ASSERT_EQUAL(offset, expected_size, size_t, "%zu");
+		}
+
+		/* Ensure no byte was written past buf_size */
+		for (size_t c = 0; c < canary_len; c++) {
+			if ((uint8_t)buf[buf_size + c] != canary_byte) {
+				BC_FAIL("Buffer overflow detected past buf_size during multipart marshal");
+				break;
+			}
+		}
+	}
+
+	/* Verify final marshaled buffer parses back cleanly */
+	{
+		size_t offset = 0;
+		belle_sip_error_code err = belle_sip_object_marshal(BELLE_SIP_OBJECT(mpbh), buf, expected_size, &offset);
+		BC_ASSERT_EQUAL(err, BELLE_SIP_OK, int, "%i");
+		BC_ASSERT_EQUAL(offset, expected_size, size_t, "%zu");
+		buf[offset] = '\0';
+
+		belle_sip_multipart_body_handler_t *parsed = belle_sip_multipart_body_handler_new_from_buffer(
+		    buf, offset, belle_sip_multipart_body_handler_get_boundary(mpbh));
+		const bctbx_list_t *parts = belle_sip_multipart_body_handler_get_parts(parsed);
+		BC_ASSERT_EQUAL((int)bctbx_list_size(parts), 3, int, "%i");
+		for (size_t i = 0; i < 3 && parts != NULL; i++, parts = parts->next) {
+			belle_sip_body_handler_t *part = (belle_sip_body_handler_t *)parts->data;
+			BC_ASSERT_EQUAL(belle_sip_body_handler_get_size(part), strlen(bodies[i]), size_t, "%zu");
+			BC_ASSERT_STRING_EQUAL(
+			    (const char *)belle_sip_memory_body_handler_get_buffer(BELLE_SIP_MEMORY_BODY_HANDLER(part)), bodies[i]);
+		}
+		belle_sip_object_unref(parsed);
+	}
+
+	belle_sip_free(buf);
+	belle_sip_object_unref(mpbh);
+}
+
+static void test_multipart_marshal_large_multi_parts(void) {
+	const size_t part_count = 50;
+	const size_t part_size = 1200;
+	char *payload = (char *)belle_sip_malloc(part_size + 1);
+	memset(payload, 'A', part_size);
+	payload[part_size] = '\0';
+
+	belle_sip_multipart_body_handler_t *mpbh = belle_sip_multipart_body_handler_new(NULL, NULL, NULL, NULL);
+	belle_sip_object_ref(mpbh);
+	/* Force small initial hint to exercise multiple buffer doublings in belle_sip_object_to_string */
+	BELLE_SIP_OBJECT(mpbh)->vptr->tostring_bufsize_hint = 128;
+
+	for (size_t i = 0; i < part_count; i++) {
+		belle_sip_header_t *content_type =
+		    BELLE_SIP_HEADER(belle_sip_header_content_type_create("application", "octet-stream"));
+		belle_sip_memory_body_handler_t *mbh =
+		    belle_sip_memory_body_handler_new_copy_from_buffer(payload, part_size, NULL, NULL);
+		belle_sip_body_handler_add_header(BELLE_SIP_BODY_HANDLER(mbh), content_type);
+		belle_sip_multipart_body_handler_add_part(mpbh, BELLE_SIP_BODY_HANDLER(mbh));
+	}
+
+	char *desc = belle_sip_object_to_string(mpbh);
+	BC_ASSERT_PTR_NOT_NULL(desc);
+	if (desc != NULL) {
+		size_t expected_size = belle_sip_body_handler_get_size(BELLE_SIP_BODY_HANDLER(mpbh));
+		BC_ASSERT_EQUAL(strlen(desc), expected_size, size_t, "%zu");
+
+		belle_sip_multipart_body_handler_t *parsed = belle_sip_multipart_body_handler_new_from_buffer(
+		    desc, strlen(desc), belle_sip_multipart_body_handler_get_boundary(mpbh));
+		const bctbx_list_t *parts = belle_sip_multipart_body_handler_get_parts(parsed);
+		BC_ASSERT_EQUAL(bctbx_list_size(parts), part_count, size_t, "%zu");
+		for (size_t i = 0; i < part_count && parts != NULL; i++, parts = parts->next) {
+			belle_sip_body_handler_t *part = (belle_sip_body_handler_t *)parts->data;
+			BC_ASSERT_EQUAL(belle_sip_body_handler_get_size(part), part_size, size_t, "%zu");
+		}
+		belle_sip_object_unref(parsed);
+		belle_sip_free(desc);
+	}
+
+	belle_sip_free(payload);
+	belle_sip_object_unref(mpbh);
+}
+
+static void test_multipart_marshal_empty_part(void) {
+	static const char *cases[][3] = {
+	    {"First part", "", NULL},
+	    {"", "Second part", NULL},
+	    {"First part", "", "Third part"},
+	    {"", NULL, NULL},
+	};
+	static const size_t counts[] = {2, 2, 3, 1};
+
+	for (size_t c = 0; c < sizeof(counts) / sizeof(counts[0]); c++) {
+		belle_sip_multipart_body_handler_t *mpbh = create_test_multipart(cases[c], counts[c], NULL);
+		size_t expected_size = belle_sip_body_handler_get_size(BELLE_SIP_BODY_HANDLER(mpbh));
+		char *desc = belle_sip_object_to_string(mpbh);
+		BC_ASSERT_PTR_NOT_NULL(desc);
+		if (desc != NULL) {
+			BC_ASSERT_EQUAL(strlen(desc), expected_size, size_t, "%zu");
+			belle_sip_multipart_body_handler_t *parsed = belle_sip_multipart_body_handler_new_from_buffer(
+			    desc, strlen(desc), belle_sip_multipart_body_handler_get_boundary(mpbh));
+			const bctbx_list_t *parts = belle_sip_multipart_body_handler_get_parts(parsed);
+			BC_ASSERT_EQUAL(bctbx_list_size(parts), counts[c], size_t, "%zu");
+			for (size_t i = 0; i < counts[c] && parts != NULL; i++, parts = parts->next) {
+				belle_sip_body_handler_t *part = (belle_sip_body_handler_t *)parts->data;
+				BC_ASSERT_EQUAL(belle_sip_body_handler_get_size(part), strlen(cases[c][i]), size_t, "%zu");
+			}
+			belle_sip_object_unref(parsed);
+			belle_sip_free(desc);
+		}
+		belle_sip_object_unref(mpbh);
+	}
+}
+
+static void test_multipart_send_chunk_overflow_preserves_state(void) {
+	static const char *bodies[] = {"Hello world", "Second chunk"};
+	belle_sip_multipart_body_handler_t *mpbh = create_test_multipart(bodies, 2, NULL);
+	belle_sip_body_handler_t *bh = BELLE_SIP_BODY_HANDLER(mpbh);
+	size_t expected_size = belle_sip_body_handler_get_size(bh);
+	uint8_t *out = (uint8_t *)belle_sip_malloc(expected_size + 1);
+
+	belle_sip_body_handler_begin_send_transfer(bh);
+
+	/* 1. Chunk smaller than boundary_len + 8 must return BELLE_SIP_BUFFER_OVERFLOW and preserve transfered=0 */
+	size_t chunk_size = 10;
+	belle_sip_error_code ret = belle_sip_body_handler_send_chunk(bh, NULL, out, &chunk_size);
+	BC_ASSERT_EQUAL(ret, BELLE_SIP_BUFFER_OVERFLOW, int, "%i");
+	BC_ASSERT_EQUAL(belle_sip_body_handler_get_transfered_size(bh), 0, size_t, "%zu");
+
+	/* 2. Chunk larger than boundary_len + 8 but smaller than headers + separator + 1 */
+	chunk_size = strlen(belle_sip_multipart_body_handler_get_boundary(mpbh)) + 12;
+	ret = belle_sip_body_handler_send_chunk(bh, NULL, out, &chunk_size);
+	BC_ASSERT_EQUAL(ret, BELLE_SIP_BUFFER_OVERFLOW, int, "%i");
+	BC_ASSERT_EQUAL(belle_sip_body_handler_get_transfered_size(bh), 0, size_t, "%zu");
+
+	/* 3. Subsequent send_chunk calls with sufficient buffer must complete cleanly (EOF: BELLE_SIP_OK + size == 0) */
+	size_t total = 0;
+	do {
+		chunk_size = expected_size - total;
+		ret = belle_sip_body_handler_send_chunk(bh, NULL, out + total, &chunk_size);
+		BC_ASSERT_EQUAL(ret, BELLE_SIP_OK, int, "%i");
+		if (ret != BELLE_SIP_OK) break;
+		total += chunk_size;
+	} while (chunk_size > 0);
+
+	BC_ASSERT_EQUAL(ret, BELLE_SIP_OK, int, "%i");
+	BC_ASSERT_EQUAL(total, expected_size, size_t, "%zu");
+	belle_sip_body_handler_end_transfer(bh);
+
+	belle_sip_free(out);
+	belle_sip_object_unref(mpbh);
+}
+
+typedef struct {
+	int call_count;
+	const char *chunk;
+} user_bh_stop_ctx_t;
+
+static int user_bh_early_stop_send_cb(belle_sip_user_body_handler_t *obj,
+                                      belle_sip_message_t *msg,
+                                      void *user_data,
+                                      size_t offset,
+                                      uint8_t *buffer,
+                                      size_t *size) {
+	user_bh_stop_ctx_t *ctx = (user_bh_stop_ctx_t *)user_data;
+	size_t len = strlen(ctx->chunk);
+	ctx->call_count++;
+	if (*size < len) len = *size;
+	memcpy(buffer, ctx->chunk, len);
+	*size = len;
+	return BELLE_SIP_STOP;
+}
+
+static void test_user_body_handler_early_stop(void) {
+	user_bh_stop_ctx_t ctx = {0, "partial"};
+	/* Declare expected_size larger than what send_cb will provide before returning BELLE_SIP_STOP */
+	belle_sip_user_body_handler_t *ubh =
+	    belle_sip_user_body_handler_new(100, NULL, NULL, NULL, user_bh_early_stop_send_cb, NULL, &ctx);
+	belle_sip_object_ref(ubh);
+
+	char *str = belle_sip_object_to_string(ubh);
+	BC_ASSERT_PTR_NOT_NULL(str);
+	if (str != NULL) {
+		BC_ASSERT_STRING_EQUAL(str, "partial");
+		belle_sip_free(str);
+	}
+	/* send_cb must have been called only once despite returning BELLE_SIP_STOP before expected_size */
+	BC_ASSERT_EQUAL(ctx.call_count, 1, int, "%i");
+
+	belle_sip_object_unref(ubh);
+}
+
+static test_t core_tests[] = {
+    TEST_NO_TAG("Object Data", test_object_data),
+    TEST_NO_TAG("Presence marshal", test_presence_marshal),
+    TEST_NO_TAG("Compressed body", test_compressed_body),
+    TEST_NO_TAG("Truncated compressed body", test_truncated_compressed_body),
+    TEST_NO_TAG("Multipart marshal small buffers", test_multipart_marshal_small_buffers),
+    TEST_NO_TAG("Multipart marshal large multi parts", test_multipart_marshal_large_multi_parts),
+    TEST_NO_TAG("Multipart marshal empty part", test_multipart_marshal_empty_part),
+    TEST_NO_TAG("Multipart send_chunk overflow preserves state", test_multipart_send_chunk_overflow_preserves_state),
+    TEST_NO_TAG("User body handler early stop", test_user_body_handler_early_stop),
+};
 
 test_suite_t core_test_suite = {"Core",
                                 NULL,
