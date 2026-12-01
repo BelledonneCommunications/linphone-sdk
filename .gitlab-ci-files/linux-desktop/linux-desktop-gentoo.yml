@@ -24,6 +24,9 @@ gentoo:
   dependencies: []
 
   stage: build
+  # The whole SDK is built from source by emerge, without ccache: longer than the project default.
+  # A runner's maximum_timeout still caps this value.
+  timeout: 3h
 # Prevent repo fetching. The gentoo build system does its own fetching for each project.
   variables:
     # GIT_STRATEGY: none
