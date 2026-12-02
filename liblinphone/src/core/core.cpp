@@ -651,7 +651,7 @@ belle_sip_main_loop_t *CorePrivate::getMainLoop() {
 	L_Q();
 	return q->getCCore()->sal
 	           ? belle_sip_stack_get_main_loop(static_cast<belle_sip_stack_t *>(q->getCCore()->sal->getStackImpl()))
-	           : nullptr;
+			   : nullptr;
 }
 
 optional<reference_wrapper<MainDb>> CorePrivate::getDatabase() const {
@@ -2342,7 +2342,7 @@ Core::createTimer(const std::function<bool()> &something, unsigned int milliseco
 	const auto mainLoop = getPrivate()->getMainLoop();
 	return mainLoop
 	           ? belle_sip_main_loop_create_cpp_timeout_2(mainLoop, something, (unsigned)milliseconds, name.c_str())
-	           : nullptr;
+			   : nullptr;
 }
 
 /* Stop and destroy a timer created by createTimer()*/
@@ -2601,7 +2601,7 @@ std::shared_ptr<Conference> Core::searchConference(const std::shared_ptr<Confere
 			                             [&referenceConferenceContext](auto &conferenceIdPair) {
 				                             auto conference = conferenceIdPair.second;
 				                             ConferenceContext conferenceContext(conference->getCurrentParams(),
-				                                                                 conference->getParticipantAddresses());
+											                                     conference->getParticipantAddresses());
 				                             return (referenceConferenceContext == conferenceContext);
 			                             });
 
@@ -2621,9 +2621,10 @@ std::shared_ptr<Conference> Core::searchConference(const std::shared_ptr<Confere
 	return conference;
 }
 
-std::shared_ptr<Conference> Core::searchConferencePendingCreation(const std::shared_ptr<ConferenceParams> &params,
-                                                   const std::shared_ptr<const Address> &localAddress,
-                                                   const std::list<std::shared_ptr<Address>> &participants) const {
+std::shared_ptr<Conference>
+Core::searchConferencePendingCreation(const std::shared_ptr<ConferenceParams> &params,
+                                      const std::shared_ptr<const Address> &localAddress,
+                                      const std::list<std::shared_ptr<Address>> &participants) const {
 	decltype(mConferencesPendingCreation) resultConferences;
 	if (localAddress) {
 		auto localAddressWithoutGruu = localAddress->getUriWithoutGruu();
@@ -2644,7 +2645,7 @@ std::shared_ptr<Conference> Core::searchConferencePendingCreation(const std::sha
 			const auto it = std::find_if(resultConferences.begin(), resultConferences.end(),
 			                             [&referenceConferenceContext](auto &conference) {
 				                             ConferenceContext conferenceContext(conference->getCurrentParams(),
-				                                                                 conference->getParticipantAddresses());
+											                                     conference->getParticipantAddresses());
 				                             return (referenceConferenceContext == conferenceContext);
 			                             });
 
@@ -2655,7 +2656,8 @@ std::shared_ptr<Conference> Core::searchConferencePendingCreation(const std::sha
 			auto resultSize = resultConferences.size();
 			if (resultSize > 1) {
 				lError() << resultSize
-				         << " conferences pending creation have been found but only one will be return by the search function.";
+				         << " conferences pending creation have been found but only one will be return by the search "
+				            "function.";
 			}
 			conference = resultConferences.front();
 		}
@@ -3715,8 +3717,8 @@ bool Core::refreshTokens(const std::shared_ptr<AuthInfo> &ai) {
 				    const Json::Value &root = doc.getRoot();
 				    if (!root.isNull()) {
 					    auto bearerToken = (new BearerToken(root["access_token"].asString(),
-					                                        time(NULL) + (time_t)root["expires_in"].asInt64()))
-					                           ->toSharedPtr();
+						                                    time(NULL) + (time_t)root["expires_in"].asInt64()))
+						                       ->toSharedPtr();
 					    ai->setAccessToken(bearerToken);
 					    string refreshToken = root["refresh_token"].asString();
 					    if (!refreshToken.empty()) {
