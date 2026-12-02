@@ -799,7 +799,9 @@ void check_call_establishment(std::initializer_list<std::reference_wrapper<CoreM
 	for (CoreManager &core : coreMgrs) {
 		coresList = bctbx_list_append(coresList, core.getCore().getCCore());
 	}
-	for (auto [mgr, initial_stat] : members) {
+	for (auto mgr_stat_pair : members) {
+		LinphoneCoreManager *mgr = mgr_stat_pair.first;
+		stats initial_stat = mgr_stat_pair.second;
 		bool is_organizer = (mgr == organizer);
 		ms_message("Checking that the call of %s to conference %s has been established successfully",
 		           linphone_core_get_identity(mgr->lc), conference_address_str);
@@ -812,12 +814,34 @@ void check_call_establishment(std::initializer_list<std::reference_wrapper<CoreM
 			                             initial_stat.number_of_LinphoneCallOutgoingProgress + 1,
 			                             liblinphone_tester_sip_timeout));
 		}
-		int no_streams_running = 2;
-		BC_ASSERT_TRUE(wait_for_list(coresList, &mgr->stat.number_of_LinphoneCallUpdating,
-		                             initial_stat.number_of_LinphoneCallUpdating + (no_streams_running - 1),
-		                             liblinphone_tester_sip_timeout));
+
+		// Wait 50s for a call to be estalished and a conference to be created because some tests start a large number
+		// of INVITE and SUBSCRIBE sessions that 200Ok responses or ACK need more time to reach their destination Wait
+		// for the call to be established.
+		BC_ASSERT_TRUE(CoreManagerAssert(coreMgrs).waitUntil(chrono::seconds(50), [mgr, &confAddr] {
+			LinphoneCall *call = linphone_core_get_call_by_remote_address2(mgr->lc, confAddr);
+			if (!call) {
+				return false;
+			}
+			return linphone_call_get_state(call) == LinphoneCallStateStreamsRunning;
+		}));
+
+		// Wait for the conference to be created
+		BC_ASSERT_TRUE(CoreManagerAssert(coreMgrs).waitUntil(chrono::seconds(50), [mgr, &confAddr] {
+			LinphoneConference *conference = linphone_core_search_conference_2(mgr->lc, confAddr);
+			if (!conference) {
+				return false;
+			}
+			return linphone_conference_get_state(conference) == LinphoneConferenceStateCreated;
+		}));
+
 		BC_ASSERT_TRUE(wait_for_list(coresList, &mgr->stat.number_of_LinphoneCallStreamsRunning,
-		                             initial_stat.number_of_LinphoneCallStreamsRunning + no_streams_running,
+		                             initial_stat.number_of_LinphoneCallStreamsRunning + 1,
+		                             liblinphone_tester_sip_timeout));
+		BC_ASSERT_TRUE(wait_for_list(coresList, &mgr->stat.number_of_LinphoneCallUpdating,
+		                             initial_stat.number_of_LinphoneCallUpdating + 1, liblinphone_tester_sip_timeout));
+		BC_ASSERT_TRUE(wait_for_list(coresList, &mgr->stat.number_of_LinphoneCallStreamsRunning,
+		                             initial_stat.number_of_LinphoneCallStreamsRunning + 2,
 		                             liblinphone_tester_sip_timeout));
 		// Update to add to conference.
 		// If ICE is enabled, the addition to a conference may go through a resume of the call
@@ -833,13 +857,15 @@ void check_call_establishment(std::initializer_list<std::reference_wrapper<CoreM
 				nb_chatrooms += nb_ics_sent;
 			} else {
 				bool account_registered = false;
-				const LinphoneAccount *account = linphone_conference_get_account(conference);
-				if (account) {
-					account_registered =
-					    !!linphone_account_params_get_register_enabled(linphone_account_get_params(account));
-				}
-				if (account_registered) {
-					nb_chatrooms++;
+				if (conference) {
+					const LinphoneAccount *account = linphone_conference_get_account(conference);
+					if (account) {
+						account_registered =
+						    !!linphone_account_params_get_register_enabled(linphone_account_get_params(account));
+					}
+					if (account_registered) {
+						nb_chatrooms++;
+					}
 				}
 			}
 		}
