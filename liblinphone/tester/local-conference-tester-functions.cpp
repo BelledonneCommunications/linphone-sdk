@@ -1044,6 +1044,7 @@ void check_call_establishment(std::initializer_list<std::reference_wrapper<CoreM
 	bctbx_list_free(coresList);
 	ms_free(conference_address_str);
 }
+
 /******* Video stream count  **********************************
  *
  *	Local Video layout is Active Speaker:
@@ -1070,7 +1071,6 @@ void check_call_establishment(std::initializer_list<std::reference_wrapper<CoreM
  *		- Current VideoDirection has Recv flag
  *
  */
-
 size_t compute_no_video_streams_2(const std::list<std::shared_ptr<Call>> &calls,
                                   const std::list<std::shared_ptr<ParticipantInfo>> &participants,
                                   const std::shared_ptr<Call> &currentCall,
