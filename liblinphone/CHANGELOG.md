@@ -12,6 +12,7 @@ This changelog file was started on October 2019. Previous changes were more or l
 
 ### Added
 - `linphone_core_create_subscribe_3()` to create an outgoing subscription from a `LinphoneAccount` instead of a `LinphoneProxyConfig`
+- Notify the application that it must take care of refreshing the Bearer token. This occurs when the refresh token or the authorisation server is not set
 
 ### Fixed
 - SUBSCRIBE challenged with 401/407 while the OAuth2 bearer access token was expired: the subscription was not retried after the token refresh. The access token is now refreshed with the refresh token and the SUBSCRIBE is sent again with the new token.
