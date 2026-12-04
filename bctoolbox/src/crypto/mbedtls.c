@@ -26,7 +26,9 @@
 
 #include <mbedtls/base64.h>
 #include <mbedtls/ctr_drbg.h>
-#include <mbedtls/debug.h> //TODO: Needed only to enable mbedtls debug
+#ifdef MBEDTLS_DEBUG_C
+#include <mbedtls/debug.h>
+#endif
 #include <mbedtls/entropy.h>
 #include <mbedtls/error.h>
 #include <mbedtls/gcm.h>
@@ -1213,6 +1215,15 @@ bctbx_dtls_srtp_profile_t bctbx_ssl_get_dtls_srtp_protection_profile(BCTBX_UNUSE
 
 /** DTLS SRTP functions **/
 /** config **/
+/*
+ * MbedTLS internal logging is disabled by default. To enable it, uncomment #define MBEDTLS_DEBUG_C
+ * in external/mbedtls/include/mbedtls/mbedtls_config.h.
+ * Warning: enabling MBEDTLS_DEBUG_C has a known side effect in MbedTLS 3.6.x (ssl_tls12_client.c,
+ * ssl_parse_certificate_request()): a debug-only DN hint parsing loop aborts TLS 1.2 handshakes with
+ * MBEDTLS_ERR_SSL_DECODE_ERROR if the server (e.g. Active Directory LDAP) sends an empty Distinguished
+ * Name (DER 30 00) in CertificateRequest.
+ */
+#ifdef MBEDTLS_DEBUG_C
 static void mbedtls_debug_bridge(BCTBX_UNUSED(void *ctx), int level, const char *file, int line, const char *str) {
 	// Format and dump directly to standard error or console stream
 	char indent[16] = "               ";
@@ -1225,6 +1236,7 @@ static void activate_logging_diagnostics(mbedtls_ssl_config *ssl_conf) {
 	mbedtls_debug_set_threshold(1);
 	mbedtls_ssl_conf_dbg(ssl_conf, mbedtls_debug_bridge, NULL);
 }
+#endif
 
 bctbx_ssl_config_t *bctbx_ssl_config_new(void) {
 	bctbx_ssl_config_t *ssl_config = bctbx_malloc0(sizeof(bctbx_ssl_config_t));
@@ -1232,7 +1244,9 @@ bctbx_ssl_config_t *bctbx_ssl_config_new(void) {
 	ssl_config->ssl_config = bctbx_malloc0(sizeof(mbedtls_ssl_config));
 	ssl_config->ssl_config_externally_provided = 0;
 	mbedtls_ssl_config_init(ssl_config->ssl_config);
+#ifdef MBEDTLS_DEBUG_C
 	activate_logging_diagnostics(ssl_config->ssl_config);
+#endif
 
 	mbedtls_ssl_conf_session_tickets(ssl_config->ssl_config, MBEDTLS_SSL_SESSION_TICKETS_DISABLED);
 	mbedtls_ssl_conf_renegotiation(ssl_config->ssl_config, MBEDTLS_SSL_RENEGOTIATION_DISABLED);
