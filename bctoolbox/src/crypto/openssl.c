@@ -867,20 +867,6 @@ void bctbx_DestroyDHMContext(bctbx_DHMContext_t *context) {
 
 /*** SSL Client ***/
 
-static int bctbx_ssl_sendrecv_bctbx_err_to_ssl_err(int32_t ret_code) {
-	switch (ret_code) {
-		case BCTBX_ERROR_NET_WANT_READ:
-			return SSL_ERROR_WANT_READ;
-		case BCTBX_ERROR_NET_WANT_WRITE:
-			return SSL_ERROR_WANT_WRITE;
-		case BCTBX_ERROR_SSL_PEER_CLOSE_NOTIFY:
-			return SSL_ERROR_ZERO_RETURN;
-		case BCTBX_ERROR_NET_CONN_RESET:
-		default:
-			return (int)ret_code;
-	}
-}
-
 /** context **/
 struct bctbx_ssl_context_struct {
 	SSL *ssl;
@@ -956,46 +942,46 @@ const char *ssl_error_to_string(int error) {
 	}
 }
 
-const char *bctbx_ssl_error_to_string(int error) {
-	switch (error) {
-		CASE_OF_RET(BCTBX_ERROR_NET_WANT_READ);
-		CASE_OF_RET(BCTBX_ERROR_NET_WANT_WRITE);
-		CASE_OF_RET(BCTBX_ERROR_NET_CONN_RESET);
-		CASE_OF_RET(BCTBX_ERROR_SSL_PEER_CLOSE_NOTIFY);
+static int32_t ssl_error_to_bctbx_error(int err) {
+	switch (err) {
+		case SSL_ERROR_NONE:
+			return 0;
+		case SSL_ERROR_ZERO_RETURN:
+			return BCTBX_ERROR_SSL_PEER_CLOSE_NOTIFY;
+		case SSL_ERROR_WANT_READ:
+			return BCTBX_ERROR_NET_WANT_READ;
+		case SSL_ERROR_WANT_WRITE:
+			return BCTBX_ERROR_NET_WANT_WRITE;
+		case SSL_ERROR_SSL:
+			return BCTBX_ERROR_FATAL_ALERT_MSG; // this might be for other reasons but keep it this way
+		case SSL_ERROR_SYSCALL:
 		default:
-			return "";
+			return BCTBX_ERROR_NET_CONN_RESET;
 	}
 }
 
 int32_t bctbx_ssl_write(bctbx_ssl_context_t *ssl_ctx, const unsigned char *buf, size_t buf_length) {
-	int ret = SSL_write(ssl_ctx->ssl, buf, buf_length);
-	int err = SSL_get_error(ssl_ctx->ssl, bctbx_ssl_sendrecv_bctbx_err_to_ssl_err(ret));
-	if (ret < 0) {
-		bctbx_warning("bctbx_ssl_write(%p, %p, %zu), ret: '%s', err:'%s'", ssl_ctx, buf, buf_length,
-		              bctbx_ssl_error_to_string(ret), ssl_error_to_string(err));
+	int ret = SSL_write(ssl_ctx->ssl, buf, (int)buf_length);
+	if (ret <= 0) {
+		int err = SSL_get_error(ssl_ctx->ssl, ret);
+		if (err != SSL_ERROR_WANT_WRITE && err != SSL_ERROR_WANT_READ) {
+			bctbx_warning("bctbx_ssl_write(%p, %p, %zu), ret: %d, err:'%s'", ssl_ctx, buf, buf_length, ret,
+			              ssl_error_to_string(err));
+		}
+		return ssl_error_to_bctbx_error(err);
 	}
 	return ret;
 }
 
 int32_t bctbx_ssl_read(bctbx_ssl_context_t *ssl_ctx, unsigned char *buf, size_t buf_length) {
-	int ret = SSL_read(ssl_ctx->ssl, buf, buf_length);
-	int err = SSL_get_error(ssl_ctx->ssl, bctbx_ssl_sendrecv_bctbx_err_to_ssl_err(ret));
-	if (ret < 0) {
-		bctbx_warning("bctbx_ssl_read(%p, %p, %zu), ret: '%s', err:'%s'", ssl_ctx, buf, buf_length,
-		              bctbx_ssl_error_to_string(ret), ssl_error_to_string(err));
-		switch (err) {
-			case SSL_ERROR_NONE:
-				return 0;
-			case SSL_ERROR_WANT_READ:
-				return BCTBX_ERROR_NET_WANT_READ;
-			case SSL_ERROR_WANT_WRITE:
-				return BCTBX_ERROR_NET_WANT_WRITE;
-			case SSL_ERROR_SSL:
-				return BCTBX_ERROR_FATAL_ALERT_MSG; // this might be for other reasons but keep it this way
-			case SSL_ERROR_SYSCALL:
-			default:
-				return BCTBX_ERROR_NET_CONN_RESET;
+	int ret = SSL_read(ssl_ctx->ssl, buf, (int)buf_length);
+	if (ret <= 0) {
+		int err = SSL_get_error(ssl_ctx->ssl, ret);
+		if (err != SSL_ERROR_WANT_READ && err != SSL_ERROR_WANT_WRITE && err != SSL_ERROR_ZERO_RETURN) {
+			bctbx_warning("bctbx_ssl_read(%p, %p, %zu), ret: %d, err:'%s'", ssl_ctx, buf, buf_length, ret,
+			              ssl_error_to_string(err));
 		}
+		return ssl_error_to_bctbx_error(err);
 	}
 	return ret;
 }
@@ -1122,15 +1108,14 @@ static int bctbx_ssl_send_callback(BIO *bio, const char *buffer, int buffer_leng
 	switch (ret) {
 		case BCTBX_ERROR_NET_WANT_READ:
 			BIO_set_retry_read(bio);
-			break;
+			return -1;
 		case BCTBX_ERROR_NET_WANT_WRITE:
 			BIO_set_retry_write(bio);
-			break;
+			return -1;
 		default:
 			BIO_clear_retry_flags(bio);
+			return ret < 0 ? -1 : ret;
 	}
-
-	return ret;
 }
 
 static int bctbx_ssl_recv_callback(BIO *bio, char *buffer, int buffer_length) {
@@ -1142,15 +1127,14 @@ static int bctbx_ssl_recv_callback(BIO *bio, char *buffer, int buffer_length) {
 	switch (ret) {
 		case BCTBX_ERROR_NET_WANT_READ:
 			BIO_set_retry_read(bio);
-			break;
+			return -1;
 		case BCTBX_ERROR_NET_WANT_WRITE:
 			BIO_set_retry_write(bio);
-			break;
+			return -1;
 		default:
 			BIO_clear_retry_flags(bio);
+			return ret < 0 ? -1 : ret;
 	}
-
-	return ret;
 }
 
 static int create_bio(BIO *bio) {
