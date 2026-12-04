@@ -469,7 +469,7 @@ bctbx_list_t *bctbx_x509_certificate_get_subjects(const bctbx_x509_certificate_t
 			GENERAL_NAMES *pSubAltNames = X509_get_ext_d2i(certificate, NID_subject_alt_name, NULL, NULL);
 			int nSubAltNames = pSubAltNames == NULL ? 0 : sk_GENERAL_NAME_num(pSubAltNames);
 			for (int j = 0; j < nSubAltNames; j++) {
-				GENERAL_NAME *subAltName = sk_GENERAL_NAME_value(pSubAltNames, i);
+				GENERAL_NAME *subAltName = sk_GENERAL_NAME_value(pSubAltNames, j);
 				if (subAltName && (subAltName->type == GEN_DNS || subAltName->type == GEN_URI)) {
 					BIO *buffer = BIO_new(BIO_s_mem());
 					char *subject_alt_name_buf = bctbx_malloc0(subject_name_buf_len);
@@ -881,6 +881,7 @@ struct bctbx_ssl_context_struct {
 	void *callback_sendrecv_data;          /**< data passed to send/recv callbacks */
 
 	STACK_OF(X509 *) peer_cert;
+	char *hostname;
 };
 
 bctbx_ssl_context_t *bctbx_ssl_context_new(void) {
@@ -890,6 +891,7 @@ bctbx_ssl_context_t *bctbx_ssl_context_new(void) {
 	ssl_ctx->callback_recv_function = NULL;
 	ssl_ctx->callback_sendrecv_data = NULL;
 	ssl_ctx->peer_cert = NULL;
+	ssl_ctx->hostname = NULL;
 	return ssl_ctx;
 }
 
@@ -903,6 +905,9 @@ void bctbx_ssl_context_free(bctbx_ssl_context_t *ssl_ctx) {
 		if (ssl_ctx->peer_cert != NULL) {
 			sk_X509_pop_free(ssl_ctx->peer_cert, X509_free);
 		}
+		if (ssl_ctx->hostname != NULL) {
+			bctbx_free(ssl_ctx->hostname);
+		}
 		bctbx_free(ssl_ctx);
 	}
 }
@@ -915,7 +920,11 @@ int32_t bctbx_ssl_session_reset(bctbx_ssl_context_t *ssl_ctx) {
 	SSL_CTX *ctx = SSL_get_SSL_CTX(ssl_ctx->ssl);
 	SSL_free(ssl_ctx->ssl);
 	ssl_ctx->ssl = SSL_new(ctx);
-	return ssl_ctx->ssl == NULL ? BCTBX_ERROR_INVALID_SSL_CONTEXT : 0;
+	if (ssl_ctx->ssl == NULL) {
+		return BCTBX_ERROR_INVALID_SSL_CONTEXT;
+	}
+	SSL_set_ex_data(ssl_ctx->ssl, OPENSSL_BCTBX_SSL_CTX_EX_DATA_IDX, ssl_ctx);
+	return 0;
 }
 
 #define CASE_OF_RET(x)                                                                                                 \
@@ -1239,6 +1248,13 @@ const char *bctbx_ssl_get_version(bctbx_ssl_context_t *ssl_ctx) {
 }
 
 int32_t bctbx_ssl_set_hostname(bctbx_ssl_context_t *ssl_ctx, const char *hostname) {
+	if (ssl_ctx->hostname != NULL) {
+		bctbx_free(ssl_ctx->hostname);
+		ssl_ctx->hostname = NULL;
+	}
+	if (hostname != NULL) {
+		ssl_ctx->hostname = bctbx_strdup(hostname);
+	}
 	X509_VERIFY_PARAM *param = SSL_get0_param(ssl_ctx->ssl);
 	if (X509_VERIFY_PARAM_set1_host(param, hostname, 0) == 0) {
 		return ERR_get_error();
@@ -1504,6 +1520,41 @@ int skip_certificate_verification(BCTBX_UNUSED(int preverify_ok), BCTBX_UNUSED(X
 	return 1;
 }
 
+static int openssl_verify_callback(int preverify_ok, X509_STORE_CTX *x509_ctx) {
+	if (preverify_ok) {
+		return 1;
+	}
+	int err = X509_STORE_CTX_get_error(x509_ctx);
+	int depth = X509_STORE_CTX_get_error_depth(x509_ctx);
+	if (depth == 0 && err == X509_V_ERR_HOSTNAME_MISMATCH) {
+		SSL *ssl = X509_STORE_CTX_get_ex_data(x509_ctx, SSL_get_ex_data_X509_STORE_CTX_idx());
+		bctbx_ssl_context_t *ssl_ctx = ssl != NULL ? SSL_get_ex_data(ssl, OPENSSL_BCTBX_SSL_CTX_EX_DATA_IDX) : NULL;
+		X509 *cert = X509_STORE_CTX_get_current_cert(x509_ctx);
+		if (ssl_ctx != NULL && ssl_ctx->hostname != NULL && cert != NULL) {
+			size_t hostname_len = strlen(ssl_ctx->hostname);
+			GENERAL_NAMES *sans = X509_get_ext_d2i(cert, NID_subject_alt_name, NULL, NULL);
+			if (sans != NULL) {
+				int n_sans = sk_GENERAL_NAME_num(sans);
+				for (int j = 0; j < n_sans; j++) {
+					GENERAL_NAME *san = sk_GENERAL_NAME_value(sans, j);
+					if (san != NULL && san->type == GEN_URI && san->d.uniformResourceIdentifier != NULL) {
+						const unsigned char *uri = ASN1_STRING_get0_data(san->d.uniformResourceIdentifier);
+						int uri_len = ASN1_STRING_length(san->d.uniformResourceIdentifier);
+						if (uri != NULL && uri_len >= 0 && (size_t)uri_len == hostname_len &&
+						    memcmp(uri, ssl_ctx->hostname, hostname_len) == 0) {
+							GENERAL_NAMES_free(sans);
+							X509_STORE_CTX_set_error(x509_ctx, X509_V_OK);
+							return 1;
+						}
+					}
+				}
+				GENERAL_NAMES_free(sans);
+			}
+		}
+	}
+	return 0;
+}
+
 const char *authModeToString(int authmode) {
 	switch (authmode) {
 		CASE_OF_RET(BCTBX_SSL_VERIFY_NONE);
@@ -1539,7 +1590,7 @@ int32_t bctbx_ssl_config_set_authmode(bctbx_ssl_config_t *ssl_config, int authmo
 	if (authmode == BCTBX_SSL_VERIFY_OPTIONAL) {
 		SSL_CTX_set_verify(ssl_config->ssl_ctx, mode, skip_certificate_verification);
 	} else {
-		SSL_CTX_set_verify(ssl_config->ssl_ctx, mode, NULL);
+		SSL_CTX_set_verify(ssl_config->ssl_ctx, mode, openssl_verify_callback);
 	}
 
 	return 0;
@@ -1560,7 +1611,7 @@ int32_t bctbx_ssl_config_set_callback_verify(
 	}
 
 	// Cannot be  supported as is because of lack of support from openssl to pass data to the verification callback
-	SSL_CTX_set_verify(ssl_config->ssl_ctx, ssl_config->ssl_verification_mode, NULL);
+	SSL_CTX_set_verify(ssl_config->ssl_ctx, ssl_config->ssl_verification_mode, openssl_verify_callback);
 
 	return 0;
 }
