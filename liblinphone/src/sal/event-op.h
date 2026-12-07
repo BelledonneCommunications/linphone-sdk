@@ -48,6 +48,13 @@ public:
 	int notify(const SalBodyHandler *bodyHandler);
 	int closeNotify();
 
+	void authenticate() override {
+		mRoot->removePendingAuth(this);
+		if (mRefresher) {
+			belle_sip_refresher_refresh(mRefresher, -1);
+		}
+	}
+
 private:
 	void fillCallbacks() override;
 	void handleNotify(belle_sip_request_t *request, const char *eventName, SalBodyHandler *bodyHandler);

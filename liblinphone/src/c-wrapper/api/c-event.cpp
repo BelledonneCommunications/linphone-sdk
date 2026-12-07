@@ -119,6 +119,12 @@ LinphoneEvent *linphone_core_create_subscribe_2(
 	CoreLogContextualizer logContextualizer(lc);
 	LinphoneAccount *account = nullptr;
 	if (cfg) account = linphone_proxy_config_get_account(cfg);
+	return linphone_core_create_subscribe_3(lc, resource, account, event, expires);
+}
+
+LinphoneEvent *linphone_core_create_subscribe_3(
+    LinphoneCore *lc, LinphoneAddress *resource, LinphoneAccount *account, const char *event, int expires) {
+	CoreLogContextualizer logContextualizer(lc);
 	return EventSubscribe::createCObject<EventSubscribe>(
 	    L_GET_CPP_PTR_FROM_C_OBJECT(lc), Address::toCpp(resource)->getSharedFromThis(),
 	    Account::toCpp(account)->getSharedFromThis(), L_C_TO_STRING(event), expires);

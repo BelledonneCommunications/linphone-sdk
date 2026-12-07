@@ -6588,9 +6588,25 @@ linphone_core_create_subscribe(LinphoneCore *core, LinphoneAddress *resource, co
  * @param event the event name @notnil
  * @param expires the whished duration of the subscription
  * @return a #LinphoneEvent holding the context of the created subcription. @notnil
+ * @deprecated 07/12/2026 Use linphone_core_create_subscribe_3() with account instead of proxy config.
  **/
-LINPHONE_PUBLIC LinphoneEvent *linphone_core_create_subscribe_2(
+LINPHONE_PUBLIC LINPHONE_DEPRECATED LinphoneEvent *linphone_core_create_subscribe_2(
     LinphoneCore *core, LinphoneAddress *resource, LinphoneProxyConfig *proxy, const char *event, int expires);
+
+/**
+ * Creates an outgoing subscription, specifying the destination resource, the account to use and the event name.
+ * If accepted, the subscription runs for a finite period, but is automatically renewed if not terminated before.
+ * Unlike linphone_core_subscribe() the subscription isn't sent immediately. It will be sent when calling
+ * linphone_event_send_subscribe(), which also takes the optional content body.
+ * @param core the #LinphoneCore @notnil
+ * @param resource the destination resource @notnil
+ * @param account the account to use @notnil
+ * @param event the event name @notnil
+ * @param expires the wished duration of the subscription
+ * @return a #LinphoneEvent holding the context of the created subscription. @notnil
+ **/
+LINPHONE_PUBLIC LinphoneEvent *linphone_core_create_subscribe_3(
+    LinphoneCore *core, LinphoneAddress *resource, LinphoneAccount *account, const char *event, int expires);
 
 /**
  * Creates an out-of-dialog notification, specifying the destination resource, the event name.

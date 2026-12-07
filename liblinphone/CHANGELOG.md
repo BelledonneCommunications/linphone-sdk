@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 This changelog file was started on October 2019. Previous changes were more or less tracked in the *NEWS* file.
 
+## [Unreleased]
+
+### Added
+- `linphone_core_create_subscribe_3()` to create an outgoing subscription from a `LinphoneAccount` instead of a `LinphoneProxyConfig`
+
+### Fixed
+- SUBSCRIBE challenged with 401/407 while the OAuth2 bearer access token was expired: the subscription was not retried after the token refresh. The access token is now refreshed with the refresh token and the SUBSCRIBE is sent again with the new token.
+
+### Removed
+- `linphone_core_create_subscribe_2()`, replaced by `linphone_core_create_subscribe_3()`.
+
 ## [5.5.48] - 2026-12-11
 
 ### Added

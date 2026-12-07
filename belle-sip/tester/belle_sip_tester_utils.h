@@ -240,6 +240,7 @@ public:
 	virtual BasicSipAgent &getAgent() override {
 		return mRegistrar.getAgent();
 	};
+	int numberOfRequests;
 
 private:
 	virtual bool onRequest(const belle_sip_request_event_t *event) override;
