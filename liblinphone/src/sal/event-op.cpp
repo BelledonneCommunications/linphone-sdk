@@ -281,6 +281,14 @@ void SalSubscribeOp::subscribeRefresherListenerCb(
 	auto transaction = BELLE_SIP_TRANSACTION(belle_sip_refresher_get_transaction(refresher));
 	if (op->mOwnsDialog) op->setOrUpdateDialog(belle_sip_transaction_get_dialog(transaction));
 	if (transaction) op->assignRecvHeaders(BELLE_SIP_MESSAGE(belle_sip_transaction_get_response(transaction)));
+
+	if (belle_sip_refresher_get_auth_events(refresher)) {
+		if (op->mAuthInfo) sal_auth_info_delete(op->mAuthInfo);
+		// Only take first one for now
+		op->mAuthInfo = sal_auth_info_create(
+		    reinterpret_cast<belle_sip_auth_event_t *>(belle_sip_refresher_get_auth_events(refresher)->data));
+	}
+
 	lInfo() << "Subscribe refresher [" << statusCode << "] reason [" << (reasonPhrase ? reasonPhrase : "none") << "]";
 	op->handleSubscribeResponse(statusCode, reasonPhrase, willRetry);
 }
@@ -293,8 +301,12 @@ void SalSubscribeOp::handleSubscribeResponse(unsigned int statusCode, const char
 		mRoot->mCallbacks.subscribe_response(this, sss, willRetry);
 	} else if (statusCode >= 300) {
 		SalReason reason = SalReasonUnknown;
-		if (statusCode == 503) // Refresher returns 503 for IO error
+		if (statusCode == 401 || statusCode == 407) {
+			mRoot->addPendingAuth(this);
+			reason = SalReasonUnauthorized;
+		} else if (statusCode == 503) { // Refresher returns 503 for IO error
 			reason = SalReasonIOError;
+		}
 		sal_error_info_set(&mErrorInfo, reason, "SIP", (int)(statusCode), reasonPhrase, nullptr);
 		mRoot->mCallbacks.subscribe_response(this, sss, willRetry);
 	} else if (statusCode == 0) {

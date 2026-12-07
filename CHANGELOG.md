@@ -26,6 +26,7 @@ From the 5.6 SDK release, all changes are tracked in this changelog. Changelogs 
 - Support of permanent activities in the presence. This enables the ability for the presence server to store
   activities permanently, even if the PUBLISH expires.
 - `[chat]/conference_invite_new_devices`: Enable the conference server to send INVITE to new devices when they are registering.
+- `linphone_core_create_subscribe_3()` to create an outgoing subscription from a `LinphoneAccount` instead of a `LinphoneProxyConfig`
 
 ### Changed
 - MagicSearch: improve UTF-8 contact matching and alphabetical sorting with locale-independent case folding, accent/diacritic normalization (Latin-1 Supplement, Latin Extended-A, ligatures, NFD combining marks), and Cyrillic support (including `Ё`/`ё` to `е`).
@@ -57,7 +58,10 @@ From the 5.6 SDK release, all changes are tracked in this changelog. Changelogs 
 - Compensate ticker offset on MSRtpRecv, typically when merging calls to a local conference.
 - Memory leak fixes.
 - Fix bug where authentication failed when receiving a call that has put the contact address in the "To" header, rather than the expected identity address. 
+- SUBSCRIBE challenged with 401/407 while the OAuth2 bearer access token was expired: the subscription was not retried after the token refresh. The access token is now refreshed with the refresh token and the SUBSCRIBE is sent again with the new token.
 
+### Removed
+- `linphone_core_create_subscribe_2()`, replaced by `linphone_core_create_subscribe_3()`.
 
 
 ## [5.5.0] 2026-05-25

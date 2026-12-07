@@ -196,6 +196,7 @@ void AuthenticatedRegistrar::setAuthzServer(const std::string &authzServer) {
 }
 
 bool AuthenticatedRegistrar::onRequest(const belle_sip_request_event_t *event) {
+	numberOfRequests++;
 	belle_sip_request_t *req = belle_sip_request_event_get_request(event);
 	char *tmp = belle_sip_uri_to_string(belle_sip_request_get_uri(req));
 	bool isUa = string(belle_sip_request_get_method(req)) == "REGISTER" ? true : false;
