@@ -34,8 +34,6 @@ static const int flowControlThresholdMs = 40;
 
 static const int maxRetriesWhenPlayerStreamFails = 2;
 
-static void aaudio_player_callback_error(AAudioStream *stream, void *userData, aaudio_result_t error);
-
 static std::string aaudio_content_type_to_string(aaudio_content_type_t contentType) {
 	switch (contentType) {
 		case AAUDIO_CONTENT_TYPE_SPEECH:
@@ -175,6 +173,8 @@ struct AAudioOutputContext {
 	int restartAttemptsCount = 0;
 };
 
+static bool_t aaudio_player_restart(AAudioOutputContext *octx);
+
 static void android_snd_write_init(MSFilter *obj){
 	AAudioOutputContext *octx = new AAudioOutputContext(obj);
 	obj->data = octx;
@@ -226,6 +226,20 @@ static int android_snd_write_get_nchannels(MSFilter *obj, void *data) {
 	AAudioOutputContext *octx = static_cast<AAudioOutputContext*>(obj->data);
 	*n = octx->aaudio_context->nchannels;
 	return 0;
+}
+
+static void aaudio_player_callback_error(AAudioStream *stream, void *userData, aaudio_result_t result) {
+	ms_error("[AAudio Player] aaudio_player_callback_error has result: %s (%i)", AAudio_convertResultToText(result), result);
+
+	AAudioOutputContext *octx = (AAudioOutputContext*)userData;
+	if (octx) {
+		ms_mutex_lock(&octx->stream_mutex);
+		ms_warning("[AAudio Player] Callback error triggered, scheduling stream restart");
+		octx->restartAttemptsCount = 0;
+		ms_worker_thread_add_task(octx->process_thread, (MSTaskFunc)aaudio_player_restart, octx);
+		octx->restartScheduled = true;
+		ms_mutex_unlock(&octx->stream_mutex);
+	}
 }
 
 static aaudio_data_callback_result_t aaudio_player_callback(AAudioStream *stream, void *userData, void *audioData, int32_t numFrames) {
@@ -451,10 +465,6 @@ static bool_t aaudio_player_restart(AAudioOutputContext *octx) {
 	return TRUE;
 }
 
-static void aaudio_player_callback_error(AAudioStream *stream, void *userData, aaudio_result_t result) {
-	ms_error("[AAudio Player] aaudio_player_callback_error has result: %s (%i)", AAudio_convertResultToText(result), result);
-}
-
 static void anroid_snd_write_require_volume_hack_depending_on_stream(AAudioOutputContext *octx) {
 	std::string streamName = "STREAM_VOICE_CALL";
 	int stream = 0; // https://developer.android.com/reference/android/media/AudioManager#STREAM_VOICE_CALL
@@ -509,6 +519,10 @@ static void android_snd_write_process(MSFilter *obj) {
 	ms_mutex_lock(&octx->stream_mutex);
 	if (octx->stream) {
 		aaudio_stream_state_t streamState = AAudioStream_getState(octx->stream);
+		if (streamState != AAUDIO_STREAM_STATE_STARTED) {
+			ms_warning("[AAudio Player] Player stream state is [%s]", AAudio_convertStreamStateToText(streamState));
+		}
+
 		if (streamState == AAUDIO_STREAM_STATE_DISCONNECTED) {
 			if (!octx->restartScheduled) {
 				ms_warning("[AAudio Player] Player stream has disconnected, restarting it");
