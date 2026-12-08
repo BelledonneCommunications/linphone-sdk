@@ -1104,7 +1104,7 @@ bctbx_ssl_set_hs_own_cert(bctbx_ssl_context_t *ssl_ctx, bctbx_x509_certificate_t
 	X509 *certificate = sk_X509_value((STACK_OF(X509) *)cert, 0);
 	return SSL_use_certificate(ssl_ctx->ssl, certificate) && SSL_use_PrivateKey(ssl_ctx->ssl, key->evp_pkey)
 	           ? 0
-	           : ERR_get_error();
+			   : ERR_get_error();
 }
 
 static int bctbx_ssl_send_callback(BIO *bio, const char *buffer, int buffer_length) {
@@ -1179,10 +1179,10 @@ void bctbx_ssl_set_io_callbacks(
     bctbx_ssl_context_t *ssl_ctx,
     void *callback_data,
     int (*callback_send_function)(void *, const unsigned char *, size_t), /* callbacks args are: callback data, data
-                                                                             buffer to be send, size of data buffer */
+	                                                                         buffer to be send, size of data buffer */
     int (*callback_recv_function)(void *,
-                                  unsigned char *,
-                                  size_t)) { /* args: callback data, data buffer to be read, size of data buffer */
+	                              unsigned char *,
+	                              size_t)) { /* args: callback data, data buffer to be read, size of data buffer */
 
 	if (ssl_ctx == NULL) {
 		return;
@@ -1574,24 +1574,33 @@ const char *sslVerifyModeToString(int mode) {
 			return "";
 	}
 }
+static void openssl_set_authmode(SSL_CTX *ctx, int mode) {
+	/* remap input arguments */
+	int openssl_mode = getSslVerifyMode(mode);
+	switch (mode) {
+		case BCTBX_SSL_VERIFY_OPTIONAL:
+			SSL_CTX_set_verify(ctx, openssl_mode, skip_certificate_verification);
+			break;
+		case BCTBX_SSL_VERIFY_NONE:
+			SSL_CTX_set_verify(ctx, openssl_mode, NULL);
+			break;
+		case BCTBX_SSL_VERIFY_REQUIRED:
+		default:
+			SSL_CTX_set_verify(ctx, openssl_mode, openssl_verify_callback);
+	}
+}
 
 int32_t bctbx_ssl_config_set_authmode(bctbx_ssl_config_t *ssl_config, int authmode) {
 	if (ssl_config == NULL) {
 		return BCTBX_ERROR_INVALID_SSL_CONFIG;
 	}
-	/* remap input arguments */
-	int mode = getSslVerifyMode(authmode);
-	if (mode < 0) {
-		return mode;
+	/* check input arguments */
+	if (getSslVerifyMode(authmode) < 0) {
+		return BCTBX_ERROR_INVALID_SSL_AUTHMODE;
 	}
 
-	ssl_config->ssl_verification_mode = mode;
-
-	if (authmode == BCTBX_SSL_VERIFY_OPTIONAL) {
-		SSL_CTX_set_verify(ssl_config->ssl_ctx, mode, skip_certificate_verification);
-	} else {
-		SSL_CTX_set_verify(ssl_config->ssl_ctx, mode, openssl_verify_callback);
-	}
+	ssl_config->ssl_verification_mode = authmode;
+	openssl_set_authmode(ssl_config->ssl_ctx, authmode);
 
 	return 0;
 }
@@ -1611,8 +1620,7 @@ int32_t bctbx_ssl_config_set_callback_verify(
 	}
 
 	// Cannot be  supported as is because of lack of support from openssl to pass data to the verification callback
-	SSL_CTX_set_verify(ssl_config->ssl_ctx, ssl_config->ssl_verification_mode, openssl_verify_callback);
-
+	openssl_set_authmode(ssl_config->ssl_ctx, ssl_config->ssl_verification_mode);
 	return 0;
 }
 
@@ -1683,7 +1691,7 @@ int32_t bctbx_ssl_config_set_own_cert(bctbx_ssl_config_t *ssl_config,
 	return SSL_CTX_use_certificate(ssl_config->ssl_ctx, certificate) &&
 	               SSL_CTX_use_PrivateKey(ssl_config->ssl_ctx, key->evp_pkey)
 	           ? 0
-	           : ERR_get_error();
+			   : ERR_get_error();
 }
 
 int32_t bctbx_ssl_config_set_groups(bctbx_ssl_config_t *ssl_config, const bctbx_list_t *groups) {
@@ -1885,7 +1893,7 @@ int32_t bctbx_aes_gcm_encrypt_and_tag(const uint8_t *key,
 	/* Influenced by https://wiki.openssl.org/index.php/EVP_Authenticated_Encryption_and_Decryption */
 	bctbx_aes_gcm_context_t *ctx =
 	    bctbx_aes_gcm_context_new(key, keyLength, authenticatedData, authenticatedDataLength, initializationVector,
-	                              initializationVectorLength, BCTBX_GCM_ENCRYPT);
+		                          initializationVectorLength, BCTBX_GCM_ENCRYPT);
 	if (ctx == NULL) return BCTBX_ERROR_INVALID_INPUT_DATA;
 
 	int ret = bctbx_aes_gcm_process_chunk(ctx, plainText, plainTextLength, output);
@@ -1912,7 +1920,7 @@ int32_t bctbx_aes_gcm_decrypt_and_auth(const uint8_t *key,
 
 	bctbx_aes_gcm_context_t *ctx =
 	    bctbx_aes_gcm_context_new(key, keyLength, authenticatedData, authenticatedDataLength, initializationVector,
-	                              initializationVectorLength, BCTBX_GCM_DECRYPT);
+		                          initializationVectorLength, BCTBX_GCM_DECRYPT);
 	if (ctx == NULL) {
 		return BCTBX_ERROR_INVALID_INPUT_DATA;
 	}
