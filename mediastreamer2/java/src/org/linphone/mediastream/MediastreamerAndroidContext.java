@@ -31,6 +31,8 @@ import android.media.AudioDeviceInfo;
 import android.media.MediaCodecList;
 import android.media.MediaCodecInfo;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 
 public class MediastreamerAndroidContext {
@@ -41,6 +43,10 @@ public class MediastreamerAndroidContext {
 	private static int mDeviceFavoriteBufferSize = 256;
 	private static boolean mDisableAudioRouteChanges = false;
 	private static boolean mDisableVolumeWorkaround = false;
+
+	private static final long BLUETOOTH_SCO_STOP_GRACE_MS = 500;
+	private static final Handler mScoHandler = new Handler(Looper.getMainLooper());
+	private static Runnable mPendingScoStop = null;
 
 	private MediastreamerAndroidContext() {
 	}
@@ -202,7 +208,7 @@ public class MediastreamerAndroidContext {
 	public synchronized static void enableSpeaker() { 
 		AudioManager audioManager = (AudioManager)getContext().getSystemService(Context.AUDIO_SERVICE);
 		if (audioManager.isBluetoothScoOn()) {
-			stopBluetooth();
+			stopBluetoothNow();
 		}
 
 		Log.i("[Audio Manager] Turning on speakerphone");
@@ -212,7 +218,7 @@ public class MediastreamerAndroidContext {
 	public synchronized static void enableEarpiece() {
 		AudioManager audioManager = (AudioManager)getContext().getSystemService(Context.AUDIO_SERVICE);
 		if (audioManager.isBluetoothScoOn()) {
-			stopBluetooth();
+			stopBluetoothNow();
 		}
 
 		Log.i("[Audio Manager] Turning off speakerphone");
@@ -220,6 +226,11 @@ public class MediastreamerAndroidContext {
 	}
 
 	public synchronized static void startBluetooth() {
+		if (mPendingScoStop != null) {
+			mScoHandler.removeCallbacks(mPendingScoStop);
+			mPendingScoStop = null;
+			Log.i("[Audio Manager] Bluetooth SCO stop was pending, keeping SCO up instead");
+		}
 		AudioManager audioManager = (AudioManager)getContext().getSystemService(Context.AUDIO_SERVICE);
 		if (audioManager.isBluetoothScoOn()) {
 			Log.i("[Audio Manager] Bluetooth SCO is already started");
@@ -230,7 +241,33 @@ public class MediastreamerAndroidContext {
 		}
 	}
 
+	// Filters stop SCO in postprocess and restart it in the next preprocess; a conference merge rebuilds the graph
+	// several times in a row, and each stop would switch communication audio off Bluetooth until the next start
 	public synchronized static void stopBluetooth() {
+		if (mPendingScoStop != null) {
+			return;
+		}
+		Log.i("[Audio Manager] Bluetooth SCO stop requested, deferring it by " + BLUETOOTH_SCO_STOP_GRACE_MS + " ms");
+		mPendingScoStop = new Runnable() {
+			@Override
+			public void run() {
+				synchronized (MediastreamerAndroidContext.class) {
+					// A start may have cancelled this stop after the looper dequeued it
+					if (mPendingScoStop != this) {
+						return;
+					}
+					stopBluetoothNow();
+				}
+			}
+		};
+		mScoHandler.postDelayed(mPendingScoStop, BLUETOOTH_SCO_STOP_GRACE_MS);
+	}
+
+	private static void stopBluetoothNow() {
+		if (mPendingScoStop != null) {
+			mScoHandler.removeCallbacks(mPendingScoStop);
+			mPendingScoStop = null;
+		}
 		AudioManager audioManager = (AudioManager)getContext().getSystemService(Context.AUDIO_SERVICE);
 		if (!audioManager.isBluetoothScoOn()) {
 			Log.i("[Audio Manager] Bluetooth SCO is not started");
