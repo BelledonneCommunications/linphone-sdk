@@ -101,6 +101,7 @@ The <i>sip</i> section represents a general configuration for SIP signaling feat
 		<tr><td>use_no_initial_route</td><td>integer</td><td>0 or 1</td><td>0</td><td>Use no initial route header</td></tr>
 		<tr><td>use_rport</td><td>integer</td><td>0 or 1</td><td>1</td><td>Use rport parameter in via</td></tr>
 		<tr><td>vfu_with_info</td><td>integer</td><td>0 or 1</td><td>1</td><td>Enable VFU request using SIP INFO</td></tr>
+		<tr><td>wait_paused_state_for_new_call</td><td>integer</td><td>0 or 1</td><td>0</td><td>Workaround for SIP servers enforcing a "one active call at a time" policy for clients. When set to 1, defer accepting an incoming call or starting a new outgoing call until the current call (being paused) has reached the Paused state, instead of proceeding while it is still in the Pausing state.</td></tr>
 	</table>
 </details>
 \endif
