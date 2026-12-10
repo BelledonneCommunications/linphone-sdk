@@ -79,10 +79,16 @@ public:
 	static void naluStreamToNalus(const std::vector<uint8_t> &byteStream, MSQueue *out);
 	static void naluStreamToNalus(const uint8_t *byteStream, size_t size, MSQueue *out);
 
+	/*
+	 * Split an Annex-B byte stream into individual NAL units.
+	 * removePreventionBytes defaults to false because removing emulation prevention bytes (0x03)
+	 * is unnecessary (and breaks ISO/IEC 14496-10 / RFC 6184 compliance): NAL units always carry
+	 * EBSP payloads both in Annex-B and in RTP/AVCC.
+	 */
 	static void
-	byteStreamToNalus(const std::vector<uint8_t> &byteStream, MSQueue *out, bool removePreventionBytes = true);
+	byteStreamToNalus(const std::vector<uint8_t> &byteStream, MSQueue *out, bool removePreventionBytes = false);
 	static void
-	byteStreamToNalus(const uint8_t *byteStream, size_t size, MSQueue *out, bool removePreventionBytes = true);
+	byteStreamToNalus(const uint8_t *byteStream, size_t size, MSQueue *out, bool removePreventionBytes = false);
 
 	/* Convert nalus to byte stream. If byteStream buffer is not large enough std::invalid_argument is thrown.*/
 	static size_t nalusToByteStream(MSQueue *nalus, uint8_t *byteStream, size_t size);
