@@ -100,7 +100,8 @@ create_message_from_sintel_trailer_legacy(LinphoneChatRoom *chat_room, const cha
 LinphoneChatMessage *_create_message_from_sintel_trailer(LinphoneChatRoom *chat_room,
                                                          bool_t use_alt_file_transfer_progress_indication_cb,
                                                          const char *filepath,
-                                                         char *filename) {
+                                                         char *filename,
+                                                         bool_t set_file_size) {
 	FILE *file_to_send = NULL;
 	LinphoneChatMessageCbs *cbs;
 	LinphoneContent *content;
@@ -116,7 +117,9 @@ LinphoneChatMessage *_create_message_from_sintel_trailer(LinphoneChatRoom *chat_
 	belle_sip_object_set_name(BELLE_SIP_OBJECT(content), "sintel trailer content");
 	linphone_content_set_type(content, "video");
 	linphone_content_set_subtype(content, "mkv");
-	linphone_content_set_size(content, file_size); /*total size to be transferred*/
+	if (set_file_size) {
+		linphone_content_set_size(content, file_size); /*total size to be transferred*/
+	}
 	linphone_content_set_name(content, filename);
 	linphone_content_set_user_data(content, file_to_send);
 
@@ -145,13 +148,15 @@ LinphoneChatMessage *_create_message_from_sintel_trailer(LinphoneChatRoom *chat_
 LinphoneChatMessage *create_message_from_sintel_trailer(LinphoneChatRoom *chat_room) {
 	char *filename = random_filename("sintel_trailer_opus_h264", "mkv");
 	LinphoneChatMessage *msg =
-	    _create_message_from_sintel_trailer(chat_room, FALSE, "sounds/sintel_trailer_opus_h264.mkv", filename);
+	    _create_message_from_sintel_trailer(chat_room, FALSE, "sounds/sintel_trailer_opus_h264.mkv", filename, TRUE);
 	bctbx_free(filename);
 	return msg;
 }
 
-LinphoneChatMessage *
-create_file_transfer_message_from_file(LinphoneChatRoom *chat_room, const char *filepath, char *filename) {
+LinphoneChatMessage *create_file_transfer_message_from_file(LinphoneChatRoom *chat_room,
+                                                            const char *filepath,
+                                                            char *filename,
+                                                            bool_t set_file_size) {
 	FILE *file_to_send = NULL;
 	LinphoneChatMessageCbs *cbs;
 	LinphoneContent *content;
@@ -169,7 +174,9 @@ create_file_transfer_message_from_file(LinphoneChatRoom *chat_room, const char *
 	linphone_content_set_subtype(content, "mkv");
 	linphone_content_set_name(content, filename);
 	linphone_content_set_file_path(content, send_filepath);
-	linphone_content_set_size(content, file_size); /*total size to be transferred*/
+	if (set_file_size) {
+		linphone_content_set_size(content, file_size); /*total size to be transferred*/
+	}
 
 	msg = linphone_chat_room_create_file_transfer_message(chat_room, content);
 	cbs = linphone_factory_create_chat_message_cbs(linphone_factory_get());
@@ -187,7 +194,7 @@ create_file_transfer_message_from_file(LinphoneChatRoom *chat_room, const char *
 LinphoneChatMessage *create_file_transfer_message_from_sintel_trailer(LinphoneChatRoom *chat_room) {
 	char *filename = random_filename("sintel_trailer_opus_h264", "mkv");
 	LinphoneChatMessage *msg =
-	    create_file_transfer_message_from_file(chat_room, "sounds/sintel_trailer_opus_h264.mkv", filename);
+	    create_file_transfer_message_from_file(chat_room, "sounds/sintel_trailer_opus_h264.mkv", filename, TRUE);
 	bctbx_free(filename);
 	return msg;
 }
@@ -898,7 +905,7 @@ static void text_forward_transfer_message_not_downloaded(void) {
 
 	const char *send_filename = "sounds/sintel_trailer_opus_h264.mkv";
 	char *filename = random_filename("sintel_trailer_opus_h264", "mkv");
-	LinphoneChatMessage *msg = msg = create_file_transfer_message_from_file(room, send_filename, filename);
+	LinphoneChatMessage *msg = msg = create_file_transfer_message_from_file(room, send_filename, filename, TRUE);
 	bctbx_free(filename);
 	linphone_chat_message_send(msg);
 
@@ -1748,7 +1755,8 @@ void transfer_message_base4(LinphoneCoreManager *marie,
                             bool_t expect_auth_failure_up,
                             bool_t expect_auth_failure_down,
                             const char *file1_path,
-                            char *expected_filename) {
+                            char *expected_filename,
+                            bool_t set_uploaded_file_size) {
 	if (!linphone_factory_is_database_storage_available(linphone_factory_get())) {
 		ms_warning("Test skipped, database storage is not available");
 		return;
@@ -1780,12 +1788,13 @@ void transfer_message_base4(LinphoneCoreManager *marie,
 
 	/* create a file transfer msg */
 	if (use_file_body_handler_in_upload) {
-		msg = create_file_transfer_message_from_file(chat_room, file1_path, expected_filename);
+		msg = create_file_transfer_message_from_file(chat_room, file1_path, expected_filename, set_uploaded_file_size);
 	} else {
 		if (legacy) {
 			msg = create_message_from_sintel_trailer_legacy(chat_room, file1_path, expected_filename);
 		} else {
-			msg = _create_message_from_sintel_trailer(chat_room, FALSE, file1_path, expected_filename);
+			msg = _create_message_from_sintel_trailer(chat_room, FALSE, file1_path, expected_filename,
+			                                          set_uploaded_file_size);
 		}
 	}
 	const bctbx_list_t *contents = linphone_chat_message_get_contents(msg);
@@ -1794,7 +1803,11 @@ void transfer_message_base4(LinphoneCoreManager *marie,
 	LinphoneContent *content = (LinphoneContent *)bctbx_list_get_data(contents);
 	BC_ASSERT_PTR_NOT_NULL(content);
 	file_transfer_size = (int)linphone_content_get_file_size(content);
-	BC_ASSERT_NOT_EQUAL(0, file_transfer_size, int, "%d");
+	if (set_uploaded_file_size) {
+		BC_ASSERT_NOT_EQUAL(0, file_transfer_size, int, "%d");
+	} else {
+		BC_ASSERT_EQUAL(0, file_transfer_size, int, "%d");
+	}
 	BC_ASSERT_PTR_NULL(linphone_content_get_related_chat_message_id(content));
 
 	if (two_files) {
@@ -1949,6 +1962,9 @@ void transfer_message_base4(LinphoneCoreManager *marie,
 				const bctbx_list_t *contents = linphone_chat_message_get_contents(recv_msg);
 				size_t nb_of_contents = bctbx_list_size(contents);
 				BC_ASSERT_EQUAL(nb_of_contents, two_files ? 2 : 1, size_t, "%zu");
+				LinphoneContent *first_content = (LinphoneContent *)bctbx_list_get_data(contents);
+				int received_file_transfer_size = (int)linphone_content_get_file_size(first_content);
+				BC_ASSERT_NOT_EQUAL(0, received_file_transfer_size, int, "%d");
 
 				LinphoneChatMessageCbs *cbs = linphone_chat_message_get_callbacks(recv_msg);
 				linphone_chat_message_cbs_set_msg_state_changed(cbs, liblinphone_tester_chat_message_msg_state_changed);
@@ -2140,7 +2156,7 @@ void transfer_message_base3(LinphoneCoreManager *marie,
 	transfer_message_base4(marie, pauline, upload_error, download_error, use_file_body_handler_in_upload,
 	                       use_file_body_handler_in_download, download_from_history, auto_download, two_files, legacy,
 	                       url, expect_auth_failure_up, expect_auth_failure_down, "sounds/special-&_characters.wav",
-	                       random_filename("special-&_characters", "wav"));
+	                       random_filename("special-&_characters", "wav"), TRUE);
 }
 
 static void transfer_message_tls_client_auth(void) {
@@ -2277,7 +2293,8 @@ static void transfer_message_small_files_pass(void) {
 
 		transfer_message_base4(marie, pauline, FALSE, FALSE, TRUE, FALSE, FALSE, -1, FALSE, FALSE,
 		                       file_transfer_url_small_files, FALSE, FALSE, "sounds/ahbahouaismaisbon.wav",
-		                       random_filename("ahbahouaismaisbon", "wav")); // small file transfer, it should work
+		                       random_filename("ahbahouaismaisbon", "wav"),
+		                       TRUE); // small file transfer, it should work
 
 		// Give some time for IMDN's 200 OK to be received so it doesn't leak
 		wait_for_until(pauline->lc, marie->lc, NULL, 0, 1000);
@@ -2297,10 +2314,10 @@ static void transfer_message_small_files_fail(void) {
 		linphone_im_notif_policy_enable_all(linphone_core_get_im_notif_policy(marie->lc));
 		linphone_im_notif_policy_enable_all(linphone_core_get_im_notif_policy(pauline->lc));
 
-		transfer_message_base4(
-		    marie, pauline, FALSE, FALSE, TRUE, FALSE, FALSE, -1, FALSE, FALSE, file_transfer_url_small_files, TRUE,
-		    FALSE, "sounds/sintel_trailer_opus_h264.mkv",
-		    random_filename("sintel_trailer_opus_h264", "mkv")); // large file transfer, the upload should fail
+		transfer_message_base4(marie, pauline, FALSE, FALSE, TRUE, FALSE, FALSE, -1, FALSE, FALSE,
+		                       file_transfer_url_small_files, TRUE, FALSE, "sounds/sintel_trailer_opus_h264.mkv",
+		                       random_filename("sintel_trailer_opus_h264", "mkv"),
+		                       TRUE); // large file transfer, the upload should fail
 
 		// Give some time for IMDN's 200 OK to be received so it doesn't leak
 		wait_for_until(pauline->lc, marie->lc, NULL, 0, 1000);
@@ -2529,7 +2546,7 @@ static void transfer_message_auto_download_failure(void) {
 	BC_ASSERT_PTR_NOT_NULL(chat_room);
 
 	/* create a file transfer msg */
-	sent_msg = create_file_transfer_message_from_file(chat_room, filepath, filename);
+	sent_msg = create_file_transfer_message_from_file(chat_room, filepath, filename, TRUE);
 	ms_free(filename);
 	LinphoneChatMessageCbs *cbs = linphone_factory_create_chat_message_cbs(linphone_factory_get());
 	linphone_chat_message_cbs_set_msg_state_changed(cbs, liblinphone_tester_chat_message_msg_state_changed);
@@ -2583,7 +2600,7 @@ static void transfer_message_auto_download_existing_file(void) {
 	chat_room = linphone_core_get_chat_room(pauline->lc, marie->identity);
 
 	/* create a file transfer msg */
-	msg = create_file_transfer_message_from_file(chat_room, filepath, filename);
+	msg = create_file_transfer_message_from_file(chat_room, filepath, filename, TRUE);
 	linphone_chat_message_send(msg);
 
 	BC_ASSERT_TRUE(
@@ -2609,7 +2626,7 @@ static void transfer_message_auto_download_existing_file(void) {
 	BC_ASSERT_PTR_NOT_NULL(first_received_filename);
 
 	linphone_chat_message_unref(msg);
-	msg = create_file_transfer_message_from_file(chat_room, filepath, filename);
+	msg = create_file_transfer_message_from_file(chat_room, filepath, filename, TRUE);
 	linphone_chat_message_send(msg);
 
 	BC_ASSERT_TRUE(
@@ -2669,11 +2686,11 @@ static void transfer_message_auto_download_two_files_same_name_same_time(void) {
 	linphone_core_set_network_reachable_internal(marie->lc, FALSE);
 
 	/* create a file transfer msg */
-	msg = create_file_transfer_message_from_file(pauline_chat_room, filepath, filename);
+	msg = create_file_transfer_message_from_file(pauline_chat_room, filepath, filename, TRUE);
 	linphone_chat_message_send(msg);
 
 	/* create a second file transfer msg */
-	msg2 = create_file_transfer_message_from_file(pauline_chat_room, filepath, filename);
+	msg2 = create_file_transfer_message_from_file(pauline_chat_room, filepath, filename, TRUE);
 	linphone_chat_message_send(msg2);
 
 	/* wait for both messages to be sent */
@@ -2998,8 +3015,10 @@ static void file_transfer_2_messages_simultaneously(void) {
 		/* create a chatroom on pauline's side */
 		pauline_room = linphone_core_get_chat_room(pauline->lc, marie->identity);
 		char *filename = random_filename("sintel_trailer_opus_h264", "mkv");
-		msg = _create_message_from_sintel_trailer(pauline_room, FALSE, "sounds/sintel_trailer_opus_h264.mkv", filename);
-		msg2 = _create_message_from_sintel_trailer(pauline_room, TRUE, "sounds/sintel_trailer_opus_h264.mkv", filename);
+		msg = _create_message_from_sintel_trailer(pauline_room, FALSE, "sounds/sintel_trailer_opus_h264.mkv", filename,
+		                                          TRUE);
+		msg2 = _create_message_from_sintel_trailer(pauline_room, TRUE, "sounds/sintel_trailer_opus_h264.mkv", filename,
+		                                           TRUE);
 
 		// Check that Marie has no active chat rooms with Pauline.
 		// This assert might fail if a previous test didn't clean all its contexts or wait for a message to be sent
@@ -5405,6 +5424,28 @@ static void basic_message_with_wrong_to_domain(void) {
 	linphone_core_manager_destroy(laure);
 }
 
+static void transfer_message_file_body_handler_without_setting_file_size(void) {
+	if (transport_supported(LinphoneTransportTls)) {
+		LinphoneCoreManager *marie = linphone_core_manager_new("marie_rc");
+		LinphoneCoreManager *pauline = linphone_core_manager_new("pauline_tcp_rc");
+
+		// enable imdn (otherwise transfer_message_base3 is unhappy)
+		linphone_config_set_int(linphone_core_get_config(pauline->lc), "sip", "deliver_imdn", 1);
+		linphone_config_set_int(linphone_core_get_config(marie->lc), "sip", "deliver_imdn", 1);
+		linphone_im_notif_policy_enable_all(linphone_core_get_im_notif_policy(marie->lc));
+		linphone_im_notif_policy_enable_all(linphone_core_get_im_notif_policy(pauline->lc));
+
+		transfer_message_base4(marie, pauline, FALSE, FALSE, TRUE, FALSE, FALSE, -1, FALSE, FALSE,
+		                       file_transfer_url_small_files, FALSE, FALSE, "sounds/ahbahouaismaisbon.wav",
+		                       random_filename("ahbahouaismaisbon", "wav"), FALSE);
+
+		// Give some time for IMDN's 200 OK to be received so it doesn't leak
+		wait_for_until(pauline->lc, marie->lc, NULL, 0, 1000);
+		linphone_core_manager_destroy(pauline);
+		linphone_core_manager_destroy(marie);
+	}
+}
+
 static test_t message_tests[] = {
     TEST_NO_TAG("File transfer content", file_transfer_content),
     TEST_NO_TAG("Message with 2 attachments", message_with_two_attachments),
@@ -5512,6 +5553,9 @@ static test_t message_tests[] = {
     TEST_ONE_TAG("Transfer message - file size limited pass", transfer_message_small_files_pass, "Transfer"),
     TEST_ONE_TAG("Transfer message - file size limited fail", transfer_message_small_files_fail, "Transfer"),
     TEST_ONE_TAG("Transfer message auto resent after failure", transfer_message_auto_resent_after_failure, "Transfer"),
+    TEST_ONE_TAG("Transfer message using file body handler without setting uploaded file size in content",
+	             transfer_message_file_body_handler_without_setting_file_size,
+	             "Transfer"),
     TEST_NO_TAG("Aggregated messages", received_messages_with_aggregation_enabled),
     TEST_NO_TAG("Text message denied", text_message_denied),
     TEST_NO_TAG("Message with wrong domain in TO header", basic_message_with_wrong_to_domain),
