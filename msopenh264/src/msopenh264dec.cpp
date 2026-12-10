@@ -241,93 +241,67 @@ const MSFmtDescriptor *MSOpenH264Decoder::getOutFmt() const {
 }
 
 int MSOpenH264Decoder::nalusToFrame(MSQueue *nalus) {
-	mblk_t *im;
-	uint8_t *dst = mBitstream;
-	uint8_t *end = mBitstream + mBitstreamSize;
-	bool startPicture = true;
+  mblk_t *im;
+  uint8_t *dst = mBitstream;
+  uint8_t *end = mBitstream + mBitstreamSize;
+  bool startPicture = true;
 
-	while ((im = ms_queue_get(nalus)) != NULL) {
-		uint8_t *src = im->b_rptr;
-		int nalLen = im->b_wptr - src;
-		if (nalLen == 0) {
-			freemsg(im);
-			continue;
-		}
-		// Already have a NAL: Annex-B/EBSP. No need to convert.
-		if ((nalLen >= 4 && src[0] == 0 && src[1] == 0 && src[2] == 0 && src[3] == 1)
-			|| nalLen >= 3 && src[0] == 0 && src[1] == 0 && src[2] == 1
-		) {
-			if ((dst + nalLen ) > end) {
-				int pos = dst - mBitstream;
-				enlargeBitstream(mBitstreamSize + nalLen );
-				dst = mBitstream + pos;
-				end = mBitstream + mBitstreamSize;
-			}
+  while ((im = ms_queue_get(nalus)) != NULL) {
+    uint8_t *src = im->b_rptr;
+    int nalLen = im->b_wptr - src;
+    if (nalLen == 0) {
+      freemsg(im);
+      continue;
+    }
+    // NAL units unpacked from RTP never carry an Annex-B start code (RFC 6184
+    // §5.1): always prepend one. The legacy workaround that copied verbatim the
+    // NALs already containing a start code (added in 2011 for non-compliant
+    // hardware) has been removed.
+    uint8_t naluType = *src & 0x1f;
 #if MSOPENH264_DEBUG
-			ms_warning("OpenH264 decoder: RTP H264 encoder");
+    if ((naluType != 1) && (naluType != 7) && (naluType != 8)) {
+      ms_message("OpenH264 decoder: naluType=%d", naluType);
+    }
+    if (naluType == 7) {
+      ms_message("OpenH264 decoder: Got SPS");
+    }
+    if (naluType == 8) {
+      ms_message("OpenH264 decoder: Got PPS");
+    }
 #endif
-			memcpy(dst, src, nalLen);
-			dst += nalLen;
-		} else {
-			uint8_t naluType = *src & 0x1f;
-#if MSOPENH264_DEBUG
-			if ((naluType != 1) && (naluType != 7) && (naluType != 8)) {
-				ms_message("OpenH264 decoder: naluType=%d", naluType);
-			}
-			if (naluType == 7) {
-				ms_message("OpenH264 decoder: Got SPS");
-			}
-			if (naluType == 8) {
-				ms_message("OpenH264 decoder: Got PPS");
-			}
-#endif
-			// Without NAL, we have RBSP : add a start code and escape.
-			// Destination size need enough space : Each pair of 00 can lead to add another byte for escaping
-			size_t maxNewSize = nalLen + nalLen / 2 + 4;//  CurrentSize + Escaping + StartCode
+    // Per ISO/IEC 14496-10 (ITU-T H.264) §7.3.1/§7.4.1 and RFC 6184 §1.1/§5.1,
+    // NAL units carried over RTP are already in EBSP format (emulation
+    // prevention 0x03 bytes are already present). Converting to Annex-B only
+    // requires prepending the start code prefix; OpenH264 removes 0x03 bytes
+    // internally.
+    size_t maxNewSize = nalLen + 4; // Start code (3 or 4 bytes) + NAL unit
 
-			if ((dst + maxNewSize ) > end) {
-				int pos = dst - mBitstream;
-				enlargeBitstream(mBitstreamSize + maxNewSize );
-				dst = mBitstream + pos;
-				end = mBitstream + mBitstreamSize;
-			}
+    if ((dst + maxNewSize) > end) {
+      int pos = dst - mBitstream;
+      enlargeBitstream(mBitstreamSize + maxNewSize);
+      dst = mBitstream + pos;
+      end = mBitstream + mBitstreamSize;
+    }
 
-			if (startPicture || (naluType == 6)              // SEI
-					|| (naluType == 7)                           // SPS
-					|| (naluType == 8)                           // PPS
-					|| ((naluType >= 14) && (naluType <= 18))) { // Reserved
-				*dst++ = 0;// 4 bytes
-				startPicture = false;
-			}
+    if (startPicture || (naluType == 6)              // SEI
+        || (naluType == 7)                           // SPS
+        || (naluType == 8)                           // PPS
+        || ((naluType >= 14) && (naluType <= 18))) { // Reserved
+      *dst++ = 0;                                    // 4-byte start code
+      startPicture = false;
+    }
 
-			// Annex-B start code.
-			*dst++ = 0x00;
-			*dst++ = 0x00;
-			*dst++ = 0x01;
-			// NAL header. Do not encode it.
-			*dst++ = *src++;
+    // Annex-B start code.
+    *dst++ = 0x00;
+    *dst++ = 0x00;
+    *dst++ = 0x01;
 
-			// RBSP -> EBSP = Insert 03 for escaping if a pair of 0 and a value lesser than 3
-			int zeroCount = 0;
-			while (src < im->b_wptr) {
-				uint8_t value = *src++;
-				if (zeroCount == 2 && value <= 3) {
-					*dst++ = 3;
-					zeroCount = 0;
-				}
-				*dst++ = value;
-				if (value == 0)
-					++zeroCount;
-				else
-					zeroCount = 0;
-			}
-
-		}
-		freemsg(im);
-	}
-	return dst - mBitstream;
+    memcpy(dst, src, nalLen);
+    dst += nalLen;
+    freemsg(im);
+  }
+  return dst - mBitstream;
 }
-
 
 void MSOpenH264Decoder::enlargeBitstream(int newSize) {
   mBitstreamSize = newSize;

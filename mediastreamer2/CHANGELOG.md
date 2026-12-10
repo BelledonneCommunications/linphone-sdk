@@ -13,7 +13,10 @@ It has been updated until the 5.5 SDK release. Please refer to the changelog at 
 
 ### Fixed
 - H264: drop malformed FU-A RTP packets smaller than 2 bytes (missing FU header) to avoid heap corruption in msgpullup (Mantis 15030).
+- H264 (msopenh264 / H26xUtils): fix double-escaping of NAL emulation prevention bytes (0x03) in MSOpenH264Decoder::nalusToFrame() and stop stripping/re-inserting prevention bytes in H26xUtils.
 - improve Baudot detector robustness by widening carrier and preamble tolerances, and preserving current character on transient silence.
+- Audio conference: fix ticker offset compensation in MSRtpSend and add compensation in MSRtpRecv when merging calls into a conference.
+- Android: the Bluetooth SCO stop requested by the AAudio sound card (or Oboe on AAudio) is deferred by 500 ms
 
 ## [5.5.30] 2026-10-05
 
