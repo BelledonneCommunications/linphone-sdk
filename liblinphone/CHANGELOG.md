@@ -9,11 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 This changelog file was started on October 2019. Previous changes were more or less tracked in the *NEWS* file.
 It has been updated until the 5.5 SDK release. Please refer to the changelog at root of the linphone-sdk project for changes from the 5.6 SDK release onwards.
 
-## [Latest]
+
+## [5.5.48] - 2026-12-11
 
 ### Added
 - API to get authenticated method with `linphone_auth_info_get_requested_method`
-- Reworked how Android trigger core.reloadSoundDevices() method in the Platform Helper
+
+### Changed
+- MagicSearch: improve UTF-8 contact matching and alphabetical sorting with locale-independent case folding, accent/diacritic normalization (Latin-1 Supplement, Latin Extended-A, ligatures, NFD combining marks), and Cyrillic support (including `Ё`/`ё` to `е`).
+- Use of ldaps now permitted (was previously connecting without TLS). Ldap with STARTTLS remains unchanged.
+
+### Fixed
+- TLS Handshake failure caused by MBEDTLS_DEBUG_C conditional code when connecting to Active Directory.
+- Fix bug where authentication failed when receiving a call that has put the contact address in the "To" header, rather than the expected identity address.
+- Workaround for SIP servers enforcing a "one active call at time" policy for client. When [sip]/wait_paused_state_for_new_call property is set to 1, liblinphone waits for
+  Paused state to be reached before engaging a new call (Pausing state otherwise)
 
 ### Changed
 - Use of ldaps now permitted (was previously connecting without TLS). Ldap with STARTTLS remains unchanged.
