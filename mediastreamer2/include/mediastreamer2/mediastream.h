@@ -1355,9 +1355,9 @@ struct _VideoStream {
 	MSVideoSize preview_vsize;
 	MSVideoSize max_sent_vsize;
 	float forced_fps;     /*the target fps explicitely set by application, overrides internally selected fps*/
-	float configured_fps; /*the fps that was configured to the encoder. It might be different from the one really
-	                         obtained from camera.*/
-	float real_fps;       /*the fps obtained from camera.*/
+	float configured_fps; /*the target fps, configured to the encoder unless the camera delivers fewer frames.*/
+	float real_fps;       /*the fps applied to the encoder because the camera delivers fewer frames, 0 when it runs at
+	                         configured_fps.*/
 	int corner;           /*for selfview*/
 	VideoStreamRenderCallback rendercb;
 	void *render_pointer;

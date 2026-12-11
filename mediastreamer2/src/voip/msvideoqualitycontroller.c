@@ -21,6 +21,7 @@
 #include "mediastreamer2/msvideoqualitycontroller.h"
 #include "mediastreamer2/mediastream.h"
 #include "mediastreamer2/mscommon.h"
+#include "private.h"
 
 #define INCREASE_LOSS_RATE_TIMER_DELAY 20
 #define INCREASE_TIMER_DELAY 10
@@ -98,7 +99,7 @@ static void ms_video_quality_controller_update_fps_only(MSVideoQualityController
 		ms_message("MSVideoQualityController [%p]: Bitrate update will change fps", obj);
 		current->fps = best->fps;
 		ms_filter_call_method(obj->stream->source, MS_FILTER_SET_FPS, &best->fps);
-		obj->stream->configured_fps = best->fps;
+		video_stream_set_configured_fps(obj->stream, best->fps);
 	}
 }
 
