@@ -1583,6 +1583,28 @@ static void video_stream_fps_tracking_updates_encoder_once(void) {
 	video_stream_tester_destroy(margaux);
 }
 
+static void video_stream_camera_reconfiguration_keeps_configured_fps(void) {
+	video_stream_tester_t *marielle = video_stream_tester_new();
+	video_stream_tester_t *margaux = video_stream_tester_new();
+
+	if (ms_factory_codec_supported(_factory, "vp8")) {
+		float configured_fps;
+
+		start_streams_with_static_picture(marielle, margaux);
+		configured_fps = marielle->vs->configured_fps;
+		if (slow_down_camera(marielle, margaux)) {
+			/* As linphone_core_set_device_rotation() does. */
+			video_stream_change_camera_skip_bitrate(marielle->vs, marielle->vs->cam);
+			BC_ASSERT_EQUAL(marielle->vs->configured_fps, configured_fps, float, "%f");
+		}
+		uninit_video_streams(marielle, margaux);
+	} else {
+		ms_error("VP8 codec is not supported!");
+	}
+	video_stream_tester_destroy(marielle);
+	video_stream_tester_destroy(margaux);
+}
+
 static void video_stream_fps_tracking_restores_target_fps(void) {
 	video_stream_tester_t *marielle = video_stream_tester_new();
 	video_stream_tester_t *margaux = video_stream_tester_new();
@@ -1639,6 +1661,8 @@ static test_t tests[] = {
     TEST_NO_TAG("FEC video stream H264", fec_video_stream_h264),
     TEST_NO_TAG("Basic VP8 stream with frame marking", basic_vp8_stream_with_frame_marking),
     TEST_NO_TAG("Video stream fps tracking updates the encoder once", video_stream_fps_tracking_updates_encoder_once),
+    TEST_NO_TAG("Camera reconfiguration keeps the configured fps",
+                video_stream_camera_reconfiguration_keeps_configured_fps),
     TEST_NO_TAG("Video stream fps tracking restores the target fps", video_stream_fps_tracking_restores_target_fps),
 };
 
