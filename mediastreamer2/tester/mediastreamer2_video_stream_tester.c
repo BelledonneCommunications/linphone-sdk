@@ -1492,6 +1492,106 @@ end:
 	video_stream_tester_destroy(marielle);
 }
 
+#define SLOW_CAMERA_FPS 2.0f
+
+static float get_encoder_fps(VideoStream *vs) {
+	MSVideoConfiguration vconf;
+	ms_filter_call_method(vs->ms.encoder, MS_VIDEO_ENCODER_GET_CONFIGURATION, &vconf);
+	return vconf.fps;
+}
+
+typedef struct _encoder_fps_waiter_t {
+	float fps;
+	int reached;
+} encoder_fps_waiter_t;
+
+static void encoder_fps_waiter_cb(MediaStream *ms, void *user_pointer) {
+	encoder_fps_waiter_t *waiter = (encoder_fps_waiter_t *)user_pointer;
+	if (get_encoder_fps((VideoStream *)ms) == waiter->fps) waiter->reached = 1;
+}
+
+static void start_streams_with_static_picture(video_stream_tester_t *marielle, video_stream_tester_t *margaux) {
+	marielle->cam = ms_web_cam_manager_get_cam(ms_factory_get_web_cam_manager(_factory), "StaticImage: Static picture");
+	init_video_streams(marielle, margaux, VS_TESTER_SET_PARAMS(FALSE, FALSE, NULL, VP8_PAYLOAD_TYPE));
+}
+
+static bool_t
+wait_for_encoder_fps(video_stream_tester_t *marielle, video_stream_tester_t *margaux, float fps, int timeout_ms) {
+	encoder_fps_waiter_t waiter = {fps, 0};
+	return wait_for_until_with_parse_events(&marielle->vs->ms, &margaux->vs->ms, &waiter.reached, 1, timeout_ms,
+	                                        encoder_fps_waiter_cb, &waiter, NULL, NULL);
+}
+
+/* The static picture plays a camera that delivers far fewer frames than the encoder is configured for: wait until
+ * the fps tracking has applied the camera fps to the encoder. */
+static bool_t slow_down_camera(video_stream_tester_t *marielle, video_stream_tester_t *margaux) {
+	float camera_fps = SLOW_CAMERA_FPS;
+
+	BC_ASSERT_GREATER(marielle->vs->configured_fps, 2 * SLOW_CAMERA_FPS, float, "%f");
+	ms_filter_call_method(marielle->vs->source, MS_FILTER_SET_FPS, &camera_fps);
+	return BC_ASSERT_TRUE(wait_for_encoder_fps(marielle, margaux, SLOW_CAMERA_FPS, 8000));
+}
+
+/* The fps tracking must reconfigure the encoder once when the camera slows down, then leave it alone as long as the
+ * camera fps does not change. The encoder cannot tell how many times it was reconfigured, so the test checks it
+ * indirectly, with a sentinel fps. */
+static void video_stream_fps_tracking_updates_encoder_once(void) {
+	video_stream_tester_t *marielle = video_stream_tester_new();
+	video_stream_tester_t *margaux = video_stream_tester_new();
+
+	if (ms_factory_codec_supported(_factory, "vp8")) {
+		start_streams_with_static_picture(marielle, margaux);
+		/* First reconfiguration: slow_down_camera() asserts that the fps tracking set the encoder to the camera fps. */
+		if (slow_down_camera(marielle, margaux)) {
+			const float sentinel_fps = 7.0f;
+			MSVideoConfiguration vconf;
+			int dummy = 0;
+
+			/* Set the encoder behind the back of the fps tracking, to an fps that is neither the camera fps nor the
+			 * target. A reconfiguration by the fps tracking writes one of these two and would erase the sentinel. */
+			ms_filter_call_method(marielle->vs->ms.encoder, MS_VIDEO_ENCODER_GET_CONFIGURATION, &vconf);
+			vconf.fps = sentinel_fps;
+			ms_filter_call_method(marielle->vs->ms.encoder, MS_VIDEO_ENCODER_SET_CONFIGURATION, &vconf);
+			/* Three periods of the fps tracking, the camera fps unchanged. */
+			wait_for_until(&marielle->vs->ms, &margaux->vs->ms, &dummy, 1, 6000);
+			/* The sentinel is still there: the fps tracking did not reconfigure the encoder again. */
+			BC_ASSERT_EQUAL(get_encoder_fps(marielle->vs), sentinel_fps, float, "%f");
+		}
+		uninit_video_streams(marielle, margaux);
+	} else {
+		ms_error("VP8 codec is not supported!");
+	}
+	video_stream_tester_destroy(marielle);
+	video_stream_tester_destroy(margaux);
+}
+
+static void video_stream_fps_tracking_restores_target_fps(void) {
+	video_stream_tester_t *marielle = video_stream_tester_new();
+	video_stream_tester_t *margaux = video_stream_tester_new();
+
+	if (ms_factory_codec_supported(_factory, "vp8")) {
+		start_streams_with_static_picture(marielle, margaux);
+		if (slow_down_camera(marielle, margaux)) {
+			float configured_fps = marielle->vs->configured_fps;
+			/* The camera recovers in two steps; the second one is below the tolerance of the fps tracking. */
+			float camera_fps = 0.85f * configured_fps;
+
+			ms_filter_call_method(marielle->vs->source, MS_FILTER_SET_FPS, &camera_fps);
+			BC_ASSERT_TRUE(wait_for_encoder_fps(marielle, margaux, camera_fps, 8000));
+			camera_fps = configured_fps;
+			ms_filter_call_method(marielle->vs->source, MS_FILTER_SET_FPS, &camera_fps);
+			/* Three periods of the fps tracking. */
+			wait_for_encoder_fps(marielle, margaux, configured_fps, 6000);
+			BC_ASSERT_EQUAL(get_encoder_fps(marielle->vs), configured_fps, float, "%f");
+		}
+		uninit_video_streams(marielle, margaux);
+	} else {
+		ms_error("VP8 codec is not supported!");
+	}
+	video_stream_tester_destroy(marielle);
+	video_stream_tester_destroy(margaux);
+}
+
 static test_t tests[] = {
     TEST_NO_TAG("Basic video stream VP8", basic_video_stream_vp8),
     TEST_NO_TAG("Basic video stream H264", basic_video_stream_all_h264_codec_combinations),
@@ -1520,6 +1620,8 @@ static test_t tests[] = {
     TEST_NO_TAG("FEC video stream VP8", fec_video_stream_vp8),
     TEST_NO_TAG("FEC video stream H264", fec_video_stream_h264),
     TEST_NO_TAG("Basic VP8 stream with frame marking", basic_vp8_stream_with_frame_marking),
+    TEST_NO_TAG("Video stream fps tracking updates the encoder once", video_stream_fps_tracking_updates_encoder_once),
+    TEST_NO_TAG("Video stream fps tracking restores the target fps", video_stream_fps_tracking_restores_target_fps),
 };
 
 test_suite_t video_stream_test_suite = {

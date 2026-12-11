@@ -136,6 +136,8 @@ void video_recorder_handle_event(void *userdata, MSFilter *recorder, unsigned in
 
 void video_stream_enable_recording(VideoStream *stream, bool_t enabled);
 
+void video_stream_set_configured_fps(VideoStream *stream, float fps);
+
 void ms_audio_conference_set_video_conference(struct _MSAudioConference *audioconf,
                                               struct _MSVideoConference *videoconf);
 

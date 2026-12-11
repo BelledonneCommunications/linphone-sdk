@@ -482,6 +482,13 @@ static void stop_preload_graph(VideoStream *stream) {
 	stream->ms.voidsink = stream->ms.rtprecv = NULL;
 }
 
+void video_stream_set_configured_fps(VideoStream *stream, float fps) {
+	stream->configured_fps = fps;
+	/* The encoder now runs at the target: the fps tracking starts again from it, over a full period. */
+	stream->real_fps = 0;
+	stream->last_fps_check = (uint64_t)-1;
+}
+
 static void video_stream_track_fps_changes(VideoStream *stream) {
 	uint64_t curtime = bctbx_get_cur_time_ms();
 	if (stream->last_fps_check == (uint64_t)-1) {
@@ -501,14 +508,22 @@ static void video_stream_track_fps_changes(VideoStream *stream) {
 				float fps = 0;
 
 				if (ms_filter_call_method(stream->source, MS_FILTER_GET_FPS, &fps) == 0 && fps >= 1.0) {
-					if (fabsf(fps - stream->configured_fps) / stream->configured_fps > 0.2) {
+					float encoder_fps = stream->real_fps > 0 ? stream->real_fps : stream->configured_fps;
+					float new_fps = encoder_fps;
+
+					/* Back to the target, never above it, once the camera nearly reaches it. Leaving the target takes
+					 * a drop below 80% of it: the gap keeps the encoder from bouncing between the two. */
+					if (fps >= 0.9f * stream->configured_fps) new_fps = stream->configured_fps;
+					else if (fabsf(fps - encoder_fps) / encoder_fps > 0.2) new_fps = fps;
+
+					if (new_fps != encoder_fps) {
 						MSVideoConfiguration vconf;
 						ms_warning("Measured and target fps significantly different (%f<->%f), updating encoder.", fps,
-						           stream->configured_fps);
-						stream->real_fps = fps;
+						           encoder_fps);
+						stream->real_fps = new_fps == stream->configured_fps ? 0 : new_fps;
 
 						ms_filter_call_method(stream->ms.encoder, MS_VIDEO_ENCODER_GET_CONFIGURATION, &vconf);
-						vconf.fps = stream->real_fps;
+						vconf.fps = new_fps;
 						ms_filter_call_method(stream->ms.encoder, MS_VIDEO_ENCODER_SET_CONFIGURATION, &vconf);
 					}
 				}
@@ -962,7 +977,7 @@ static void configure_video_source(VideoStream *stream, bool_t skip_bitrate, boo
 		/* get the output format for webcam reader */
 		ms_filter_call_method(stream->source, MS_FILTER_GET_PIX_FMT, &format);
 	}
-	stream->configured_fps = vconf.fps;
+	video_stream_set_configured_fps(stream, vconf.fps);
 
 	if (stream->ms.encoder) {
 		bool_t screen_content_mode = ms_filter_get_id(stream->source) == MS_SCREEN_SHARING_ID;
