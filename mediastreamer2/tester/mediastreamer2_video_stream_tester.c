@@ -1583,6 +1583,41 @@ static void video_stream_fps_tracking_updates_encoder_once(void) {
 	video_stream_tester_destroy(margaux);
 }
 
+static void video_quality_controller_keeps_tracked_fps(void) {
+	video_stream_tester_t *marielle = video_stream_tester_new();
+	video_stream_tester_t *margaux = video_stream_tester_new();
+
+	if (ms_factory_codec_supported(_factory, "vp8")) {
+		MSVideoQualityController *controller;
+		MSVideoConfiguration current_vconf;
+		MSVideoConfiguration *vconf_list = NULL;
+		MSVideoConfiguration best_vconf;
+		int tmmbr;
+
+		start_streams_with_static_picture(marielle, margaux);
+		controller = marielle->vs->ms.video_quality_controller;
+		ms_filter_call_method(marielle->vs->ms.encoder, MS_VIDEO_ENCODER_GET_CONFIGURATION, &current_vconf);
+		ms_filter_call_method(marielle->vs->ms.encoder, MS_VIDEO_ENCODER_GET_CONFIGURATION_LIST, &vconf_list);
+
+		/* A first TMMBR at the current bitrate aligns the configured fps on the profile the controller selects. */
+		ms_video_quality_controller_update_from_tmmbr(controller, current_vconf.required_bitrate);
+		tmmbr = current_vconf.required_bitrate + 1000;
+		best_vconf = ms_video_find_best_configuration_for_size_and_bitrate(vconf_list, current_vconf.vsize,
+		                                                                   ms_factory_get_cpu_count(_factory), tmmbr);
+		BC_ASSERT_EQUAL(best_vconf.fps, marielle->vs->configured_fps, float, "%f");
+
+		if (slow_down_camera(marielle, margaux)) {
+			ms_video_quality_controller_update_from_tmmbr(controller, tmmbr);
+			BC_ASSERT_EQUAL(get_encoder_fps(marielle->vs), SLOW_CAMERA_FPS, float, "%f");
+		}
+		uninit_video_streams(marielle, margaux);
+	} else {
+		ms_error("VP8 codec is not supported!");
+	}
+	video_stream_tester_destroy(marielle);
+	video_stream_tester_destroy(margaux);
+}
+
 static void video_stream_camera_reconfiguration_keeps_configured_fps(void) {
 	video_stream_tester_t *marielle = video_stream_tester_new();
 	video_stream_tester_t *margaux = video_stream_tester_new();
@@ -1661,6 +1696,7 @@ static test_t tests[] = {
     TEST_NO_TAG("FEC video stream H264", fec_video_stream_h264),
     TEST_NO_TAG("Basic VP8 stream with frame marking", basic_vp8_stream_with_frame_marking),
     TEST_NO_TAG("Video stream fps tracking updates the encoder once", video_stream_fps_tracking_updates_encoder_once),
+    TEST_NO_TAG("Video quality controller keeps the tracked fps", video_quality_controller_keeps_tracked_fps),
     TEST_NO_TAG("Camera reconfiguration keeps the configured fps",
                 video_stream_camera_reconfiguration_keeps_configured_fps),
     TEST_NO_TAG("Video stream fps tracking restores the target fps", video_stream_fps_tracking_restores_target_fps),

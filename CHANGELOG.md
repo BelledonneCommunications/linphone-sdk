@@ -57,7 +57,7 @@ From the 5.6 SDK release, all changes are tracked in this changelog. Changelogs 
 - Fixed refresher connection loss detection after a successful registration.
 - Compensate ticker offset on MSRtpRecv, typically when merging calls to a local conference.
 - Memory leak fixes.
-- mediastreamer2: fix the video encoder being reconfigured every 2 seconds (with VP8: encoder restart and key frame) when the camera delivers fewer frames than the configured fps, and staying below that fps once the camera recovers; device rotations no longer lower the target fps.
+- mediastreamer2: fix the video encoder being reconfigured every 2 seconds (with VP8: encoder restart and key frame) when the camera delivers fewer frames than the configured fps, and staying below that fps once the camera recovers; bitrate updates no longer undo the adjustment and device rotations no longer lower the target fps.
 - Fix bug where authentication failed when receiving a call that has put the contact address in the "To" header, rather than the expected identity address. 
 - SUBSCRIBE challenged with 401/407 while the OAuth2 bearer access token was expired: the subscription was not retried after the token refresh. The access token is now refreshed with the refresh token and the SUBSCRIBE is sent again with the new token.
 - Android: the Bluetooth SCO stop requested by the AAudio sound card (or Oboe on AAudio) is deferred by 500 ms

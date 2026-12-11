@@ -95,7 +95,8 @@ static void ms_video_quality_controller_update_video_definition(MSVideoQualityCo
 static void ms_video_quality_controller_update_fps_only(MSVideoQualityController *obj,
                                                         MSVideoConfiguration *current,
                                                         MSVideoConfiguration *best) {
-	if (current->fps != best->fps) {
+	/* Compared with the target, not with the encoder fps, which may be the one applied by the fps tracking. */
+	if (obj->stream->configured_fps != best->fps) {
 		ms_message("MSVideoQualityController [%p]: Bitrate update will change fps", obj);
 		current->fps = best->fps;
 		ms_filter_call_method(obj->stream->source, MS_FILTER_SET_FPS, &best->fps);
