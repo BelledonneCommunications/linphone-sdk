@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Baudot: improve detector robustness by widening carrier and preamble tolerances, and preserving current character on transient silence.
 - Audio conference: fix ticker offset compensation in MSRtpSend and add compensation in MSRtpRecv when merging calls into a conference.
 - Android: the Bluetooth SCO stop requested by the AAudio sound card (or Oboe on AAudio) is deferred by 500 ms
-- Video: fix the encoder being reconfigured every 2 seconds (with VP8: encoder restart and key frame) when the camera delivers fewer frames than the configured fps, and staying below that fps once the camera recovers; device rotations no longer lower the target fps.
+- Video: fix the encoder being reconfigured every 2 seconds (with VP8: encoder restart and key frame) when the camera delivers fewer frames than the configured fps, and staying below that fps once the camera recovers; bitrate updates no longer undo the adjustment and device rotations no longer lower the target fps.
 
 ## [5.5.30] 2026-10-05
 
