@@ -968,6 +968,8 @@ static void configure_video_source(VideoStream *stream, bool_t skip_bitrate, boo
 		vconf.fps = pf.fmt->fps;
 		if (vconf.fps == 0) vconf.fps = 15;
 	} else {
+		/* The encoder still runs at the fps applied by the fps tracking, which is not a target. */
+		if (stream->real_fps > 0 && vconf.fps == stream->real_fps) vconf.fps = stream->configured_fps;
 		if (stream->forced_fps != 0) vconf.fps = stream->forced_fps;
 		ms_message("Setting sent vsize=%ix%i, fps=%f", vconf.vsize.width, vconf.vsize.height, vconf.fps);
 		/* configure the filters */
