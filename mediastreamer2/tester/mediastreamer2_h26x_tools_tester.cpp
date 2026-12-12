@@ -28,6 +28,9 @@
 
 #include "mediastreamer2/msfactory.h"
 
+#if VIDEO_ENABLED
+#include "h26x/h264-nal-unpacker.h"
+#endif
 #include "h26x/h26x-utils.h"
 
 #include "mediastreamer2_tester_private.h"
@@ -147,11 +150,57 @@ static void packing_unpacking_test_h265_iframe() {
 
 #endif
 
+#if VIDEO_ENABLED
+static void h264_fua_1byte_payload_test() {
+	MSQueue nalus;
+	ms_queue_init(&nalus);
+	H264NalUnpacker unpacker;
+
+	/* Malformed FU-A packet with a 1-byte payload (FU indicator only, missing FU header): it must be dropped
+	 * without reading past the buffer, which used to corrupt the heap in msgpullup (Mantis 15030). */
+	mblk_t *m = allocb(1, 0);
+	m->b_wptr[0] = 0x7C; /* FU indicator: F=0, NRI=3, type=28 (FU-A) */
+	m->b_wptr++;
+	mblk_set_cseq(m, 1);
+	NalUnpacker::Status status = unpacker.unpack(m, &nalus);
+	BC_ASSERT(!status.frameAvailable);
+	BC_ASSERT(ms_queue_empty(&nalus));
+
+	/* A well-formed FU-A start/end pair must still be aggregated into a frame. */
+	mblk_t *start = allocb(3, 0);
+	start->b_wptr[0] = 0x7C; /* FU indicator */
+	start->b_wptr[1] = 0x85; /* FU header: start=1, type=5 (IDR) */
+	start->b_wptr[2] = 0xAA; /* one payload byte */
+	start->b_wptr += 3;
+	mblk_set_cseq(start, 2);
+	status = unpacker.unpack(start, &nalus);
+	BC_ASSERT(!status.frameAvailable);
+
+	mblk_t *end = allocb(3, 0);
+	end->b_wptr[0] = 0x7C;
+	end->b_wptr[1] = 0x45; /* FU header: end=1, type=5 */
+	end->b_wptr[2] = 0xBB;
+	end->b_wptr += 3;
+	mblk_set_cseq(end, 3);
+	mblk_set_marker_info(end, TRUE);
+	status = unpacker.unpack(end, &nalus);
+	BC_ASSERT(status.frameAvailable);
+	BC_ASSERT(!status.frameCorrupted);
+	BC_ASSERT(!ms_queue_empty(&nalus));
+
+	ms_queue_flush(&nalus);
+}
+#endif // VIDEO_ENABLED
+
 static test_t tests[] = {
     TEST_NO_TAG("Bytestream transcoding - paramter sets frame", paramter_sets_bytestream_transcoding_test),
     TEST_NO_TAG("Bytestream transcoding - i-frame", iframe_bytestream_transcoding_test),
     TEST_NO_TAG("Bytestream transcoding - two consecutive prevention three bytes",
                 bytestream_transcoding_two_consecutive_prevention_thee_bytes)
+#if VIDEO_ENABLED
+        ,
+    TEST_NO_TAG("H264 FU-A 1-byte payload is dropped without heap corruption", h264_fua_1byte_payload_test)
+#endif
 #if ENABLE_CRASHING_TESTS
         ,
     TEST_NO_TAG("H265 Packing/Unpacking - paramter sets frame", packing_unpacking_test_h265_ps),

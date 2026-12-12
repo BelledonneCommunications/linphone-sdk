@@ -28,7 +28,12 @@
 
 namespace mediastreamer {
 
-class NalUnpacker {
+#ifdef _WIN32
+// Disable C4251 triggered by need to export all stl template classes
+#pragma warning(disable : 4251)
+#endif // ifdef _WIN32
+
+class MS2_PUBLIC NalUnpacker {
 public:
 	struct Status {
 		bool frameAvailable = false;
@@ -39,7 +44,7 @@ public:
 		unsigned int toUInt() const;
 	};
 
-	class FuAggregatorInterface {
+	class MS2_PUBLIC FuAggregatorInterface {
 	public:
 		virtual ~FuAggregatorInterface() {
 			if (_m) freemsg(_m);
@@ -53,7 +58,7 @@ public:
 		mblk_t *_m = nullptr;
 	};
 
-	class ApSpliterInterface {
+	class MS2_PUBLIC ApSpliterInterface {
 	public:
 		ApSpliterInterface() {
 			ms_queue_init(&_q);
@@ -82,7 +87,7 @@ public:
 	 * @return a bitmask of Rfc3984Status values.
 	 * The return value is a bitmask of the #Rfc3984Status enum.
 	 **/
-	MS2_PUBLIC Status unpack(mblk_t *im, MSQueue *out);
+	Status unpack(mblk_t *im, MSQueue *out);
 	void reset();
 
 protected:

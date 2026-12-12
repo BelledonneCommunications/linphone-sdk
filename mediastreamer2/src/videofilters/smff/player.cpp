@@ -24,8 +24,10 @@
 #include "mediastreamer2/msinterfaces.h"
 
 #include "../av1/obu/obu-packer.h"
+#ifdef VIDEO_ENABLED
 #include "../h26x/h264-nal-packer.h"
 #include "../h26x/h265-nal-packer.h"
+#endif // ifdef VIDEO_ENABLED
 #include "../voip/vp8rtpfmt.h"
 
 #include <algorithm>

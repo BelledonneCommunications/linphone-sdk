@@ -12,6 +12,7 @@ It has been updated until the 5.5 SDK release. Please refer to the changelog at 
 ## [5.5.44] 2026-11-20
 
 ### Fixed
+- H264: drop malformed FU-A RTP packets smaller than 2 bytes (missing FU header) to avoid heap corruption in msgpullup (Mantis 15030).
 - improve Baudot detector robustness by widening carrier and preamble tolerances, and preserving current character on transient silence.
 
 ## [5.5.30] 2026-10-05
