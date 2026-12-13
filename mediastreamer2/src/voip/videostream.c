@@ -646,7 +646,8 @@ VideoStream *video_stream_new_with_sessions(MSFactory *factory, MSMediaStreamSes
 	/*
 	 * In practice, these filters are needed only for audio+video recording.
 	 */
-	if (ms_factory_lookup_filter_by_id(stream->ms.factory, MS_MKV_RECORDER_ID)) {
+	if (ms_factory_lookup_filter_by_id(stream->ms.factory, MS_MKV_RECORDER_ID) ||
+	    ms_factory_lookup_filter_by_id(stream->ms.factory, MS_SMFF_RECORDER_ID)) {
 
 		stream->tee3 = ms_factory_create_filter(stream->ms.factory, MS_TEE_ID);
 		stream->recorder_output = ms_factory_create_filter(stream->ms.factory, MS_ITC_SINK_ID);

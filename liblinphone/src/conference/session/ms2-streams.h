@@ -199,6 +199,7 @@ private:
 
 class MS2AudioStream : public MS2Stream, public AudioControlInterface {
 	friend class MS2VideoStream;
+	friend class MS2Stream;
 
 public:
 	MS2AudioStream(StreamsGroup &sg, const OfferAnswerContext &params);
@@ -280,6 +281,7 @@ private:
 	static void configureFlowControl(AudioStream *as, LinphoneCore *lc);
 	void forceSpeakerMuted(bool muted);
 	void postConfigureAudioStream(bool muted);
+	void recordingRestartFailed();
 	void setupRingbackPlayer();
 	void telephoneEventReceived(int event);
 	void configureAudioStream();

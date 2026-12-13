@@ -14,6 +14,7 @@ From the 5.6 SDK release, all changes are tracked in this changelog. Changelogs 
 ## [Unreleased]
 
 ### Added
+- Call recording: add opt-in `[sound]/recording_separate_channels` (default `0`) for local-left, remote-right WAV or stereo Opus in Matroska and SMFF for one-to-one calls. RTP negotiation is unchanged; incompatible recording destinations are rejected rather than overwritten.
 - belle-sip: add SIP request interception hooks and proxy mode next-hop routing.
 - Add stateful PRACK sending [RFC3262](https://www.rfc-editor.org/info/rfc3262)
 - MainDb: An API to check tables and schemas in order to know if an upgrade is needed. Forbid to start the core if upgrade is not done.

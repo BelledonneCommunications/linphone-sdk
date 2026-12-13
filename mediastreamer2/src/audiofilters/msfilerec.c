@@ -27,12 +27,13 @@
 #include "asyncrw.h"
 #include "mediastreamer2/msfilerec.h"
 #include "waveheader.h"
+#include "private.h"
 #include <bctoolbox/vfs.h>
 
 #include "fd_portab.h" // keep this include at the last of the inclusion sequence!
 
 static int rec_close(MSFilter *f, void *arg);
-static void write_wav_header(bctbx_vfs_file_t *fp, int rate, int nchannels, int size);
+static int write_wav_header(bctbx_vfs_file_t *fp, int rate, int nchannels, int size);
 
 typedef struct RecState {
 	bctbx_vfs_file_t *fp;
@@ -129,9 +130,7 @@ static int rec_open(MSFilter *f, void *arg) {
 
 	if (s->fp) rec_close(f, NULL);
 
-	if (strstr(filename, ".wav") == filename + strlen(filename) - 4) {
-		s->is_wav = TRUE;
-	}
+	s->is_wav = ms_path_ends_with(filename, ".wav");
 
 	if (access(filename, R_OK | W_OK) == 0) {
 		flags = O_WRONLY | O_BINARY;
@@ -151,18 +150,17 @@ static int rec_open(MSFilter *f, void *arg) {
 	}
 
 	if (s->size > 0) {
-		if ((fsize = bctbx_file_size(s->fp)) != BCTBX_VFS_ERROR) {
-			if (bctbx_file_seek(s->fp, (off_t)fsize, SEEK_SET) == BCTBX_VFS_ERROR) {
-				int err = errno;
-				ms_error("Could not lseek to end of file: %s", strerror(err));
-			}
-		} else ms_error("fstat() failed: %s", strerror(errno));
+		if ((fsize = bctbx_file_size(s->fp)) == BCTBX_VFS_ERROR ||
+		    bctbx_file_seek(s->fp, (off_t)fsize, SEEK_SET) == BCTBX_VFS_ERROR) {
+			ms_error("Could not seek to the end of the recording.");
+			goto fail;
+		}
 	} else if (s->is_wav) {
-		/* need to reserve space for wav header, that will be written at close time */
-		wave_header_t placeholder;
-		memset(&placeholder, 0, sizeof(placeholder));
-		if (bctbx_file_write2(s->fp, &placeholder, sizeof(placeholder)) == BCTBX_VFS_ERROR) {
-			ms_error("Could not reserve space for wave header: %s", strerror(errno));
+		/* Reserve the header before writing PCM. Rewriting it on close must
+		 * not overwrite the first samples or inflate the declared data size. */
+		if (write_wav_header(s->fp, s->rate, s->nchannels, 0) != 0 ||
+		    bctbx_file_seek(s->fp, (off_t)sizeof(wave_header_t), SEEK_SET) == BCTBX_VFS_ERROR) {
+			goto fail;
 		}
 	}
 	ms_message("MSFileRec: recording into %s", filename);
@@ -171,6 +169,11 @@ static int rec_open(MSFilter *f, void *arg) {
 	s->state = MSRecorderPaused;
 	ms_mutex_unlock(&f->lock);
 	return 0;
+
+fail:
+	bctbx_file_close(s->fp);
+	s->fp = NULL;
+	return -1;
 }
 
 static int rec_start(MSFilter *f, BCTBX_UNUSED(void *arg)) {
@@ -193,10 +196,10 @@ static int rec_stop(MSFilter *f, BCTBX_UNUSED(void *arg)) {
 	return 0;
 }
 
-static void write_wav_header(bctbx_vfs_file_t *fp, int rate, int nchannels, int size) {
+static int write_wav_header(bctbx_vfs_file_t *fp, int rate, int nchannels, int size) {
 	wave_header_t header;
 	memcpy(&header.riff_chunk.riff, "RIFF", 4);
-	header.riff_chunk.len = le_uint32(size + 32);
+	header.riff_chunk.len = le_uint32((uint32_t)size + sizeof(wave_header_t) - 8);
 	memcpy(&header.riff_chunk.wave, "WAVE", 4);
 
 	memcpy(&header.format_chunk.fmt, "fmt ", 4);
@@ -210,10 +213,12 @@ static void write_wav_header(bctbx_vfs_file_t *fp, int rate, int nchannels, int 
 
 	memcpy(&header.data_chunk.data, "data", 4);
 	header.data_chunk.len = le_uint32(size);
-	bctbx_file_seek(fp, 0, SEEK_SET);
-	if (bctbx_file_write2(fp, &header, sizeof(header)) != sizeof(header)) {
+	if (bctbx_file_seek(fp, 0, SEEK_SET) == BCTBX_VFS_ERROR ||
+	    bctbx_file_write2(fp, &header, sizeof(header)) != sizeof(header)) {
 		ms_warning("Fail to write wav header.");
+		return -1;
 	}
+	return 0;
 }
 
 static void _rec_close(RecState *s) {

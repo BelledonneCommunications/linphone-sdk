@@ -27,6 +27,9 @@ typedef struct SharedState {
 	int nchannels;
 	MSQueue q;
 	const MSFmtDescriptor *fmt;
+	const MSFmtDescriptor *locked_fmt;
+	bool_t format_locked;
+	bool_t format_changed;
 	MSFilter *source;
 } SharedState;
 
@@ -139,6 +142,39 @@ static int itc_source_get_out_fmt(MSFilter *f, void *data) {
 	return 0;
 }
 
+static int itc_source_lock_format(MSFilter *f, void *data) {
+	SharedState *ss;
+	MSItcFormatLock *lock = (MSItcFormatLock *)data;
+	lock->fmt = NULL;
+	ms_filter_lock(f);
+	ss = itc_get_shared_state(f);
+	if (ss) {
+		ms_mutex_lock(&ss->mutex);
+		ss->format_locked = lock->enabled;
+		ss->locked_fmt = ss->format_locked ? ss->fmt : NULL;
+		lock->fmt = ss->locked_fmt;
+		ss->format_changed = FALSE;
+		ms_queue_flush(&ss->q);
+		ms_mutex_unlock(&ss->mutex);
+	}
+	ms_filter_unlock(f);
+	return 0;
+}
+
+static int itc_source_format_changed(MSFilter *f, void *data) {
+	SharedState *ss;
+	*(bool_t *)data = FALSE;
+	ms_filter_lock(f);
+	ss = itc_get_shared_state(f);
+	if (ss) {
+		ms_mutex_lock(&ss->mutex);
+		*(bool_t *)data = ss->format_changed;
+		ms_mutex_unlock(&ss->mutex);
+	}
+	ms_filter_unlock(f);
+	return 0;
+}
+
 static void itc_source_process(MSFilter *f) {
 	SharedState *ss;
 	mblk_t *m;
@@ -149,9 +185,8 @@ static void itc_source_process(MSFilter *f) {
 	if (ss) {
 		ms_mutex_lock(&ss->mutex);
 		while ((m = ms_queue_get(&ss->q)) != NULL) {
-			ms_mutex_unlock(&ss->mutex);
-			ms_queue_put(f->outputs[0], m);
-			ms_mutex_lock(&ss->mutex);
+			if (ss->format_changed) freemsg(m);
+			else ms_queue_put(f->outputs[0], m);
 		}
 		ms_mutex_unlock(&ss->mutex);
 	}
@@ -161,6 +196,8 @@ static void itc_source_process(MSFilter *f) {
 static MSFilterMethod source_methods[] = {{MS_FILTER_GET_SAMPLE_RATE, itc_source_get_rate},
                                           {MS_FILTER_GET_NCHANNELS, itc_source_get_nchannels},
                                           {MS_FILTER_GET_OUTPUT_FMT, itc_source_get_out_fmt},
+                                          {MS_ITC_SOURCE_LOCK_FORMAT, itc_source_lock_format},
+                                          {MS_ITC_SOURCE_FORMAT_CHANGED, itc_source_format_changed},
                                           {0, NULL}};
 
 #ifdef _MSC_VER
@@ -223,7 +260,7 @@ static void itc_sink_process(MSFilter *f) {
 
 	ms_mutex_lock(&s->mutex);
 	while ((im = ms_queue_get(f->inputs[0])) != NULL) {
-		if (s->source == NULL) {
+		if (s->source == NULL || s->format_changed) {
 			freemsg(im);
 		} else {
 			ms_queue_put(&s->q, im);
@@ -279,9 +316,15 @@ static int itc_sink_set_fmt(MSFilter *f, void *data) {
 	SharedState *s;
 	ms_filter_lock(f);
 	s = itc_get_shared_state(f);
-	s->fmt = ((MSPinFormat *)data)->fmt;
 	ms_filter_unlock(f);
 	ms_mutex_lock(&s->mutex);
+	s->fmt = ((MSPinFormat *)data)->fmt;
+	if (s->format_locked && s->fmt != s->locked_fmt &&
+	    (!s->fmt || !s->locked_fmt || s->fmt->type != s->locked_fmt->type ||
+	     s->fmt->rate != s->locked_fmt->rate || strcmp(s->fmt->encoding, s->locked_fmt->encoding) != 0)) {
+		s->format_changed = TRUE;
+		ms_queue_flush(&s->q);
+	}
 	if (s->source && s->fmt) ms_filter_notify_no_arg(s->source, MS_FILTER_OUTPUT_FMT_CHANGED);
 	ms_mutex_unlock(&s->mutex);
 	return 0;

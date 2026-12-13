@@ -19,6 +19,8 @@
  */
 
 #include "bctoolbox/defs.h"
+#include "bctoolbox/vfs.h"
+#include <limits.h>
 #include "mediastreamer2/msfilter.h"
 #include "ortp/port.h"
 
@@ -30,6 +32,7 @@
 #include "mediastreamer2/flowcontrol.h"
 #include "mediastreamer2/mediastream.h"
 #include "mediastreamer2/msaudiomixer.h"
+#include "mediastreamer2/mschanadapter.h"
 #include "mediastreamer2/mscodecutils.h"
 #include "mediastreamer2/msequalizer.h"
 #include "mediastreamer2/mseventqueue.h"
@@ -66,6 +69,7 @@
 #endif
 
 static void configure_av_recorder(AudioStream *stream);
+static MSFilter *get_recorder(AudioStream *stream);
 static void configure_decoder(AudioStream *stream, PayloadType *pt, int sample_rate, int nchannels);
 static void audio_stream_configure_resampler(AudioStream *st, MSFilter *resampler, MSFilter *from, MSFilter *to);
 static void audio_stream_set_rtp_output_gain_db(AudioStream *stream, float gain_db);
@@ -378,6 +382,7 @@ static void audio_stream_free(AudioStream *stream) {
 	if (stream->recv_tee) ms_filter_destroy(stream->recv_tee);
 	if (stream->recorder) ms_filter_destroy(stream->recorder);
 	if (stream->recorder_mixer) ms_filter_destroy(stream->recorder_mixer);
+	if (stream->recorder_tee) ms_filter_destroy(stream->recorder_tee);
 	if (stream->local_mixer) ms_filter_destroy(stream->local_mixer);
 	if (stream->local_player) ms_filter_destroy(stream->local_player);
 	if (stream->local_player_resampler) ms_filter_destroy(stream->local_player_resampler);
@@ -604,6 +609,15 @@ static void audio_stream_process_rtcp(BCTBX_UNUSED(MediaStream *media_stream), B
 
 void audio_stream_iterate(AudioStream *stream) {
 	media_stream_iterate(&stream->ms);
+	if (stream->separate_recording_channels && stream->av_recorder.video_input && stream->recorder_file &&
+	    get_recorder(stream) == stream->av_recorder.recorder) {
+		bool_t changed = FALSE;
+		ms_filter_call_method(stream->av_recorder.video_input, MS_ITC_SOURCE_FORMAT_CHANGED, &changed);
+		if (changed) {
+			ms_error("Separate recording stopped: the video codec or clock rate changed.");
+			audio_stream_mixed_record_stop(stream);
+		}
+	}
 }
 
 bool_t audio_stream_alive(AudioStream *stream, int timeout) {
@@ -1020,7 +1034,8 @@ static void
 video_input_updated(void *stream, BCTBX_UNUSED(MSFilter *f), unsigned int event_id, BCTBX_UNUSED(void *arg)) {
 	if (event_id == MS_FILTER_OUTPUT_FMT_CHANGED) {
 		ms_message("Video ITC source updated.");
-		configure_av_recorder((AudioStream *)stream);
+		/* Separate recording configures a locked format snapshot at start. */
+		if (!((AudioStream *)stream)->separate_recording_channels) configure_av_recorder((AudioStream *)stream);
 	}
 }
 
@@ -1069,6 +1084,17 @@ static void setup_av_recorder(AudioStream *stream, int sample_rate, int nchannel
 			ms_filter_call_method(stream->av_recorder.encoder, MS_FILTER_SET_SAMPLE_RATE, &sample_rate);
 			ms_filter_call_method(stream->av_recorder.encoder, MS_FILTER_GET_SAMPLE_RATE, &got_sr);
 			ms_filter_call_method(stream->av_recorder.encoder, MS_FILTER_SET_NCHANNELS, &nchannels);
+			if (stream->recorder_tee) {
+				int bitrate = 96000;
+				int packet_overhead = 0;
+				/* Force stereo coding instead of using the RTP mono preference or
+				 * allowing Opus to choose mono at low bitrates. */
+				stream->av_recorder_separate_channels =
+				    ms_filter_call_method(stream->av_recorder.encoder, MS_FILTER_SET_OUTPUT_NCHANNELS, &nchannels) == 0 &&
+				    ms_filter_call_method(stream->av_recorder.encoder, MS_FILTER_SET_PACKET_OVERHEAD_SIZE,
+				                          &packet_overhead) == 0 &&
+				    ms_filter_call_method(stream->av_recorder.encoder, MS_FILTER_SET_BITRATE, &bitrate) == 0;
+			}
 			ms_filter_call_method(stream->av_recorder.resampler, MS_FILTER_SET_SAMPLE_RATE, &sample_rate);
 			ms_filter_call_method(stream->av_recorder.resampler, MS_FILTER_SET_OUTPUT_SAMPLE_RATE, &got_sr);
 			ms_filter_call_method(stream->av_recorder.resampler, MS_FILTER_SET_NCHANNELS, &nchannels);
@@ -1086,7 +1112,7 @@ static void setup_av_recorder(AudioStream *stream, int sample_rate, int nchannel
 static void plumb_av_recorder(AudioStream *stream) {
 	MSConnectionHelper ch;
 	ms_connection_helper_start(&ch);
-	ms_connection_helper_link(&ch, stream->recorder_mixer, -1, 1);
+	ms_connection_helper_link(&ch, stream->recorder_tee ? stream->recorder_tee : stream->recorder_mixer, -1, 1);
 	ms_connection_helper_link(&ch, stream->av_recorder.resampler, 0, 0);
 	ms_connection_helper_link(&ch, stream->av_recorder.encoder, 0, 0);
 	ms_connection_helper_link(&ch, stream->av_recorder.recorder, 1, -1);
@@ -1098,7 +1124,7 @@ static void unplumb_av_recorder(AudioStream *stream) {
 	MSConnectionHelper ch;
 	MSRecorderState rstate;
 	ms_connection_helper_start(&ch);
-	ms_connection_helper_unlink(&ch, stream->recorder_mixer, -1, 1);
+	ms_connection_helper_unlink(&ch, stream->recorder_tee ? stream->recorder_tee : stream->recorder_mixer, -1, 1);
 	ms_connection_helper_unlink(&ch, stream->av_recorder.resampler, 0, 0);
 	ms_connection_helper_unlink(&ch, stream->av_recorder.encoder, 0, 0);
 	ms_connection_helper_unlink(&ch, stream->av_recorder.recorder, 1, -1);
@@ -1118,12 +1144,33 @@ static void setup_recorder(AudioStream *stream, int sample_rate, int nchannels) 
 	MSAudioMixerCtl mctl = {0};
 
 	stream->recorder = ms_factory_create_filter(stream->ms.factory, MS_FILE_REC_ID);
-	stream->recorder_mixer = ms_factory_create_filter(stream->ms.factory, MS_AUDIO_MIXER_ID);
 	stream->recv_tee = ms_factory_create_filter(stream->ms.factory, MS_TEE_ID);
 
-	ms_filter_call_method(stream->recorder_mixer, MS_AUDIO_MIXER_ENABLE_CONFERENCE_MODE, &val);
-	ms_filter_call_method(stream->recorder_mixer, MS_FILTER_SET_SAMPLE_RATE, &sample_rate);
-	ms_filter_call_method(stream->recorder_mixer, MS_FILTER_SET_NCHANNELS, &nchannels);
+	if (stream->separate_recording_channels && nchannels == 1) {
+		stream->recorder_mixer = ms_factory_create_filter(stream->ms.factory, MS_CHANNEL_ADAPTER_ID);
+		stream->recorder_tee = ms_factory_create_filter(stream->ms.factory, MS_TEE_ID);
+		if (!stream->recorder_mixer || !stream->recorder_tee) {
+			if (stream->recorder_mixer) ms_filter_destroy(stream->recorder_mixer);
+			if (stream->recorder_tee) ms_filter_destroy(stream->recorder_tee);
+			stream->recorder_mixer = NULL;
+			stream->recorder_tee = NULL;
+		}
+	}
+
+	if (stream->recorder_tee) {
+		int recording_channels = 2;
+		ms_filter_call_method(stream->recorder_mixer, MS_FILTER_SET_SAMPLE_RATE, &sample_rate);
+		ms_filter_call_method(stream->recorder_mixer, MS_FILTER_SET_NCHANNELS, &nchannels);
+		ms_filter_call_method(stream->recorder_mixer, MS_CHANNEL_ADAPTER_SET_OUTPUT_NCHANNELS, &recording_channels);
+		nchannels = recording_channels;
+	} else {
+		/* Preserve the normal mixer. An explicit separation request will fail
+		 * at recording start if the required graph cannot be provided. */
+		stream->recorder_mixer = ms_factory_create_filter(stream->ms.factory, MS_AUDIO_MIXER_ID);
+		ms_filter_call_method(stream->recorder_mixer, MS_AUDIO_MIXER_ENABLE_CONFERENCE_MODE, &val);
+		ms_filter_call_method(stream->recorder_mixer, MS_FILTER_SET_SAMPLE_RATE, &sample_rate);
+		ms_filter_call_method(stream->recorder_mixer, MS_FILTER_SET_NCHANNELS, &nchannels);
+	}
 	ms_filter_call_method(stream->recv_tee, MS_TEE_MUTE, &pin);
 	mctl.pin = pin;
 	mctl.param.enabled = FALSE;
@@ -1900,7 +1947,12 @@ int audio_stream_start_from_io(AudioStream *stream,
 	if (stream->recorder) {
 		ms_filter_link(stream->outbound_mixer, 1, stream->recorder_mixer, 0);
 		ms_filter_link(stream->recv_tee, 1, stream->recorder_mixer, 1);
-		ms_filter_link(stream->recorder_mixer, 0, stream->recorder, 0);
+		if (stream->recorder_tee) {
+			ms_filter_link(stream->recorder_mixer, 0, stream->recorder_tee, 0);
+			ms_filter_link(stream->recorder_tee, 0, stream->recorder, 0);
+		} else {
+			ms_filter_link(stream->recorder_mixer, 0, stream->recorder, 0);
+		}
 	}
 
 	/*to make sure all preprocess are done before befre processing audio*/
@@ -2081,6 +2133,19 @@ void audio_stream_record(AudioStream *st, const char *name) {
 	}
 }
 
+int audio_stream_enable_separate_recording_channels(AudioStream *stream, bool_t enabled) {
+	if (audio_stream_started(stream)) {
+		ms_error("Cannot change recording channel separation after the audio stream has started.");
+		return -1;
+	}
+	stream->separate_recording_channels = enabled;
+	return 0;
+}
+
+bool_t audio_stream_separate_recording_channels_enabled(const AudioStream *stream) {
+	return stream->separate_recording_channels;
+}
+
 int audio_stream_set_mixed_record_file(AudioStream *st, const char *filename) {
 	if (!(st->features & AUDIO_STREAM_FEATURE_MIXED_RECORDING)) {
 		if (audio_stream_started(st)) {
@@ -2091,10 +2156,17 @@ int audio_stream_set_mixed_record_file(AudioStream *st, const char *filename) {
 			st->features |= AUDIO_STREAM_FEATURE_MIXED_RECORDING;
 		}
 	}
+	/* Reapplying the same destination must not interrupt a separate recording. */
+	if (st->separate_recording_channels &&
+	    ((st->recorder_file == NULL && filename == NULL) ||
+	     (st->recorder_file && filename && strcmp(st->recorder_file, filename) == 0))) return 0;
+	/* Copy before releasing the previous path: callers may pass the current path. */
+	char *new_file = filename ? ms_strdup(filename) : NULL;
 	if (st->recorder_file) {
 		audio_stream_mixed_record_stop(st);
+		ms_free(st->recorder_file);
 	}
-	st->recorder_file = filename ? ms_strdup(filename) : NULL;
+	st->recorder_file = new_file;
 	return 0;
 }
 
@@ -2137,26 +2209,167 @@ static void audio_stream_workaround_mkv_crash(AudioStream *st) {
 	}
 }
 
+static bool_t recording_video_formats_match(const MSFmtDescriptor *existing, const MSFmtDescriptor *incoming) {
+	return existing && incoming && existing->type == MSVideo && incoming->type == MSVideo &&
+	       existing->rate == incoming->rate && strcasecmp(existing->encoding, incoming->encoding) == 0;
+}
+
+static uint32_t recording_wav_le32(const uint8_t *p) {
+	return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+/* MSFileRec rewrites a fixed 44-byte PCM16 header at close. Only append to
+ * a file with that exact layout, rather than relying on the permissive player. */
+static bool_t separate_recording_wav_can_append(AudioStream *stream, MSFilter *recorder) {
+	uint8_t header[44];
+	int rate = 0;
+	uint32_t data_size, riff_size;
+	ssize_t file_size;
+	bool_t compatible = FALSE;
+	bctbx_vfs_file_t *file = bctbx_file_open(bctbx_vfs_get_default(), stream->recorder_file, "r");
+	if (!file) return FALSE;
+	file_size = bctbx_file_size(file);
+	if (ms_filter_call_method(recorder, MS_FILTER_GET_SAMPLE_RATE, &rate) != 0 || rate <= 0 ||
+	    bctbx_file_read2(file, header, sizeof(header)) != sizeof(header)) goto end;
+	data_size = recording_wav_le32(header + 40);
+	riff_size = recording_wav_le32(header + 4);
+	/* Accept the historical MSFileRec RIFF size (data + 32) as well as
+	 * the standard RIFF size (data + 36). Neither may exceed the file. */
+	compatible = memcmp(header, "RIFF", 4) == 0 && memcmp(header + 8, "WAVEfmt ", 8) == 0 &&
+	             recording_wav_le32(header + 16) == 16 &&
+	             recording_wav_le32(header + 20) == 0x00020001 &&
+	             recording_wav_le32(header + 24) == (uint32_t)rate &&
+	             recording_wav_le32(header + 28) == (uint32_t)rate * 4 &&
+	             recording_wav_le32(header + 32) == 0x00100004 &&
+	             memcmp(header + 36, "data", 4) == 0 &&
+	             data_size > 0 && data_size % 4 == 0 && data_size <= INT_MAX - 44 &&
+	             file_size == (ssize_t)data_size + 44 &&
+	             (riff_size == data_size + 32 || riff_size == data_size + 36);
+end:
+	bctbx_file_close(file);
+	return compatible;
+}
+
+/* Appending stereo to an incompatible recording would corrupt its layout.
+ * Inspect an existing file without modifying it before opening the recorder. */
+static bool_t separate_recording_can_append(AudioStream *stream, MSFilter *recorder) {
+	MSFilter *player;
+	bool_t compatible = FALSE;
+
+	if (bctbx_file_exist(stream->recorder_file) != 0) return TRUE;
+	if (recorder != stream->av_recorder.recorder) return separate_recording_wav_can_append(stream, recorder);
+	{
+		MSPinFormat audio_format = {0};
+		MSPinFormat video_format = {0};
+		player = ms_factory_create_filter(stream->ms.factory, ms_filter_get_id(recorder) == MS_SMFF_RECORDER_ID
+		                                                       ? MS_SMFF_PLAYER_ID
+		                                                       : MS_MKV_PLAYER_ID);
+		if (!player) return FALSE;
+		audio_format.pin = 1;
+		if (ms_filter_call_method(player, MS_PLAYER_OPEN, stream->recorder_file) == 0) {
+			compatible = ms_filter_call_method(player, MS_FILTER_GET_OUTPUT_FMT, &audio_format) == 0 &&
+			             audio_format.fmt && audio_format.fmt->nchannels == 2 &&
+			             audio_format.fmt->rate == 48000 && strcasecmp(audio_format.fmt->encoding, "opus") == 0;
+			/* Validate the actual recorder input, not just the presence of a video track.
+			 * An unconfigured video input must not be appended to an existing MKV
+			 * when a video stream is linked. The legacy workaround deletes audio-only files. */
+			if (compatible) {
+				MSPinFormat incoming = {0};
+				bool_t mkv = ms_filter_get_id(recorder) == MS_MKV_RECORDER_ID;
+				compatible = ms_filter_call_method(recorder, MS_FILTER_GET_INPUT_FMT, &incoming) == 0;
+				if (compatible && (stream->videostream || incoming.fmt)) {
+					compatible = ms_filter_call_method(player, MS_FILTER_GET_OUTPUT_FMT, &video_format) == 0 &&
+					             (video_format.fmt ? recording_video_formats_match(video_format.fmt, incoming.fmt)
+					                               : !mkv && incoming.fmt != NULL);
+					/* SMFF can add a missing track, unlike the legacy MKV recorder.
+					 * Its existing track lookup also requires an exact codec name. */
+					if (compatible && !mkv && video_format.fmt) {
+						compatible = strcmp(video_format.fmt->encoding, incoming.fmt->encoding) == 0;
+					}
+					if (compatible && stream->videostream) {
+						MSPinFormat source = {0};
+						compatible = stream->av_recorder.video_input &&
+						             ms_filter_call_method(stream->av_recorder.video_input, MS_FILTER_GET_OUTPUT_FMT,
+						                                   &source) == 0 &&
+						             recording_video_formats_match(incoming.fmt, source.fmt);
+					}
+				}
+			}
+			ms_filter_call_method_noarg(player, MS_PLAYER_CLOSE);
+		}
+	}
+	ms_filter_destroy(player);
+	return compatible;
+}
+
 int audio_stream_mixed_record_start(AudioStream *st) {
 	if (st->recorder && st->recorder_file) {
 		int pin = 1;
 		MSRecorderState state;
 		MSAudioMixerCtl mctl = {0};
 		MSFilter *recorder = get_recorder(st);
+		bool_t guard_armed = FALSE;
 
 		if (recorder == NULL) return -1;
-		audio_stream_workaround_mkv_crash(st);
-		ms_filter_call_method(recorder, MS_RECORDER_GET_STATE, &state);
-		if (state == MSRecorderClosed) {
-			if (ms_filter_call_method(recorder, MS_RECORDER_OPEN, st->recorder_file) == -1) return -1;
+		if (st->separate_recording_channels && !st->recorder_tee) {
+			ms_error("Cannot record separate channels with the current audio stream.");
+			return -1;
 		}
-		ms_filter_call_method_noarg(recorder, MS_RECORDER_START);
+		if (st->separate_recording_channels && recorder == st->av_recorder.recorder) {
+			if (!st->av_recorder_separate_channels) {
+				ms_error("Separate multimedia recording requires stereo Opus support.");
+				return -1;
+			}
+			if (ms_path_ends_with(st->recorder_file, ".smff") !=
+			    (ms_filter_get_id(recorder) == MS_SMFF_RECORDER_ID)) {
+				ms_error("Cannot change between Matroska and SMFF after the audio stream has started.");
+				return -1;
+			}
+		}
+		if (st->separate_recording_channels) {
+			if (recorder == st->recorder && !ms_path_ends_with(st->recorder_file, ".wav")) {
+				ms_error("Separate PCM recording requires a WAV file.");
+				return -1;
+			}
+		} else {
+			audio_stream_workaround_mkv_crash(st);
+		}
+		ms_filter_call_method(recorder, MS_RECORDER_GET_STATE, &state);
+		if (st->separate_recording_channels && state == MSRecorderRunning) return 0;
+		if (st->separate_recording_channels && recorder == st->av_recorder.recorder && st->av_recorder.video_input) {
+			MSItcFormatLock lock = {TRUE, NULL};
+			MSPinFormat pinfmt = {0};
+			if (ms_filter_call_method(st->av_recorder.video_input, MS_ITC_SOURCE_LOCK_FORMAT, &lock) != 0) return -1;
+			guard_armed = TRUE;
+			if (st->videostream) {
+				pinfmt.fmt = lock.fmt;
+				if (ms_filter_call_method(recorder, MS_FILTER_SET_INPUT_FMT, &pinfmt) != 0) goto start_failed;
+			}
+		}
+		if (state == MSRecorderClosed) {
+			if (st->separate_recording_channels && !separate_recording_can_append(st, recorder)) {
+				ms_error("Cannot append separate recording channels to an incompatible existing file.");
+				goto start_failed;
+			}
+			if (ms_filter_call_method(recorder, MS_RECORDER_OPEN, st->recorder_file) == -1) goto start_failed;
+		}
+		if (ms_filter_call_method_noarg(recorder, MS_RECORDER_START) != 0 && st->separate_recording_channels) {
+			ms_filter_call_method_noarg(recorder, MS_RECORDER_CLOSE);
+			goto start_failed;
+		}
 		ms_filter_call_method(st->recv_tee, MS_TEE_UNMUTE, &pin);
 		mctl.pin = pin;
 		mctl.param.enabled = TRUE;
 		ms_filter_call_method(st->outbound_mixer, MS_AUDIO_MIXER_ENABLE_OUTPUT, &mctl);
 		if (st->videostream) video_stream_enable_recording(st->videostream, TRUE);
 		return 0;
+
+	start_failed:
+		if (guard_armed) {
+			MSItcFormatLock lock = {FALSE, NULL};
+			ms_filter_call_method(st->av_recorder.video_input, MS_ITC_SOURCE_LOCK_FORMAT, &lock);
+		}
+		return -1;
 	}
 	return -1;
 }
@@ -2175,8 +2388,19 @@ int audio_stream_mixed_record_stop(AudioStream *st) {
 		ms_filter_call_method(st->outbound_mixer, MS_AUDIO_MIXER_ENABLE_OUTPUT, &mctl);
 		ms_filter_call_method_noarg(recorder, MS_RECORDER_PAUSE);
 		ms_filter_call_method_noarg(recorder, MS_RECORDER_CLOSE);
+		if (st->separate_recording_channels && recorder == st->av_recorder.recorder && st->av_recorder.video_input) {
+			MSItcFormatLock lock = {FALSE, NULL};
+			ms_filter_call_method(st->av_recorder.video_input, MS_ITC_SOURCE_LOCK_FORMAT, &lock);
+		}
 	}
 	return 0;
+}
+
+bool_t audio_stream_mixed_record_is_running(AudioStream *st) {
+	MSRecorderState state = MSRecorderClosed;
+	MSFilter *recorder = st->recorder_file ? get_recorder(st) : NULL;
+	return recorder && ms_filter_call_method(recorder, MS_RECORDER_GET_STATE, &state) == 0 &&
+	       state == MSRecorderRunning;
 }
 
 uint32_t audio_stream_get_features(AudioStream *st) {
@@ -2542,7 +2766,12 @@ void audio_stream_stop(AudioStream *stream) {
 			if (stream->recorder) {
 				ms_filter_unlink(stream->outbound_mixer, 1, stream->recorder_mixer, 0);
 				ms_filter_unlink(stream->recv_tee, 1, stream->recorder_mixer, 1);
-				ms_filter_unlink(stream->recorder_mixer, 0, stream->recorder, 0);
+				if (stream->recorder_tee) {
+					ms_filter_unlink(stream->recorder_mixer, 0, stream->recorder_tee, 0);
+					ms_filter_unlink(stream->recorder_tee, 0, stream->recorder, 0);
+				} else {
+					ms_filter_unlink(stream->recorder_mixer, 0, stream->recorder, 0);
+				}
 			}
 			/*dismantle the remote play part*/
 			close_av_player(stream);
@@ -2680,6 +2909,8 @@ bool_t audio_stream_zrtp_enabled(const AudioStream *stream) {
 static void configure_av_recorder(AudioStream *stream) {
 	if (stream->av_recorder.video_input && stream->av_recorder.recorder) {
 		MSPinFormat pinfmt = {0};
+		/* Separate recording configures the recorder from its locked snapshot. */
+		if (stream->separate_recording_channels) return;
 		ms_filter_call_method(stream->av_recorder.video_input, MS_FILTER_GET_OUTPUT_FMT, &pinfmt);
 		if (pinfmt.fmt) {
 			ms_message("Configuring av recorder with video format %s", ms_fmt_descriptor_to_string(pinfmt.fmt));
@@ -2689,7 +2920,7 @@ static void configure_av_recorder(AudioStream *stream) {
 	}
 }
 
-void audio_stream_link_video(AudioStream *stream, VideoStream *video) {
+int audio_stream_link_video_with_status(AudioStream *stream, VideoStream *video) {
 	bool_t reopen = FALSE;
 	stream->videostream = video;
 	video->audiostream = stream;
@@ -2711,9 +2942,15 @@ void audio_stream_link_video(AudioStream *stream, VideoStream *video) {
 		ms_filter_call_method(video->recorder_output, MS_ITC_SINK_CONNECT, stream->av_recorder.video_input);
 		configure_av_recorder(stream);
 	}
-	if (reopen) {
-		audio_stream_mixed_record_start(stream);
+	if (reopen && audio_stream_mixed_record_start(stream) != 0) {
+		ms_error("AudioStream[%p]: recording stopped because it could not be restarted after linking video.", stream);
+		return -1;
 	}
+	return 0;
+}
+
+void audio_stream_link_video(AudioStream *stream, VideoStream *video) {
+	(void)audio_stream_link_video_with_status(stream, video);
 }
 
 void audio_stream_unlink_video(AudioStream *stream, VideoStream *video) {

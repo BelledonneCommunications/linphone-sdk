@@ -23,7 +23,8 @@
 #include "mediastreamer2/msticker.h"
 
 /*
- This filter transforms stereo buffers to mono and vice versa.
+ This filter transforms stereo buffers to mono and vice versa, or interleaves
+ two mono inputs into a stereo output.
 */
 
 typedef struct AdapterState {
@@ -52,7 +53,9 @@ static void adapter_uninit(MSFilter *f) {
 
 static void adapter_preprocess(MSFilter *f) {
 	AdapterState *s = (AdapterState *)f->data;
-	if (s->inputchans == 2 && s->outputchans == 1) {
+	/* The two-input mode is selected by the graph topology, not by the
+	 * channel counts used for single-input conversion. */
+	if (f->inputs[0] != NULL && f->inputs[1] != NULL) {
 		s->buffer_size = ((f->ticker->interval * s->sample_rate) / 1000) * 2;
 		s->buffer1 = ms_new(uint8_t, s->buffer_size);
 		s->buffer2 = ms_new(uint8_t, s->buffer_size);
@@ -68,6 +71,7 @@ static void adapter_preprocess(MSFilter *f) {
 static void adapter_process_2_inputs_to_single_stereo_output(MSFilter *f) {
 	AdapterState *s = (AdapterState *)f->data;
 	size_t buffer_size1, buffer_size2;
+	bool_t input_available = !ms_queue_empty(f->inputs[0]) || !ms_queue_empty(f->inputs[1]);
 
 	ms_flow_controlled_bufferizer_put_from_queue(&s->input_buffer1, f->inputs[0]);
 	ms_flow_controlled_bufferizer_put_from_queue(&s->input_buffer2, f->inputs[1]);
@@ -75,15 +79,19 @@ static void adapter_process_2_inputs_to_single_stereo_output(MSFilter *f) {
 	buffer_size1 = ms_flow_controlled_bufferizer_get_avail(&s->input_buffer1);
 	buffer_size2 = ms_flow_controlled_bufferizer_get_avail(&s->input_buffer2);
 
-	if (buffer_size1 >= s->buffer_size || buffer_size2 >= s->buffer_size) {
+	if (buffer_size1 >= s->buffer_size || buffer_size2 >= s->buffer_size ||
+	    (!input_available && (buffer_size1 > 0 || buffer_size2 > 0))) {
 		mblk_t *om;
 		unsigned int i;
 
-		if (buffer_size1 < s->buffer_size) memset(s->buffer1, 0, s->buffer_size);
-		if (buffer_size2 < s->buffer_size) memset(s->buffer2, 0, s->buffer_size);
-
-		ms_flow_controlled_bufferizer_read(&s->input_buffer1, s->buffer1, s->buffer_size);
-		ms_flow_controlled_bufferizer_read(&s->input_buffer2, s->buffer2, s->buffer_size);
+		/* Consume available complete samples and pad missing samples with silence.
+		 * Leaving a short frame queued would replay it on a later tick. */
+		memset(s->buffer1, 0, s->buffer_size);
+		memset(s->buffer2, 0, s->buffer_size);
+		buffer_size1 = MIN(buffer_size1, s->buffer_size) / sizeof(int16_t) * sizeof(int16_t);
+		buffer_size2 = MIN(buffer_size2, s->buffer_size) / sizeof(int16_t) * sizeof(int16_t);
+		if (buffer_size1) ms_flow_controlled_bufferizer_read(&s->input_buffer1, s->buffer1, buffer_size1);
+		if (buffer_size2) ms_flow_controlled_bufferizer_read(&s->input_buffer2, s->buffer2, buffer_size2);
 
 		om = allocb(s->buffer_size * 2, 0);
 

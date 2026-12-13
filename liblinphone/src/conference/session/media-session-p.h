@@ -92,6 +92,9 @@ public:
 
 	MediaSessionParams *createMediaSessionParams();
 
+	// Consumed by Call::iterate after stream rendering and SIP transactions.
+	bool recordingStopNotificationPending = false;
+
 	MediaSessionParams *getCurrentParams() const {
 		if (currentParams) currentParams->prohibitReuse();
 		return static_cast<MediaSessionParams *>(currentParams);
