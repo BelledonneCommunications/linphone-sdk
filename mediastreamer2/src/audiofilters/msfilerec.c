@@ -156,10 +156,11 @@ static int rec_open(MSFilter *f, void *arg) {
 			goto fail;
 		}
 	} else if (s->is_wav) {
-		/* Reserve the header before writing PCM. Rewriting it on close must
-		 * not overwrite the first samples or inflate the declared data size. */
-		if (write_wav_header(s->fp, s->rate, s->nchannels, 0) != 0 ||
-		    bctbx_file_seek(s->fp, (off_t)sizeof(wave_header_t), SEEK_SET) == BCTBX_VFS_ERROR) {
+		/* Reserve the WAV header with a sequential write, as in the legacy
+		 * recorder. Write the finalized header after draining the PCM writer. */
+		wave_header_t placeholder = {0};
+		if (bctbx_file_write2(s->fp, &placeholder, sizeof(placeholder)) != sizeof(placeholder)) {
+			ms_error("Could not reserve space for wave header.");
 			goto fail;
 		}
 	}
