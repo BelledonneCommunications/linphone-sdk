@@ -760,6 +760,10 @@ bool_t linphone_call_is_recording(LinphoneCall *call) {
 	return Call::toCpp(call)->isRecording();
 }
 
+bool_t linphone_call_is_local_recording_active(LinphoneCall *call) {
+	return Call::toCpp(call)->isLocalRecordingActive();
+}
+
 LinphonePlayer *linphone_call_get_player(LinphoneCall *call) {
 	std::shared_ptr<Player> player = Call::toCpp(call)->getPlayer();
 	return player ? player->toC() : nullptr;

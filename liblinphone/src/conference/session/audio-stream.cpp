@@ -863,7 +863,7 @@ void MS2AudioStream::postConfigureAudioStream(bool muted) {
 	if (linphone_core_dtmf_received_has_listener(getCCore())) {
 		audio_stream_play_received_dtmfs(mStream, false);
 	}
-	if (mRecordActive) startRecording();
+	if (mRecordingRequested) startRecording();
 }
 
 void MS2AudioStream::setupRingbackPlayer() {
@@ -941,6 +941,10 @@ void MS2AudioStream::setRecordPath(const std::string &path) {
 	audio_stream_set_mixed_record_file(mStream, path.c_str());
 }
 
+bool MS2AudioStream::isRecording() {
+	return mStream && audio_stream_mixed_record_is_running(mStream);
+}
+
 bool MS2AudioStream::startRecording() {
 	if (!mStream) return false;
 	if (getMediaSessionPrivate().getParams()->getRecordFilePath().empty()) {
@@ -956,8 +960,8 @@ bool MS2AudioStream::startRecording() {
 		return false;
 	}
 	if (media_stream_get_state(&mStream->ms) == MSStreamStarted) {
-		if (audio_stream_mixed_record_start(mStream) != -1) {
-			mRecordActive = true;
+		if (audio_stream_mixed_record_start(mStream) == 0) {
+			mRecordingRequested = true;
 			return true;
 		}
 	}
@@ -966,8 +970,8 @@ bool MS2AudioStream::startRecording() {
 }
 
 void MS2AudioStream::stopRecording() {
-	if (mRecordActive && mStream) audio_stream_mixed_record_stop(mStream);
-	mRecordActive = false;
+	if (mRecordingRequested && mStream) audio_stream_mixed_record_stop(mStream);
+	mRecordingRequested = false;
 }
 
 float MS2AudioStream::getPlayVolume() {
