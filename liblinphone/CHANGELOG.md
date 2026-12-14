@@ -9,13 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 This changelog file was started on October 2019. Previous changes were more or less tracked in the *NEWS* file.
 
 ## [Latest]
+### Added
+- `linphone_chat_message_get_custom_header_field_values()`/`linphone_event_get_custom_header_field_values()`/`linphone_call_params_get_custom_header_field_values()` to get multiple values on multiple custom headers.
+
 ### Fixed
 - Chat : a message queued in an encrypted chat room is now always sent after the waiting delay expires.
+
+### Removed
+- `linphone_chat_message_get_custom_header()` replaced by `linphone_chat_message_get_custom_header_field_values()`.
+- `linphone_event_get_custom_header()` replaced by `linphone_event_get_custom_header_field_values()`.
+- `linphone_call_params_get_custom_header()` replaced by `linphone_call_params_get_custom_header_field_values()`.
 
 ## [5.5.50] - 2026-12-16
 ### Added
 - `linphone_core_create_subscribe_3()` to create an outgoing subscription from a `LinphoneAccount` instead of a `LinphoneProxyConfig`
 - Notify the application that it must take care of refreshing the Bearer token. This occurs when the refresh token or the authorisation server is not set
+- `linphone_chat_message_get_custom_header_field_values()`/`linphone_event_get_custom_header_field_values()`/`linphone_call_params_get_custom_header_field_values()` to get multiple values on multiple custom headers.
 
 ### Fixed
 - SUBSCRIBE challenged with 401/407 while the OAuth2 bearer access token was expired: the subscription was not retried after the token refresh. The access token is now refreshed with the refresh token and the SUBSCRIBE is sent again with the new token.
@@ -26,6 +35,9 @@ This changelog file was started on October 2019. Previous changes were more or l
 
 ### Removed
 - `linphone_core_create_subscribe_2()`, replaced by `linphone_core_create_subscribe_3()`.
+- `linphone_chat_message_get_custom_header()` replaced by `linphone_chat_message_get_custom_header_field_values()`.
+- `linphone_event_get_custom_header()` replaced by `linphone_event_get_custom_header_field_values()`.
+- `linphone_call_params_get_custom_header()` replaced by `linphone_call_params_get_custom_header_field_values()`.
 
 ## [5.5.48] - 2026-12-11
 

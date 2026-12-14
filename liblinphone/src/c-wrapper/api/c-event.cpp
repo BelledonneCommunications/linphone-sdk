@@ -449,6 +449,11 @@ void linphone_event_remove_custom_header(LinphoneEvent *linphone_event, const ch
 	Event::toCpp(linphone_event)->removeCustomHeader(L_C_TO_STRING(name));
 }
 
+bctbx_list_t *linphone_event_get_custom_header_field_values(const LinphoneEvent *linphone_event, const char *name) {
+	EventLogContextualizer logContextualizer(linphone_event);
+	return Event::toCpp(linphone_event)->getCustomHeaderFieldValuesCList(L_C_TO_STRING(name));
+}
+
 const char *linphone_event_get_custom_header(LinphoneEvent *linphone_event, const char *name) {
 	EventLogContextualizer logContextualizer(linphone_event);
 	return Event::toCpp(linphone_event)->getCustomHeaderCstr(L_C_TO_STRING(name));

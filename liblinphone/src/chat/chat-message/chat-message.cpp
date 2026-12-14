@@ -706,6 +706,17 @@ string ChatMessagePrivate::getSalCustomHeaderValue(const string &name) const {
 	return L_C_TO_STRING(sal_custom_header_find(salCustomHeaders, name.c_str()));
 }
 
+bctbx_list_t *ChatMessagePrivate::getSalCustomHeaderValuesCList(const string &name) const {
+	return sal_custom_header_find_field_values(salCustomHeaders, name.c_str());
+}
+
+list<string> ChatMessagePrivate::getSalCustomHeaderValues(const string &name) const {
+	bctbx_list_t *cResults = getSalCustomHeaderValuesCList(name);
+	list<string> values = L_GET_CPP_LIST_FROM_C_LIST(cResults, const char *, string);
+	bctbx_list_free(cResults);
+	return values;
+}
+
 // -----------------------------------------------------------------------------
 // Below methods are only for C API backward compatibility...
 // -----------------------------------------------------------------------------

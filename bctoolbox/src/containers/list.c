@@ -264,6 +264,19 @@ bctbx_list_t *bctbx_list_find_custom(const bctbx_list_t *list, bctbx_compare_fun
 	return NULL;
 }
 
+bctbx_list_t *bctbx_list_extract_custom(const bctbx_list_t *list,
+                                        bctbx_compare_func compare_func,
+                                        const void *user_data,
+                                        bctbx_list_copy_func copyfunc) {
+	bctbx_list_t *ret = NULL;
+	for (; list != NULL; list = list->next) {
+		if (compare_func(list->data, user_data) == 0) {
+			ret = bctbx_list_append(ret, copyfunc ? copyfunc(list->data) : list->data);
+		}
+	}
+	return ret;
+}
+
 bctbx_list_t *bctbx_list_delete_custom(bctbx_list_t *list, bctbx_compare_func compare_func, const void *user_data) {
 	bctbx_list_t *elem = bctbx_list_find_custom(list, compare_func, user_data);
 	if (elem != NULL) {

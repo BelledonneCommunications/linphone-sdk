@@ -45,6 +45,7 @@ typedef struct _bctbx_list belle_sip_list_t;
 
 #define belle_sip_compare_func bctbx_compare_func
 #define belle_sip_list_find_custom bctbx_list_find_custom
+#define belle_sip_list_extract_custom bctbx_list_extract_custom
 #define belle_sip_list_nth_data bctbx_list_nth_data
 #define belle_sip_list_position bctbx_list_position
 #define belle_sip_list_index bctbx_list_index

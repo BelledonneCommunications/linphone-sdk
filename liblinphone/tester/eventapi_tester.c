@@ -27,6 +27,7 @@
 #include "linphone/api/c-event.h"
 #include "linphone/core.h"
 #include "linphone/lpconfig.h"
+#include "shared_tester_functions.h"
 #include "tester_utils.h"
 
 static const char *notify_content = "<somexml2>blabla</somexml2>";
@@ -1154,6 +1155,76 @@ static void subscription_timeout_and_retry(void) {
 	linphone_core_manager_destroy(pauline);
 }
 
+static void
+check_custom_headers_subscribe_changing_state(LinphoneCore *lc, LinphoneEvent *lev, LinphoneSubscriptionState state) {
+	const char *custom_header = "X-Custom";
+	const char *custom_header_field_values[] = {"a,b,c", "d", "e,f"};
+	bctbx_list_t *headers = linphone_event_get_custom_header_field_values(lev, custom_header);
+	BC_ASSERT_PTR_NOT_NULL(headers);
+	size_t count = 0;
+	for (bctbx_list_t *h = headers; h; h = h->next, ++count) {
+		BC_ASSERT_STRING_EQUAL((const char *)bctbx_list_get_data(h), custom_header_field_values[count]);
+	}
+	bctbx_list_free(headers);
+
+	linphone_subscription_state_change_take_ref(lc, lev, state);
+}
+static void subscribe_with_multiple_headers(void) {
+	const char *subscribe_template = "SUBSCRIBE sip:%s@sip.example.org SIP/2.0\r\n"
+	                                 "Via: SIP/2.0/UDP 127.0.0.1:80;branch=z9hG4bK.No1Hwcz0N;rport\r\n"
+	                                 "From: <sip:%s@sip.example.org>;tag=doAGroodT\r\n"
+	                                 "To: sip:%s@sip.example.org\r\n"
+	                                 "CSeq: 21 SUBSCRIBE\r\n"
+	                                 "Call-ID: SmZ9tW7MMo\r\n"
+	                                 "Max-Forwards: 70\r\n"
+	                                 "Supported: replace, outbound, gruu\r\n"
+	                                 "Supported: path\r\n"
+	                                 "Event: dodo\r\n"
+	                                 "Expires: 30\r\n"
+	                                 "Contact: <sip:%s@sip.example.org>\r\n"
+	                                 "Last-Notify-Version: 0\r\n"
+	                                 "User-Agent: Unknown\r\n"
+	                                 "Content-Length: 0\r\n"
+	                                 "X-Custom: a,b,c\r\n"
+	                                 "X-Custom: d\r\n"
+	                                 "X-Custom: e,f\r\n"
+	                                 "\r\n";
+
+	LinphoneCoreManager *marie = linphone_core_manager_new("laure_rc_udp");
+	LinphoneCoreManager *pauline = linphone_core_manager_new("pauline_tcp_rc");
+	LinphoneCoreCbs *cbs = linphone_factory_create_core_cbs(linphone_factory_get());
+	linphone_core_cbs_set_subscription_state_changed(cbs, linphone_subscription_state_change_take_ref);
+	linphone_core_add_callbacks(pauline->lc, cbs);
+	linphone_core_cbs_unref(cbs);
+
+	bctbx_list_t *lcs = bctbx_list_append(NULL, marie->lc);
+
+	lcs = bctbx_list_append(lcs, pauline->lc);
+
+	cbs = linphone_factory_create_core_cbs(linphone_factory_get());
+	linphone_core_cbs_set_subscription_state_changed(cbs, check_custom_headers_subscribe_changing_state);
+	linphone_core_add_callbacks(pauline->lc, cbs);
+	linphone_core_cbs_unref(cbs);
+
+	pauline->subscribe_policy = DoNothingWithSubscription;
+
+	LinphoneTransports *tp = linphone_core_get_transports_used(pauline->lc);
+	const char *marie_username = linphone_address_get_username(marie->identity);
+	const char *pauline_username = linphone_address_get_username(pauline->identity);
+	char *subscribe_body =
+	    bctbx_strdup_printf(subscribe_template, pauline_username, marie_username, pauline_username, marie_username);
+	BC_ASSERT_TRUE(liblinphone_tester_send_data(subscribe_body, strlen(subscribe_body), "127.0.0.1",
+	                                            linphone_transports_get_udp_port(tp), SOCK_DGRAM) > 0);
+	linphone_transports_unref(tp);
+
+	BC_ASSERT_TRUE(wait_for_list(lcs, &pauline->stat.number_of_LinphoneSubscriptionIncomingReceived, 1,
+	                             liblinphone_tester_sip_timeout));
+
+	bctbx_list_free(lcs);
+	linphone_core_manager_destroy(marie);
+	linphone_core_manager_destroy(pauline);
+}
+
 static test_t event_tests[] = {
     TEST_ONE_TAG("Subscribe declined", subscribe_test_declined, "presence"),
     TEST_ONE_TAG("Subscribe terminated by subscriber", subscribe_test_terminated_by_subscriber, "presence"),
@@ -1182,7 +1253,8 @@ static test_t event_tests[] = {
     TEST_NO_TAG("Subscription terminated, late incoming NOTIFY", subscribe_terminated_before_receiving_2nd_notify),
     TEST_NO_TAG("Subscription terminated, late first incoming NOTIFY",
                 subscribe_terminated_before_receiving_1st_notify),
-    TEST_NO_TAG("Subscription timeout, and retry", subscription_timeout_and_retry)};
+    TEST_NO_TAG("Subscription timeout, and retry", subscription_timeout_and_retry),
+    TEST_NO_TAG("Subscription with multiple headers", subscribe_with_multiple_headers)};
 
 test_suite_t event_test_suite = {"Event",
                                  NULL,

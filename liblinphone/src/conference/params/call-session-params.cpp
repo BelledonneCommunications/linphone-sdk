@@ -272,9 +272,22 @@ void CallSessionParams::clearCustomHeaders() {
 	d->setCustomHeaders(nullptr);
 }
 
-const char *CallSessionParams::getCustomHeader(const string &headerName) const {
+const char *CallSessionParams::getCustomHeaderFieldValue(const string &headerName) const {
 	L_D();
 	return sal_custom_header_find(d->customHeaders, headerName.c_str());
+}
+
+bctbx_list_t *CallSessionParams::getCustomHeaderFieldValuesCList(const string &headerName) const {
+	L_D();
+	return sal_custom_header_find_field_values(d->customHeaders, headerName.c_str());
+}
+
+std::list<std::string> CallSessionParams::getCustomHeaderFieldValues(const string &headerName) const {
+	L_D();
+	bctbx_list_t *cResult = sal_custom_header_find_field_values(d->customHeaders, headerName.c_str());
+	std::list<std::string> result = L_GET_CPP_LIST_FROM_C_LIST(cResult, const char *, string);
+	bctbx_list_free(cResult);
+	return result;
 }
 
 // -----------------------------------------------------------------------------

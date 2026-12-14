@@ -103,6 +103,20 @@ const char *sal_custom_header_find(const SalCustomHeader *ch, const char *name) 
 	return NULL;
 }
 
+bctbx_list_t *sal_custom_header_find_field_values(const SalCustomHeader *ch, const char *name) {
+	bctbx_list_t *ret = NULL;
+	if (ch) {
+		for (const bctbx_list_t *l = belle_sip_message_get_headers((belle_sip_message_t *)ch, name); l != NULL;
+		     l = l->next) {
+			belle_sip_header_t *h = (belle_sip_header_t *)l->data;
+			if (h) {
+				ret = bctbx_list_append(ret, (void *)belle_sip_header_get_unparsed_value(h));
+			}
+		}
+	}
+	return ret;
+}
+
 SalCustomHeader *sal_custom_header_remove(SalCustomHeader *ch, const char *name) {
 	belle_sip_message_t *msg = (belle_sip_message_t *)ch;
 	if (msg == NULL) return NULL;
@@ -289,6 +303,10 @@ void sal_end_background_task(unsigned long id) {
 	belle_sip_end_background_task(id);
 }
 
+static int sal_header_comp_func(const belle_sip_header_t *h, const char *b) {
+	return strcasecmp(belle_sip_header_get_name(h), b);
+}
+
 static belle_sip_header_t *sal_body_handler_find_header(const SalBodyHandler *body_handler, const char *header_name) {
 	belle_sip_body_handler_t *bsbh = BELLE_SIP_BODY_HANDLER(body_handler);
 	if (bsbh) {
@@ -301,6 +319,16 @@ static belle_sip_header_t *sal_body_handler_find_header(const SalBodyHandler *bo
 		}
 	}
 	return NULL;
+}
+
+static belle_sip_list_t *sal_body_handler_find_headers(const SalBodyHandler *body_handler, const char *header_name) {
+	belle_sip_body_handler_t *bsbh = BELLE_SIP_BODY_HANDLER(body_handler);
+	belle_sip_list_t *headers = NULL;
+	if (bsbh) {
+		headers = belle_sip_list_extract_custom(belle_sip_body_handler_get_headers(bsbh),
+		                                        (belle_sip_compare_func)sal_header_comp_func, header_name, NULL);
+	}
+	return headers;
 }
 
 SalBodyHandler *sal_body_handler_new(void) {
@@ -486,4 +514,15 @@ const char *sal_body_handler_get_header(const SalBodyHandler *body_handler, cons
 
 const belle_sip_list_t *sal_body_handler_get_headers(const SalBodyHandler *body_handler) {
 	return belle_sip_body_handler_get_headers(BELLE_SIP_BODY_HANDLER(body_handler));
+}
+
+belle_sip_list_t *sal_body_handler_find_field_values(const SalBodyHandler *body_handler, const char *header_name) {
+	belle_sip_list_t *result = NULL;
+	belle_sip_list_t *headers = sal_body_handler_find_headers(body_handler, header_name);
+	for (const belle_sip_list_t *l = headers; l != NULL; l = l->next) {
+		result =
+		    belle_sip_list_append(result, (void *)belle_sip_header_get_unparsed_value((belle_sip_header_t *)l->data));
+	}
+	bctbx_list_free(headers);
+	return result;
 }

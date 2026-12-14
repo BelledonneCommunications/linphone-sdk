@@ -186,6 +186,8 @@ public:
 	void addSalCustomHeader(const std::string &name, const std::string &value);
 	void removeSalCustomHeader(const std::string &name);
 	std::string getSalCustomHeaderValue(const std::string &name) const;
+	bctbx_list_t *getSalCustomHeaderValuesCList(const std::string &name) const;
+	std::list<std::string> getSalCustomHeaderValues(const std::string &name) const;
 
 	void loadFileTransferUrlFromBodyToContent();
 	std::string createFakeFileTransferFromUrl(const std::string &url);

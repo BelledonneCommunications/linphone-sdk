@@ -87,6 +87,10 @@ BCTBX_PUBLIC bctbx_list_t *bctbx_list_free_with_data(bctbx_list_t *list, bctbx_l
 
 BCTBX_PUBLIC bctbx_list_t *
 bctbx_list_find_custom(const bctbx_list_t *list, bctbx_compare_func cmp, const void *user_data);
+BCTBX_PUBLIC bctbx_list_t *bctbx_list_extract_custom(const bctbx_list_t *list,
+                                                     bctbx_compare_func compare_func,
+                                                     const void *user_data,
+                                                     bctbx_list_copy_func copyfunc);
 BCTBX_PUBLIC void *bctbx_list_nth_data(const bctbx_list_t *list, int index);
 BCTBX_PUBLIC int bctbx_list_position(const bctbx_list_t *list, bctbx_list_t *elem);
 BCTBX_PUBLIC int bctbx_list_index(const bctbx_list_t *list, void *data);

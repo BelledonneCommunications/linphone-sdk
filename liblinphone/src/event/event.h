@@ -72,6 +72,8 @@ public:
 	void removeCustomHeader(const std::string &name);
 	const char *getCustomHeaderCstr(const std::string &name);
 	std::string getCustomHeader(const std::string &name);
+	bctbx_list_t *getCustomHeaderFieldValuesCList(const std::string &name) const;
+	std::list<std::string> getCustomHeaderFieldValues(const std::string &name) const;
 
 	const std::string &getName() const;
 
