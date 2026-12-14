@@ -1295,11 +1295,14 @@ IceService::planLocalNetworkPermissionCheck(const list<string> &localAddrs, cons
 		                                [family](const IfAddrs::VpnRoute &r) { return r.family == family; });
 		const auto addr = std::find_if(localAddrs.cbegin(), localAddrs.cend(), [&](const string &a) {
 			if (IfAddrs::getAddressFamily(a) != family) return false;
-			if (route == snapshot.vpnRoutes.cend()) return true;
 			/* Sending to the VPN address does not come back, whatever the permission: use another address. */
-			if (IfAddrs::isSameAddress(a, route->address)) return false;
+			if (route != snapshot.vpnRoutes.cend() && IfAddrs::isSameAddress(a, route->address)) return false;
+			/*
+			 * Only an address the local network permission applies to tells anything: a packet sent to a VPN or to a
+			 * cellular address (e.g. the 464XLAT one, 192.0.0.2) does not come back either, even when it is granted.
+			 */
 			const auto ifAddr = IfAddrs::findInterface(snapshot.interfaces, a);
-			return !ifAddr || !ifAddr->isVpn();
+			return !ifAddr || (!ifAddr->isVpn() && !ifAddr->cellular);
 		});
 		if (addr != localAddrs.cend()) {
 			plan.addresses.push_back(*addr);

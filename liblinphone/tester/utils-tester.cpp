@@ -631,6 +631,23 @@ static void vpn_local_network_permission_plan(void) {
 	plan = IceService::planLocalNetworkPermissionCheck({"203.0.113.40"}, snapshot);
 	BC_ASSERT_TRUE(plan.assumeGranted);
 	BC_ASSERT_TRUE(plan.addresses.empty());
+
+	/* Cellular addresses (here the 464XLAT one) never get the packet back either: listed first, they are skipped. */
+	snapshot.interfaces.push_back(vpn_test_interface("pdp_ip0", "192.0.0.2", true, true));
+	snapshot.interfaces.push_back(vpn_test_interface("pdp_ip0", "2001:db8:2::60", true, true));
+	plan = IceService::planLocalNetworkPermissionCheck(
+	    {"203.0.113.40", "192.0.0.2", "2001:db8:2::60", "192.0.2.50", "2001:db8:1::50"}, snapshot);
+	BC_ASSERT_FALSE(plan.assumeGranted);
+	BC_ASSERT_TRUE(vpn_test_list_equals(plan.addresses, {"192.0.2.50", "2001:db8:1::50"}));
+	/* VPN and cellular only: nothing can be checked, the permission is assumed granted. */
+	plan = IceService::planLocalNetworkPermissionCheck({"203.0.113.40", "192.0.0.2", "2001:db8:2::60"}, snapshot);
+	BC_ASSERT_TRUE(plan.assumeGranted);
+	BC_ASSERT_TRUE(plan.addresses.empty());
+	/* No VPN: a cellular address listed first is skipped as well. */
+	snapshot.vpnRoutes.clear();
+	plan = IceService::planLocalNetworkPermissionCheck({"192.0.0.2", "2001:db8:2::60", "192.0.2.50"}, snapshot);
+	BC_ASSERT_FALSE(plan.assumeGranted);
+	BC_ASSERT_TRUE(vpn_test_list_equals(plan.addresses, {"192.0.2.50", ""}));
 }
 
 static void vpn_snapshot_matches_host(void) {
