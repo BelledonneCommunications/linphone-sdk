@@ -27,6 +27,7 @@
 #include "conference/session/call-session.h"
 #include "conference/session/media-description-renderer.h"
 #include "nat/nat-policy.h"
+#include "utils/if-addrs.h"
 
 LINPHONE_BEGIN_NAMESPACE
 
@@ -136,6 +137,9 @@ public:
 
 private:
 	[[nodiscard]] static bool checkLocalNetworkPermission(const std::string &localAddr);
+	static void restrictHostCandidatesToVpn(std::list<std::string> &localAddrs,
+	                                        const std::list<IfAddrs::VpnRoute> &vpnRoutes,
+	                                        const std::string &mediaLocalIp);
 	[[nodiscard]] static bool iceFoundInMediaDescription(const std::shared_ptr<SalMediaDescription> &md);
 	[[nodiscard]] static bool hasRelayCandidates(const SalMediaDescription &md);
 	static void getIceDefaultAddrAndPort(uint16_t componentID,
@@ -180,6 +184,7 @@ private:
 	bool mGatheringFinished = false;
 	bool mAllowLateIce = false;
 	bool mDontDefaultToStunCandidates = false;
+	bool mRestrictHostCandidatesToVpn = true;
 	bool mEnableIntegrityCheck = true;
 	bool mIceWasDisabled = false; // Remember that at some point ICE was disabled by an incoming offer or answer.
 	bool mInsideGatherIceCandidates{};

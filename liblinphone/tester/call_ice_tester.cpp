@@ -39,6 +39,7 @@
 #include "sal/sal_stream_description.h"
 #include "shared_tester_functions.h"
 #include "tester_utils.h"
+#include "utils/if-addrs.h"
 
 static void call_with_ice_in_ipv4_with_v6_enabled(void) {
 	LinphoneCoreManager *marie;
@@ -1090,6 +1091,68 @@ end:
 #endif
 }
 
+#ifdef __APPLE__
+static bool local_desc_has_host_candidate(LinphoneCall *call, const char *addr) {
+	const LinphonePrivate::SalMediaDescription *desc = _linphone_call_get_local_desc(call);
+	if (!desc || desc->streams.empty()) return false;
+	for (const auto &candidate : desc->streams[0].getIceCandidates()) {
+		if (candidate.type == "host" && candidate.addr == addr) return true;
+	}
+	return false;
+}
+
+/*
+ * Simulates a full tunnel VPN (default IPv4 route on a point-to-point interface) and checks the host candidates of an
+ * outgoing call, with [net] ice_restrict_host_candidates_to_vpn at 1 and at 0. No server is needed: the INVITE is sent
+ * to a local port nobody listens to.
+ */
+static void ice_host_candidates_with_vpn_base(bool restrictToVpn) {
+	LinphoneCoreManager *marie = linphone_core_manager_new_with_proxies_check("empty_rc", FALSE);
+	linphone_config_set_int(linphone_core_get_config(marie->lc), "net", "ice_restrict_host_candidates_to_vpn",
+	                        restrictToVpn ? 1 : 0);
+	LinphoneNatPolicy *policy = linphone_core_create_nat_policy(marie->lc);
+	linphone_nat_policy_enable_ice(policy, TRUE);
+	linphone_core_set_nat_policy(marie->lc, policy);
+	linphone_nat_policy_unref(policy);
+
+	LinphonePrivate::IfAddrs::NetworkSnapshot snapshot;
+	LinphonePrivate::IfAddrs::InterfaceAddress tunnel, lan;
+	tunnel.name = "utun99";
+	tunnel.pointToPoint = true;
+	LinphonePrivate::IfAddrs::parseAddress("192.0.2.10", tunnel.address);
+	lan.name = "en99";
+	LinphonePrivate::IfAddrs::parseAddress("198.51.100.20", lan.address);
+	snapshot.interfaces = {tunnel, lan};
+	snapshot.localAddresses = {"192.0.2.10", "198.51.100.20"};
+	LinphonePrivate::IfAddrs::VpnRoute route;
+	route.family = AF_INET;
+	route.address = "192.0.2.10";
+	route.interfaceName = "utun99";
+	snapshot.vpnRoutes = {route};
+	LinphonePrivate::IfAddrs::setSnapshotForTesting(&snapshot);
+
+	LinphoneCall *call = linphone_core_invite(marie->lc, "sip:nobody@127.0.0.1:5999");
+	BC_ASSERT_PTR_NOT_NULL(call);
+	if (call) {
+		BC_ASSERT_TRUE(wait_for_until(marie->lc, NULL, &marie->stat.number_of_LinphoneCallOutgoingProgress, 1, 5000));
+		BC_ASSERT_TRUE(local_desc_has_host_candidate(call, "192.0.2.10"));
+		BC_ASSERT_TRUE(local_desc_has_host_candidate(call, "198.51.100.20") == !restrictToVpn);
+		linphone_call_terminate(call);
+		BC_ASSERT_TRUE(wait_for_until(marie->lc, NULL, &marie->stat.number_of_LinphoneCallReleased, 1, 5000));
+	}
+	LinphonePrivate::IfAddrs::setSnapshotForTesting(nullptr);
+	linphone_core_manager_destroy(marie);
+}
+
+static void ice_host_candidates_restricted_to_vpn(void) {
+	ice_host_candidates_with_vpn_base(true);
+}
+
+static void ice_host_candidates_not_restricted_to_vpn(void) {
+	ice_host_candidates_with_vpn_base(false);
+}
+#endif
+
 static test_t call_with_ice_tests[] = {
     TEST_ONE_TAG("Call with ICE in IPv4 with IPv6 enabled", call_with_ice_in_ipv4_with_v6_enabled, "ICE"),
     TEST_ONE_TAG("Call with ICE IPv4 to IPv6", call_with_ice_ipv4_to_ipv6, "ICE"),
@@ -1163,7 +1226,12 @@ static test_t call_with_ice_tests[] = {
     TEST_ONE_TAG("Call terminated during ICE re-INVITE", call_terminated_during_ice_reinvite, "ICE"),
     TEST_ONE_TAG("Call with ICE using dual-stack stun server", call_with_ice_and_dual_stack_stun_server, "ICE"),
     TEST_ONE_TAG("SRTP ice call to no encryption", srtp_ice_call_to_no_encryption, "ICE"),
-    TEST_ONE_TAG("Call with ICE and asymmetric video", call_with_ice_and_asymmetric_video, "ICE")};
+    TEST_ONE_TAG("Call with ICE and asymmetric video", call_with_ice_and_asymmetric_video, "ICE"),
+#ifdef __APPLE__
+    TEST_ONE_TAG("ICE host candidates restricted to VPN", ice_host_candidates_restricted_to_vpn, "ICE"),
+    TEST_ONE_TAG("ICE host candidates not restricted to VPN", ice_host_candidates_not_restricted_to_vpn, "ICE"),
+#endif
+};
 
 test_suite_t call_with_ice_test_suite = {"Call with ICE",
                                          NULL,

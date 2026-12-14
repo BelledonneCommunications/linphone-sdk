@@ -36,6 +36,8 @@
 
 #include "utils/if-addrs.h"
 
+#include <sstream>
+
 #if defined(__APPLE__)
 #include "TargetConditionals.h"
 #if TARGET_OS_OSX
@@ -54,6 +56,8 @@ IceService::IceService(StreamsGroup &sg) : mStreamsGroup(sg) {
 	mEnableIntegrityCheck =
 	    linphone_config_get_int(config, "net", "ice_session_enable_message_integrity_check", 1) != 0;
 	mDontDefaultToStunCandidates = linphone_config_get_int(config, "net", "dont_default_to_stun_candidates", 0) != 0;
+	mRestrictHostCandidatesToVpn =
+	    linphone_config_get_int(config, "net", "ice_restrict_host_candidates_to_vpn", 1) != 0;
 }
 
 IceService::~IceService() {
@@ -290,8 +294,47 @@ LinphoneCore *IceService::getCCore() const {
 	return mStreamsGroup.getCCore();
 }
 
+/*
+ * Apple platforms only. When the default route goes through a VPN interface (full tunnel), host candidates on other
+ * interfaces are harmful: oRTP forces the source address of each connectivity check to the address of its local
+ * candidate (IP_PKTINFO/IP_RECVDSTADDR), so checks towards destinations routed through the VPN leave with a non-VPN
+ * source address. VPN clients enforcing the tunnel source address then drop the UDP flow of the whole socket towards
+ * that destination, RTP included (sendto() fails with EPIPE). Keep only the VPN address for such a family.
+ * Trade-off: with a full tunnel that excludes the local network, the direct path to a peer on the same LAN is lost.
+ */
+void IceService::restrictHostCandidatesToVpn(list<string> &localAddrs,
+                                             const list<IfAddrs::VpnRoute> &vpnRoutes,
+                                             const string &mediaLocalIp) {
+	auto removed = IfAddrs::keepOnlyVpnAddresses(localAddrs, vpnRoutes);
+	if (removed.empty()) return;
+	if (std::find(removed.cbegin(), removed.cend(), mediaLocalIp) != removed.cend()) {
+		/* The default candidate must exist. It may be outside the VPN, e.g. if the SIP connection predates the VPN. */
+		removed.remove(mediaLocalIp);
+		localAddrs.push_back(mediaLocalIp);
+		lWarning() << "ICE: media local address " << mediaLocalIp << " is not on the VPN interface but is kept as the "
+		           << "default candidate, connectivity checks from it may be dropped by the VPN.";
+	}
+	for (const auto &route : vpnRoutes) {
+		ostringstream skipped;
+		for (const auto &addr : removed) {
+			if (IfAddrs::getAddressFamily(addr) != route.family) continue;
+			skipped << (skipped.tellp() > 0 ? ", " : "") << addr;
+		}
+		if (skipped.tellp() <= 0) continue;
+		lInfo() << "ICE: default " << (route.family == AF_INET6 ? "IPv6" : "IPv4") << " route is on VPN interface "
+		        << route.interfaceName << ", host candidates restricted to " << route.address
+		        << ", skipped: " << skipped.str() << " ([net] ice_restrict_host_candidates_to_vpn=0 to disable).";
+	}
+}
+
 int IceService::gatherLocalCandidates() const {
+#if defined(__APPLE__)
+	/* A single snapshot, so that local addresses and VPN routes are consistent. */
+	const auto snapshot = IfAddrs::takeSnapshot();
+	list<string> localAddrs = snapshot.localAddresses;
+#else
 	list<string> localAddrs = IfAddrs::fetchLocalAddresses();
+#endif
 	const bool ipv6Allowed = linphone_core_ipv6_enabled(getCCore()) != FALSE;
 	const auto &mediaLocalIp = getMediaSessionPrivate().getMediaLocalIp();
 	const auto it = std::find(localAddrs.cbegin(), localAddrs.cend(), mediaLocalIp);
@@ -305,6 +348,9 @@ int IceService::gatherLocalCandidates() const {
 	    !hasLocalNetworkPermission(localAddrs)) {
 		return -1;
 	}
+#endif
+#if defined(__APPLE__)
+	if (mRestrictHostCandidatesToVpn) restrictHostCandidatesToVpn(localAddrs, snapshot.vpnRoutes, mediaLocalIp);
 #endif
 	const auto &streams = mStreamsGroup.getStreams();
 	for (const auto &stream : streams) {
