@@ -14,6 +14,7 @@ From the 5.6 SDK release, all changes are tracked in this changelog. Changelogs 
 ## [Unreleased]
 
 ### Added
+- Add `linphone_call_is_local_recording_active()` for applications that display or control the actual local recorder. It reports an active recorder independently of SIP recording signaling or a pending request to resume after media reconstruction.
 - belle-sip: add SIP request interception hooks and proxy mode next-hop routing.
 - Add stateful PRACK sending [RFC3262](https://www.rfc-editor.org/info/rfc3262)
 - MainDb: An API to check tables and schemas in order to know if an upgrade is needed. Forbid to start the core if upgrade is not done.
