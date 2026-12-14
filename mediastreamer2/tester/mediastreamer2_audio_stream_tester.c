@@ -1740,6 +1740,29 @@ static void measure_recording_block(RecordingSpectrum *spectrum, mblk_t *block, 
 	spectrum->frames += frames;
 }
 
+static uint32_t recording_test_read_le32(const unsigned char *bytes) {
+	return (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8) | ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
+}
+
+static void check_recording_wav_header(const char *path) {
+	unsigned char header[44];
+	FILE *file = fopen(path, "rb");
+	if (!BC_ASSERT_PTR_NOT_NULL(file)) return;
+
+	if (BC_ASSERT_TRUE(fread(header, 1, sizeof(header), file) == sizeof(header)) &&
+	    BC_ASSERT_TRUE(fseek(file, 0, SEEK_END) == 0)) {
+		const long file_size = ftell(file);
+		BC_ASSERT_TRUE(memcmp(header, "RIFF", 4) == 0);
+		BC_ASSERT_TRUE(memcmp(header + 8, "WAVEfmt ", 8) == 0);
+		BC_ASSERT_TRUE(memcmp(header + 36, "data", 4) == 0);
+		if (BC_ASSERT_TRUE(file_size > (long)sizeof(header))) {
+			BC_ASSERT_TRUE(recording_test_read_le32(header + 4) == (uint64_t)file_size - 8);
+			BC_ASSERT_TRUE(recording_test_read_le32(header + 40) == (uint64_t)file_size - sizeof(header));
+		}
+	}
+	fclose(file);
+}
+
 static void check_recording_channels(const char *path, MSFilterId player_id, bool_t separate, bool_t with_video) {
 	MSFilter *player = ms_factory_create_filter(_factory, player_id);
 	MSFilter *decoder = NULL;
@@ -2119,6 +2142,7 @@ cleanup:
 	if (local) audio_stream_stop(local);
 	if (remote) audio_stream_stop(remote);
 	if (profile) rtp_profile_destroy(profile);
+	if (recorded && player_id == MS_FILE_PLAYER_ID) check_recording_wav_header(record_file);
 	if (recorded) check_recording_channels(record_file, player_id, separate,
 	                                       with_video && !add_video_during_recording && !no_video_packets);
 	if (player_probe) ms_filter_destroy(player_probe);
