@@ -345,7 +345,7 @@ int IceService::gatherLocalCandidates() const {
 
 #if defined(__APPLE__) && TARGET_OS_MAC
 	if ((TARGET_OS_OSX || getPlatformHelpers(getCCore())->getNetworkType() == PlatformHelpers::NetworkType::Wifi) &&
-	    !hasLocalNetworkPermission(localAddrs)) {
+	    !hasLocalNetworkPermission(localAddrs, snapshot)) {
 		return -1;
 	}
 #endif
@@ -1155,7 +1155,12 @@ bool IceService::reinviteNeedsDeferedResponse(const std::shared_ptr<SalMediaDesc
 }
 
 bool IceService::hasLocalNetworkPermission() {
+#if defined(__APPLE__) && !TARGET_OS_OSX
+	const auto snapshot = IfAddrs::takeSnapshot();
+	return hasLocalNetworkPermission(snapshot.localAddresses, snapshot);
+#else
 	return hasLocalNetworkPermission(IfAddrs::fetchLocalAddresses());
+#endif
 }
 
 bool IceService::checkLocalNetworkPermission(const string &localAddr) {
@@ -1280,41 +1285,69 @@ static bool hasMacOSLocalNetworkPermission() {
 }
 #endif
 
+IceService::LocalNetworkPermissionCheckPlan
+IceService::planLocalNetworkPermissionCheck(const list<string> &localAddrs, const IfAddrs::NetworkSnapshot &snapshot) {
+	LocalNetworkPermissionCheckPlan plan;
+	bool somethingToCheck = false;
+
+	for (int family : {AF_INET, AF_INET6}) {
+		const auto route = std::find_if(snapshot.vpnRoutes.cbegin(), snapshot.vpnRoutes.cend(),
+		                                [family](const IfAddrs::VpnRoute &r) { return r.family == family; });
+		const auto addr = std::find_if(localAddrs.cbegin(), localAddrs.cend(), [&](const string &a) {
+			if (IfAddrs::getAddressFamily(a) != family) return false;
+			if (route == snapshot.vpnRoutes.cend()) return true;
+			/* Sending to the VPN address does not come back, whatever the permission: use another address. */
+			if (IfAddrs::isSameAddress(a, route->address)) return false;
+			const auto ifAddr = IfAddrs::findInterface(snapshot.interfaces, a);
+			return !ifAddr || !ifAddr->isVpn();
+		});
+		if (addr != localAddrs.cend()) {
+			plan.addresses.push_back(*addr);
+			somethingToCheck = true;
+		} else if (route == snapshot.vpnRoutes.cend()) {
+			plan.addresses.push_back(string()); /* As before: the check fails for this family. */
+		}
+	}
+	if (!snapshot.vpnRoutes.empty() && !somethingToCheck) {
+		plan.addresses.clear();
+		plan.assumeGranted = true;
+	}
+	return plan;
+}
+
+bool IceService::hasLocalNetworkPermission(const std::list<std::string> &localAddrs) {
+	return hasLocalNetworkPermission(localAddrs, IfAddrs::NetworkSnapshot());
+}
+
 /*
  * The local network permission check is done by simply sending a packet to itself.
  */
-bool IceService::hasLocalNetworkPermission(const std::list<std::string> &localAddrs) {
+bool IceService::hasLocalNetworkPermission(const std::list<std::string> &localAddrs,
+                                           const IfAddrs::NetworkSnapshot &snapshot) {
 #if defined(__APPLE__) && TARGET_OS_OSX
 	(void)localAddrs;
+	(void)snapshot;
 	/* Unlike on iOS, packets sent to own address are never blocked on macOS: asking Network.framework instead. */
 	bool granted = hasMacOSLocalNetworkPermission();
 	if (granted) lInfo() << "Local network permission is apparently granted (checked with Network.framework)";
 	else lInfo() << "Local network permission seems not granted.";
 	return granted;
 #else
-	string localAddr4;
-	string localAddr6;
-
 	if (localAddrs.empty()) {
 		lError() << "Cannot check the local network permission because the local network addresses are unknown.";
 		return false;
 	}
-	/* Select the first IPv4 and IPv6 addresses */
-	for (const auto &addr : localAddrs) {
-		if (addr.find(':') == string::npos && localAddr4.empty()) {
-			/* not an IPv6 address */
-			localAddr4 = addr;
-		} else if (addr.find(':') != string::npos && localAddr6.empty()) {
-			localAddr6 = addr;
+	const auto plan = planLocalNetworkPermissionCheck(localAddrs, snapshot);
+	if (plan.assumeGranted) {
+		lInfo() << "Local network permission assumed granted: every default route is on a VPN interface and there is "
+		           "no other local address to check it with.";
+		return true;
+	}
+	for (const auto &addr : plan.addresses) {
+		if (checkLocalNetworkPermission(addr)) {
+			lInfo() << "Local network permission is apparently granted (checked with " << addr << " )";
+			return true;
 		}
-	}
-	if (checkLocalNetworkPermission(localAddr4)) {
-		lInfo() << "Local network permission is apparently granted (checked with " << localAddr4 << " )";
-		return true;
-	}
-	if (checkLocalNetworkPermission(localAddr6)) {
-		lInfo() << "Local network permission is apparently granted (checked with " << localAddr4 << " )";
-		return true;
 	}
 	lInfo() << "Local network permission seems not granted.";
 	return false;

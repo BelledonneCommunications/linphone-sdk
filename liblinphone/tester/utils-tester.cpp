@@ -34,6 +34,7 @@
 #include "conference/conference-id.h"
 #include "liblinphone_tester.h"
 #include "linphone/utils/utils.h"
+#include "nat/ice-service.h"
 #include "tester_utils.h"
 #include "utils/if-addrs.h"
 #include "utils/payload-type-handler.h"
@@ -602,6 +603,36 @@ static void vpn_host_candidates_restriction(void) {
 	BC_ASSERT_TRUE(vpn_test_list_equals(removed, {"2001:db8:1::50"}));
 }
 
+static void vpn_local_network_permission_plan(void) {
+	IfAddrs::NetworkSnapshot snapshot;
+	snapshot.interfaces = {vpn_test_tunnel("203.0.113.40"), vpn_test_lan("en0", "192.0.2.50"),
+	                       vpn_test_lan("en0", "2001:db8:1::50")};
+	IfAddrs::VpnRoute ipv4Route;
+	ipv4Route.family = AF_INET;
+	ipv4Route.address = "203.0.113.40";
+	ipv4Route.interfaceName = "utun4";
+
+	/* No VPN: unchanged, first IPv4 then first IPv6 address (an empty one if there is none). */
+	auto plan = IceService::planLocalNetworkPermissionCheck({"192.0.2.50", "2001:db8:1::50", "198.51.100.1"}, snapshot);
+	BC_ASSERT_FALSE(plan.assumeGranted);
+	BC_ASSERT_TRUE(vpn_test_list_equals(plan.addresses, {"192.0.2.50", "2001:db8:1::50"}));
+	plan = IceService::planLocalNetworkPermissionCheck({"192.0.2.50"}, snapshot);
+	BC_ASSERT_TRUE(vpn_test_list_equals(plan.addresses, {"192.0.2.50", ""}));
+
+	snapshot.vpnRoutes = {ipv4Route};
+	/* Full tunnel IPv4: the Wi-Fi address of the same family is checked instead of the VPN address. */
+	plan = IceService::planLocalNetworkPermissionCheck({"203.0.113.40", "192.0.2.50"}, snapshot);
+	BC_ASSERT_FALSE(plan.assumeGranted);
+	BC_ASSERT_TRUE(vpn_test_list_equals(plan.addresses, {"192.0.2.50", ""}));
+	/* Full tunnel IPv4, native IPv6. */
+	plan = IceService::planLocalNetworkPermissionCheck({"203.0.113.40", "2001:db8:1::50", "192.0.2.50"}, snapshot);
+	BC_ASSERT_TRUE(vpn_test_list_equals(plan.addresses, {"192.0.2.50", "2001:db8:1::50"}));
+	/* Only the VPN address: nothing can be checked, the permission is assumed granted. */
+	plan = IceService::planLocalNetworkPermissionCheck({"203.0.113.40"}, snapshot);
+	BC_ASSERT_TRUE(plan.assumeGranted);
+	BC_ASSERT_TRUE(plan.addresses.empty());
+}
+
 static void vpn_snapshot_matches_host(void) {
 #ifndef _WIN32
 	/* Every address of fetchLocalAddresses() must be found among the interface addresses. */
@@ -643,6 +674,7 @@ static test_t utils_tests[] = {
     TEST_NO_TAG("VPN address comparison", vpn_address_comparison),
     TEST_NO_TAG("VPN route detection", vpn_route_detection),
     TEST_NO_TAG("VPN host candidates restriction", vpn_host_candidates_restriction),
+    TEST_NO_TAG("VPN local network permission plan", vpn_local_network_permission_plan),
     TEST_NO_TAG("VPN snapshot matches host", vpn_snapshot_matches_host)
 };
 // clang-format on

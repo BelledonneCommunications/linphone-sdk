@@ -133,7 +133,23 @@ public:
 	 * work.
 	 */
 	[[nodiscard]] static bool hasLocalNetworkPermission(const std::list<std::string> &localAddrs);
+	[[nodiscard]] static bool hasLocalNetworkPermission(const std::list<std::string> &localAddrs,
+	                                                    const IfAddrs::NetworkSnapshot &snapshot);
 	[[nodiscard]] static bool hasLocalNetworkPermission();
+
+	struct LocalNetworkPermissionCheckPlan {
+		bool assumeGranted = false;       /* Do not run the self-test, assume the permission is granted. */
+		std::list<std::string> addresses; /* Addresses to run the self-test with, in order. */
+	};
+	/**
+	 * Decides which local addresses the iOS local network permission self-test uses: the first IPv4 then the first
+	 * IPv6 address, as before, except that for a family whose default route goes through a VPN interface the first
+	 * address of that family that is not on a VPN interface is used instead, since sending to the VPN address does
+	 * not come back whatever the permission. The permission is assumed granted only when no address can be checked.
+	 * Pure function.
+	 */
+	[[nodiscard]] LINPHONE_PUBLIC static LocalNetworkPermissionCheckPlan
+	planLocalNetworkPermissionCheck(const std::list<std::string> &localAddrs, const IfAddrs::NetworkSnapshot &snapshot);
 
 private:
 	[[nodiscard]] static bool checkLocalNetworkPermission(const std::string &localAddr);
