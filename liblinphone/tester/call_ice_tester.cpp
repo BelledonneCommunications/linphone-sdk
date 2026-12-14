@@ -245,6 +245,28 @@ static void call_with_ice_and_rtcp_mux(void) {
 	_call_with_rtcp_mux(&params);
 }
 
+static void call_with_ice_and_rtcp_mux_assumption_enabled(void) {
+	CallRtcpMuxParams params = {0};
+	params.caller_rtcp_mux = TRUE;
+	params.callee_rtcp_mux = TRUE;
+	params.caller_ice_rtcp_mux_assumption_enabled = TRUE;
+	params.callee_ice_rtcp_mux_assumption_enabled = TRUE;
+	params.with_ice = TRUE;
+	params.with_ice_reinvite = FALSE;
+	_call_with_rtcp_mux(&params);
+}
+
+static void call_with_ice_and_rtcp_mux_assumption_enabled_to_ice_only(void) {
+	CallRtcpMuxParams params = {0};
+	params.caller_rtcp_mux = TRUE;
+	params.callee_rtcp_mux = FALSE;
+	params.caller_ice_rtcp_mux_assumption_enabled = TRUE;
+	params.callee_ice_rtcp_mux_assumption_enabled = FALSE;
+	params.with_ice = TRUE;
+	params.with_ice_reinvite = FALSE;
+	_call_with_rtcp_mux(&params);
+}
+
 static void call_with_ice_and_rtcp_mux_without_reinvite(void) {
 	CallRtcpMuxParams params = {0};
 	params.caller_rtcp_mux = TRUE;
@@ -685,7 +707,7 @@ static void call_paused_resumed_with_ice(LinphoneMediaEncryption encryption,
 	if (linphone_core_media_encryption_supported(marie->lc, encryption)) {
 		linphone_core_set_media_encryption(marie->lc, encryption);
 		if (encryption == LinphoneMediaEncryptionDTLS) { /* for DTLS we must access certificates or at least have a
-			                                                directory to store them */
+		                                                    directory to store them */
 			char *path = bc_tester_file("certificates-marie");
 			linphone_core_set_user_certificates_path(marie->lc, path);
 			bc_free(path);
@@ -696,7 +718,7 @@ static void call_paused_resumed_with_ice(LinphoneMediaEncryption encryption,
 	if (linphone_core_media_encryption_supported(pauline->lc, encryption)) {
 		linphone_core_set_media_encryption(pauline->lc, encryption);
 		if (encryption == LinphoneMediaEncryptionDTLS) { /* for DTLS we must access certificates or at least have a
-			                                                directory to store them */
+		                                                    directory to store them */
 			char *path = bc_tester_file("certificates-pauline");
 			linphone_core_set_user_certificates_path(pauline->lc, path);
 			bc_free(path);
@@ -1113,13 +1135,17 @@ static test_t call_with_ice_tests[] = {
     TEST_ONE_TAG("Call with ICE added by reINVITE", ice_added_by_reinvite, "ICE"),
     TEST_ONE_TAG("Call with ICE and no SDP in 200 OK", call_with_early_media_ice_and_no_sdp_in_200, "ICE"),
     TEST_ONE_TAG("Call with ICE and rtcp-mux", call_with_ice_and_rtcp_mux, "ICE"),
+    TEST_ONE_TAG("Call with ICE and rtcp-mux assumption enabled", call_with_ice_and_rtcp_mux_assumption_enabled, "ICE"),
+    TEST_ONE_TAG("Call with ICE and rtcp-mux assumption enabled to ICE only",
+	             call_with_ice_and_rtcp_mux_assumption_enabled_to_ice_only,
+	             "ICE"),
     TEST_ONE_TAG(
         "Call with ICE and rtcp-mux without ICE re-invite", call_with_ice_and_rtcp_mux_without_reinvite, "ICE"),
     TEST_ONE_TAG("Call with ICE and rtcp-mux not accepted", call_with_ice_and_rtcp_mux_not_accepted, "ICE"),
     TEST_ONE_TAG("Call with ICE with default candidate not stun", call_with_ice_with_default_candidate_not_stun, "ICE"),
     TEST_ONE_TAG("Call with ICE with default candidate not stun and ipv4 prefered",
-                 call_with_ice_with_default_candidate_not_stun_ipv4_prefered,
-                 "ICE"),
+	             call_with_ice_with_default_candidate_not_stun_ipv4_prefered,
+	             "ICE"),
     TEST_ONE_TAG(
         "Call with ICE with default default candidate", call_with_ice_with_default_candidate_relay_or_stun, "ICE"),
     TEST_ONE_TAG("Call with ICE without stun server", call_with_ice_without_stun, "ICE"),
@@ -1128,38 +1154,38 @@ static test_t call_with_ice_tests[] = {
         "Call with ICE and configured server-reflexive addresses", call_with_configured_sflrx_addresses, "ICE"),
     TEST_ONE_TAG("Call with ICE and stun server not responding", call_with_ice_stun_not_responding, "ICE"),
     TEST_ONE_TAG("Call with ICE ufrag and password set in SDP m line",
-                 call_with_ice_ufrag_and_password_set_in_sdp_m_line,
-                 "ICE"),
+	             call_with_ice_ufrag_and_password_set_in_sdp_m_line,
+	             "ICE"),
     TEST_ONE_TAG("Call with ICE ufrag and password set in SDP m line 2",
-                 call_with_ice_ufrag_and_password_set_in_sdp_m_line_2,
-                 "ICE"),
+	             call_with_ice_ufrag_and_password_set_in_sdp_m_line_2,
+	             "ICE"),
     TEST_ONE_TAG("Call with ICE ufrag and password set in SDP m line 3",
-                 call_with_ice_ufrag_and_password_set_in_sdp_m_line_3,
-                 "ICE"),
+	             call_with_ice_ufrag_and_password_set_in_sdp_m_line_3,
+	             "ICE"),
     TEST_ONE_TAG("Call with ICE pause and resume with caller ice", call_paused_resumed_with_caller_ice, "ICE"),
     TEST_ONE_TAG("Call with ICE pause and resume with callee ice", call_paused_resumed_with_callee_ice, "ICE"),
     TEST_ONE_TAG("Call with ICE pause and resume with both ice", call_paused_resumed_with_both_ice, "ICE"),
     TEST_ONE_TAG("Call with ICE pause and resume with caller ice and rtcp mux",
-                 call_paused_resumed_with_caller_ice_and_rtcp_mux,
-                 "ICE"),
+	             call_paused_resumed_with_caller_ice_and_rtcp_mux,
+	             "ICE"),
     TEST_ONE_TAG("Call with ICE pause and resume with callee ice and rtcp mux",
-                 call_paused_resumed_with_callee_ice_and_rtcp_mux,
-                 "ICE"),
+	             call_paused_resumed_with_callee_ice_and_rtcp_mux,
+	             "ICE"),
     TEST_ONE_TAG("Call with ICE pause and resume with both ice and rtcp mux",
-                 call_paused_resumed_with_both_ice_and_rtcp_mux,
-                 "ICE"),
+	             call_paused_resumed_with_both_ice_and_rtcp_mux,
+	             "ICE"),
     TEST_TWO_TAGS("DTLS SRTP Call with ICE pause and resume with caller ice and rtcp mux",
-                  dtls_srtp_call_paused_resumed_with_caller_ice_and_rtcp_mux,
-                  "ICE",
-                  "DTLS"),
+	              dtls_srtp_call_paused_resumed_with_caller_ice_and_rtcp_mux,
+	              "ICE",
+	              "DTLS"),
     TEST_TWO_TAGS("DTLS SRTP Call with ICE pause and resume with callee ice and rtcp mux",
-                  dtls_srtp_call_paused_resumed_with_callee_ice_and_rtcp_mux,
-                  "ICE",
-                  "DTLS"),
+	              dtls_srtp_call_paused_resumed_with_callee_ice_and_rtcp_mux,
+	              "ICE",
+	              "DTLS"),
     TEST_TWO_TAGS("DTLS SRTP Call with ICE pause and resume with both ice and rtcp mux",
-                  dtls_srtp_call_paused_resumed_with_both_ice_and_rtcp_mux,
-                  "ICE",
-                  "DTLS"),
+	              dtls_srtp_call_paused_resumed_with_both_ice_and_rtcp_mux,
+	              "ICE",
+	              "DTLS"),
     TEST_ONE_TAG("Call terminated during ICE re-INVITE", call_terminated_during_ice_reinvite, "ICE"),
     TEST_ONE_TAG("Call with ICE using dual-stack stun server", call_with_ice_and_dual_stack_stun_server, "ICE"),
     TEST_ONE_TAG("SRTP ice call to no encryption", srtp_ice_call_to_no_encryption, "ICE"),

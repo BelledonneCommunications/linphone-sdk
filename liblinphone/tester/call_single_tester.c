@@ -3401,7 +3401,7 @@ static void call_caller_with_custom_header_or_sdp_attributes(void) {
 	// Wait for Incoming received
 	did_receive_call =
 	    wait_for(callee_mgr->lc, caller_mgr->lc, &callee_mgr->stat.number_of_LinphoneCallIncomingReceived,
-	             initial_callee.number_of_LinphoneCallIncomingReceived + 1);
+		         initial_callee.number_of_LinphoneCallIncomingReceived + 1);
 	BC_ASSERT_EQUAL(did_receive_call, !callee_test_params.sdp_simulate_error, int, "%d");
 
 	linphone_call_params_unref(caller_params);
@@ -3510,7 +3510,7 @@ static void call_callee_with_custom_header_or_sdp_attributes(void) {
 	// Wait for Incoming received
 	did_receive_call =
 	    wait_for(callee_mgr->lc, caller_mgr->lc, &callee_mgr->stat.number_of_LinphoneCallIncomingReceived,
-	             initial_callee.number_of_LinphoneCallIncomingReceived + 1);
+		         initial_callee.number_of_LinphoneCallIncomingReceived + 1);
 	BC_ASSERT_EQUAL(did_receive_call, !callee_test_params.sdp_simulate_error, int, "%d");
 
 	sal_default_set_sdp_handling(linphone_core_get_sal(caller_mgr->lc), SalOpSDPNormal);
@@ -7284,13 +7284,15 @@ static void call_with_http_proxy_v4(void) {
 }
 
 void _call_with_rtcp_mux(CallRtcpMuxParams const *params) {
-	bool caller_rtcp_mux = params->caller_rtcp_mux;
-	bool callee_rtcp_mux = params->callee_rtcp_mux;
-	bool caller_accept_rtcp_mux = params->caller_accept_rtcp_mux;
-	bool callee_accept_rtcp_mux = params->callee_accept_rtcp_mux;
-	bool leave_accept_rtcp_mux_unset = params->leave_accept_rtcp_mux_unset;
-	bool with_ice = params->with_ice;
-	bool with_ice_reinvite = params->with_ice_reinvite;
+	const bool caller_rtcp_mux = params->caller_rtcp_mux;
+	const bool callee_rtcp_mux = params->callee_rtcp_mux;
+	const bool caller_accept_rtcp_mux = params->caller_accept_rtcp_mux;
+	const bool callee_accept_rtcp_mux = params->callee_accept_rtcp_mux;
+	const bool caller_ice_rtcp_mux_assumption_enabled = params->caller_ice_rtcp_mux_assumption_enabled;
+	const bool callee_ice_rtcp_mux_assumption_enabled = params->callee_ice_rtcp_mux_assumption_enabled;
+	const bool leave_accept_rtcp_mux_unset = params->leave_accept_rtcp_mux_unset;
+	const bool with_ice = params->with_ice;
+	const bool with_ice_reinvite = params->with_ice_reinvite;
 
 	LinphoneCoreManager *marie = linphone_core_manager_new("marie_rc");
 	LinphoneCoreManager *pauline =
@@ -7313,6 +7315,14 @@ void _call_with_rtcp_mux(CallRtcpMuxParams const *params) {
 	if (callee_rtcp_mux) {
 		linphone_core_enable_rtcp_mux(pauline->lc, true);
 		BC_ASSERT_TRUE(linphone_core_rtcp_mux_enabled(pauline->lc));
+	}
+	if (caller_ice_rtcp_mux_assumption_enabled) {
+		linphone_core_enable_ice_rtcp_mux_assumption(marie->lc, true);
+		BC_ASSERT_TRUE(linphone_core_ice_rtcp_mux_assumption_enabled(marie->lc));
+	}
+	if (callee_ice_rtcp_mux_assumption_enabled) {
+		linphone_core_enable_ice_rtcp_mux_assumption(pauline->lc, true);
+		BC_ASSERT_TRUE(linphone_core_ice_rtcp_mux_assumption_enabled(pauline->lc));
 	}
 	// when [rtp]/accept_rtcp_mux is unset -> fall back to the hardcoded default (TRUE).
 	if (!leave_accept_rtcp_mux_unset) {
@@ -7358,7 +7368,9 @@ void _call_with_rtcp_mux(CallRtcpMuxParams const *params) {
 	if (with_ice) {
 		check_ice(marie, pauline, LinphoneIceStateHostConnection);
 	}
-	liblinphone_tester_check_rtcp(marie, pauline);
+	if (!caller_ice_rtcp_mux_assumption_enabled && !callee_ice_rtcp_mux_assumption_enabled) {
+		liblinphone_tester_check_rtcp(marie, pauline);
+	}
 
 	if (caller_rtcp_mux && (callee_rtcp_mux || (leave_accept_rtcp_mux_unset ? TRUE : callee_accept_rtcp_mux))) {
 		BC_ASSERT_EQUAL(marie->stat.number_of_rtcp_received_via_mux, marie->stat.number_of_rtcp_received, int, "%i");
@@ -9520,7 +9532,7 @@ static test_t call_tests[] = {
     TEST_NO_TAG("Early-media call", early_media_call),
     TEST_NO_TAG("Early-media call with ringing", early_media_call_with_ringing),
     TEST_NO_TAG("Early-media call with ringing and network changing",
-                early_media_call_with_ringing_and_network_changing),
+	            early_media_call_with_ringing_and_network_changing),
     TEST_NO_TAG("Early-media call with updated media session", early_media_call_with_session_update),
     TEST_NO_TAG("Call with early update failed", call_with_early_update_failed),
     TEST_NO_TAG("Early-media call with updated codec", early_media_call_with_codec_update),
@@ -9594,9 +9606,9 @@ static test_t call2_tests[] = {
     TEST_NO_TAG("Call recording with record-aware both recording", call_recording_with_record_aware_both_recording),
     TEST_NO_TAG("Call without automatic 180 ringing", call_without_automatic_180_ringing),
     TEST_NO_TAG("Call without automatic 180 ringing but early media",
-                call_without_automatic_180_ringing_but_early_media),
+	            call_without_automatic_180_ringing_but_early_media),
     TEST_NO_TAG("Call with early media accepted in state changed callback",
-                call_with_early_media_accepted_state_changed_callback),
+	            call_with_early_media_accepted_state_changed_callback),
     TEST_NO_TAG("Call with same codecs ordered differently", call_with_same_codecs_ordered_differently),
     TEST_NO_TAG("Call with audio stream added later on", call_with_audio_stream_added_later_on),
     TEST_NO_TAG("Simple call with display name", simple_call_with_display_name),
@@ -9605,16 +9617,16 @@ static test_t call2_tests[] = {
     TEST_NO_TAG("Call with crappy from and to headers", call_with_from_and_to_without_domain),
     TEST_NO_TAG("Call with wrong domain in TO header", call_with_wrong_to_domain),
     TEST_NO_TAG("Call with local account identity in request URI and not in to header",
-                call_with_correct_local_account_in_request_uri),
+	            call_with_correct_local_account_in_request_uri),
     TEST_NO_TAG("Call with local account identity in request URI and not in to header, enable account strict matching",
-                call_with_correct_local_account_in_request_uri_enable_account_strict_matching),
+	            call_with_correct_local_account_in_request_uri_enable_account_strict_matching),
     TEST_NO_TAG("Call with tel uri", call_received_with_tel_uri),
     TEST_NO_TAG("Call with multiple headers", call_received_with_multiple_headers),
     TEST_NO_TAG("Call with long candidate", call_received_with_long_candidate),
     TEST_NO_TAG("Call with long uri", call_received_with_long_uri),
     TEST_NO_TAG("Two accounts not sharing same connection", two_accounts_use_different_connections),
     TEST_NO_TAG("Call with accept early media while receiving an INVITE without SDP",
-                invite_without_sdp_accept_early_media),
+	            invite_without_sdp_accept_early_media),
     TEST_NO_TAG("Call with double via", call_with_double_via),
     TEST_NO_TAG("Call with long zrtp-hash", call_with_long_zrtp_hash),
     TEST_NO_TAG("Call with long ssrc cname", call_with_long_ssrc_cname)};
@@ -9636,7 +9648,7 @@ static test_t call_not_established_tests[] = {
     TEST_NO_TAG("Cancelled call", cancelled_call),
     TEST_NO_TAG("Call cancelled without response", call_called_without_any_response),
     TEST_NO_TAG("Call cancelled without response and network switch",
-                call_called_without_any_response_with_network_switch),
+	            call_called_without_any_response_with_network_switch),
     TEST_NO_TAG("Early cancelled call", early_cancelled_call),
     TEST_NO_TAG("Udp call early cancelled with sal error", udp_call_early_cancelled_with_sal_error),
     TEST_NO_TAG("Udp call terminated with sal error", udp_call_terminated_with_sal_error),
@@ -9644,21 +9656,21 @@ static test_t call_not_established_tests[] = {
     TEST_NO_TAG("Call busy when calling self", call_busy_when_calling_self),
     TEST_NO_TAG("Call rejected because of wrong credential", call_rejected_because_wrong_credentials),
     TEST_NO_TAG("Call rejected without 403 because of wrong credential",
-                call_rejected_without_403_because_wrong_credentials),
+	            call_rejected_without_403_because_wrong_credentials),
     TEST_NO_TAG("Call rejected without 403 because of wrong credential and no auth req cb",
-                call_rejected_without_403_because_wrong_credentials_no_auth_req_cb),
+	            call_rejected_without_403_because_wrong_credentials_no_auth_req_cb),
     TEST_NO_TAG("Call established with rejected INFO", call_established_with_rejected_info),
     TEST_NO_TAG("Call established with rejected RE-INVITE", call_established_with_rejected_reinvite),
     TEST_NO_TAG("Call established with rejected incoming RE-INVITE", call_established_with_rejected_incoming_reinvite),
     TEST_NO_TAG("Call established with rejected RE-INVITE in error",
-                call_established_with_rejected_reinvite_with_error),
+	            call_established_with_rejected_reinvite_with_error),
     TEST_NO_TAG("Call established with rejected RE-INVITE with trans pending error",
-                call_established_with_rejected_reinvite_with_trans_pending_error),
+	            call_established_with_rejected_reinvite_with_trans_pending_error),
     TEST_NO_TAG("Call established with complex rejected operation", call_established_with_complex_rejected_operation),
     TEST_NO_TAG("Call established with rejected info during re-invite",
-                call_established_with_rejected_info_during_reinvite),
+	            call_established_with_rejected_info_during_reinvite),
     TEST_NO_TAG("Unsuccessful call with transport change after released",
-                unsucessfull_call_with_transport_change_after_released),
+	            unsucessfull_call_with_transport_change_after_released),
     TEST_NO_TAG("Call with rtcp-mux not accepted", call_with_rtcp_mux_not_accepted),
     TEST_NO_TAG("Call with rtcp-mux disabled both sides", call_with_rtcp_mux_disabled_both_sides),
     TEST_NO_TAG("Call cancelled with reason", cancel_call_with_error),

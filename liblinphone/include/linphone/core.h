@@ -205,21 +205,21 @@ typedef struct _LinphoneCoreVTable {
 	    new_subscription_requested; /**< Notifies about pending presence subscription requests */
 	LINPHONE_DEPRECATED LinphoneCoreAuthInfoRequestedCb
 	    auth_info_requested; /**< @brief Requests authentication information from the application.
-	                                @deprecated 21/09/2016 Use authentication_requested instead. */
+		                            @deprecated 21/09/2016 Use authentication_requested instead. */
 	LinphoneCoreAuthenticationRequestedCb
 	    authentication_requested;                  /**< Requests authentication information from the application */
 	LinphoneCoreCallLogUpdatedCb call_log_updated; /**< Notifies when the call log list has been updated */
 	LinphoneCoreCallIdUpdatedCb call_id_updated;   /**< Notifies when a call ID has been updated */
 	LinphoneCoreCbsRemainingNumberOfFileTransferChangedCb
 	    remaining_number_of_file_transfer_changed; /**< Notifies when the number of remaining attachments to download
-	                                                    has changed */
+		                                                has changed */
 	LinphoneCoreCbsMessageReceivedCb
 	    message_received; /**< Notifies when a message is received (can be text or external body) */
 	LinphoneCoreCbsMessagesReceivedCb
 	    messages_received; /**< Notifies when one or more messages are received (can be text or external body) */
 	LinphoneCoreCbsMessageReceivedUnableDecryptCb
 	    message_received_unable_decrypt; /**< Notifies when an encrypted message has been received but cannot be
-	                                            decrypted */
+		                                        decrypted */
 	LinphoneCoreIsComposingReceivedCb
 	    is_composing_received;                     /**< Notifies when an is-composing notification is received */
 	LinphoneCoreDtmfReceivedCb dtmf_received;      /**< Notifies when a DTMF has been received */
@@ -252,16 +252,16 @@ typedef struct _LinphoneCoreVTable {
 	LinphoneCoreConfiguringStatusCb configuring_status; /**< Notifies when configuring status changes */
 	LINPHONE_DEPRECATED LinphoneCoreTextMessageReceivedCb
 	    text_received; /**< @brief Notifies when a text message has been received.
-	                            @deprecated 19/11/2015 Use #message_received instead. */
+		                        @deprecated 19/11/2015 Use #message_received instead. */
 	LINPHONE_DEPRECATED LinphoneCoreFileTransferRecvCb
 	    file_transfer_recv; /**< @brief Callback to store a file received attached to a #LinphoneChatMessage.
-	                                @deprecated 19/11/2015 */
+		                            @deprecated 19/11/2015 */
 	LINPHONE_DEPRECATED LinphoneCoreFileTransferSendCb
 	    file_transfer_send; /**< @brief Callback to collect file chunks to be sent for a #LinphoneChatMessage.
-	                                @deprecated 19/11/2015 */
+		                            @deprecated 19/11/2015 */
 	LINPHONE_DEPRECATED LinphoneCoreFileTransferProgressIndicationCb
 	    file_transfer_progress_indication;            /**< @brief Callback to indicate file transfer progress.
-	                                                        @deprecated 19/11/2015 */
+		                                                    @deprecated 19/11/2015 */
 	LinphoneCoreNetworkReachableCb network_reachable; /**< Callback to report IP network status (i.e., up/down). */
 	LinphoneCoreLogCollectionUploadStateChangedCb
 	    log_collection_upload_state_changed; /**< Notifies when collected logs are uploaded */
@@ -6266,6 +6266,34 @@ LINPHONE_PUBLIC bool_t linphone_core_accept_rtcp_mux_enabled(const LinphoneCore 
  * @ingroup group_media_parameters
  */
 LINPHONE_PUBLIC void linphone_core_enable_accept_rtcp_mux(LinphoneCore *core, bool_t value);
+
+/**
+ * Returns whether the gathering of ICE candidates may assume that rtcp-mux will be negotiated,
+ * in which case no ICE candidates are gathered for the RTCP component of each media stream.
+ * This option only has an effect when rtcp-mux is enabled, see linphone_core_rtcp_mux_enabled(),
+ * and only for calls using ICE.
+ * If rtcp-mux is finally not negotiated for a media stream, the call continues without RTCP support
+ * for that stream: it is neither rejected nor renegotiated.
+ * It is disabled by default.
+ * @param core the #LinphoneCore @notnil
+ * @return a boolean indicating whether ICE candidate gathering may assume rtcp-mux.
+ * @ingroup group_media_parameters
+ */
+LINPHONE_PUBLIC bool_t linphone_core_ice_rtcp_mux_assumption_enabled(const LinphoneCore *core);
+
+/**
+ * Enables or disables the assumption that rtcp-mux will be negotiated when gathering ICE candidates,
+ * in which case no ICE candidates are gathered for the RTCP component of each media stream.
+ * This option only has an effect when rtcp-mux is enabled, see linphone_core_rtcp_mux_enabled(),
+ * and only for calls using ICE.
+ * If rtcp-mux is finally not negotiated for a media stream, the call continues without RTCP support
+ * for that stream: it is neither rejected nor renegotiated.
+ * It is disabled by default.
+ * @param core the #LinphoneCore @notnil
+ * @param value a boolean to indicate whether the feature is to be enabled.
+ * @ingroup group_media_parameters
+ */
+LINPHONE_PUBLIC void linphone_core_enable_ice_rtcp_mux_assumption(LinphoneCore *core, bool_t value);
 
 /**
  * @brief Set the network simulator parameters.

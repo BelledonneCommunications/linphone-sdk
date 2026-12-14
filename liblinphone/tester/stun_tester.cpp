@@ -83,8 +83,20 @@ public:
 		turn_transports = transports;
 		return *this;
 	}
-	CallConfig &withRtcpMux() {
-		rtcp_mux_enabled = true;
+	CallConfig &withRtcpMuxOnCallerSide() {
+		caller_rtcp_mux_enabled = true;
+		return *this;
+	}
+	CallConfig &withRtcpMuxOnCalleeSide() {
+		callee_rtcp_mux_enabled = true;
+		return *this;
+	}
+	CallConfig &withIceRtcpMuxAssumptionOnCallerSide() {
+		caller_ice_rtcp_mux_assumption_enabled = true;
+		return *this;
+	}
+	CallConfig &withIceRtcpMuxAssumptionOnCalleeSide() {
+		callee_ice_rtcp_mux_assumption_enabled = true;
 		return *this;
 	}
 	CallConfig &withWrongPassword() {
@@ -108,7 +120,10 @@ public:
 	bool forced_relay = false;
 	bool caller_turn_enabled = false;
 	bool callee_turn_enabled = false;
-	bool rtcp_mux_enabled = false;
+	bool caller_rtcp_mux_enabled = false;
+	bool callee_rtcp_mux_enabled = false;
+	bool caller_ice_rtcp_mux_assumption_enabled = false;
+	bool callee_ice_rtcp_mux_assumption_enabled = false;
 	bool ipv6 = false;
 	bool ipv6_required = false;
 	std::set<TurnTransport> turn_transports = {TurnTransport::Udp};
@@ -232,6 +247,17 @@ static void check_turn_context_statistics_nb_allocate(const TurnContext *turnCon
 			}
 		} else {
 			BC_ASSERT_PTR_NULL(turnTransportContext);
+		}
+	}
+}
+
+static void check_turn_context_no_rtcp_allocation(const TurnContext *turnContext1, const TurnContext *turnContext2) {
+	for (const auto transport : {TurnTransport::Udp, TurnTransport::Tcp, TurnTransport::Tls}) {
+		for (const auto *turnContext : {turnContext1, turnContext2}) {
+			const auto *turnTransportContext = turnContext->getTransportContext(transport);
+			if (turnTransportContext != nullptr) {
+				BC_ASSERT_EQUAL(turnTransportContext->getStatistics().nbSuccessfulAllocate, 0, int, "%d");
+			}
 		}
 	}
 }
@@ -385,9 +411,17 @@ static void ice_turn_call_base(const CallConfig &config) {
 		linphone_core_simulate_late_turn_allocate_response(marie->lc, 1);
 		linphone_core_simulate_late_turn_allocate_response(pauline->lc, 1);
 	}
-	if (config.rtcp_mux_enabled) {
+	if (config.caller_rtcp_mux_enabled) {
 		linphone_config_set_int(linphone_core_get_config(marie->lc), "rtp", "rtcp_mux", 1);
+	}
+	if (config.callee_rtcp_mux_enabled) {
 		linphone_config_set_int(linphone_core_get_config(pauline->lc), "rtp", "rtcp_mux", 1);
+	}
+	if (config.caller_ice_rtcp_mux_assumption_enabled) {
+		linphone_config_set_int(linphone_core_get_config(marie->lc), "net", "ice_rtcp_mux_assumption_enabled", 1);
+	}
+	if (config.callee_ice_rtcp_mux_assumption_enabled) {
+		linphone_config_set_int(linphone_core_get_config(pauline->lc), "net", "ice_rtcp_mux_assumption_enabled", 1);
 	}
 	if (config.ipv6_allocation) {
 		linphone_core_enable_turn_ipv6_allocation(marie->lc, TRUE);
@@ -439,7 +473,9 @@ static void ice_turn_call_base(const CallConfig &config) {
 	ms_message("Checking pauline's streams");
 	check_media_direction(pauline, linphone_core_get_current_call(pauline->lc), lcs, LinphoneMediaDirectionSendRecv,
 	                      expected_video_dir);
-	liblinphone_tester_check_rtcp(marie, pauline);
+	if (!config.caller_ice_rtcp_mux_assumption_enabled && !config.callee_ice_rtcp_mux_assumption_enabled) {
+		liblinphone_tester_check_rtcp(marie, pauline);
+	}
 	const LinphoneCall *lcall = linphone_core_get_current_call(marie->lc);
 	BC_ASSERT_PTR_NOT_NULL(lcall);
 	if (lcall != nullptr) {
@@ -487,7 +523,14 @@ static void ice_turn_call_base(const CallConfig &config) {
 	    (rtp_turn_context2 != nullptr) && (rtcp_turn_context2 != nullptr)) {
 		check_turn_context_statistics(reinterpret_cast<const TurnContext *>(rtp_turn_context1),
 		                              reinterpret_cast<const TurnContext *>(rtp_turn_context2), config);
-		if (!config.rtcp_mux_enabled) {
+		if (config.caller_ice_rtcp_mux_assumption_enabled && config.callee_ice_rtcp_mux_assumption_enabled) {
+			/* The ice rtcp-mux assumption is enabled: no allocation must have been made for the RTCP component,
+			 * while the RTP component has been normally allocated (checked above). */
+			check_turn_context_no_rtcp_allocation(reinterpret_cast<const TurnContext *>(rtcp_turn_context1),
+			                                      reinterpret_cast<const TurnContext *>(rtcp_turn_context2));
+		}
+		if (!config.caller_rtcp_mux_enabled && !config.callee_rtcp_mux_enabled &&
+		    !config.caller_ice_rtcp_mux_assumption_enabled && !config.callee_ice_rtcp_mux_assumption_enabled) {
 			check_turn_context_statistics(reinterpret_cast<const TurnContext *>(rtcp_turn_context1),
 			                              reinterpret_cast<const TurnContext *>(rtcp_turn_context2), config);
 		}
@@ -537,6 +580,28 @@ static void basic_ice_turn_call_tcp_tls() {
 static void basic_ice_turn_call_udp_tcp_tls() {
 	ice_turn_call_base(CallConfig{}.withTurnOnBothSides().withTurnTransports(
 	    {TurnTransport::Udp, TurnTransport::Tcp, TurnTransport::Tls}));
+}
+
+static void basic_ice_turn_call_with_ice_rtcp_mux_assumption() {
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnBothSides()
+	                       .withRtcpMuxOnCallerSide()
+	                       .withRtcpMuxOnCalleeSide()
+	                       .withIceRtcpMuxAssumptionOnCallerSide()
+	                       .withIceRtcpMuxAssumptionOnCalleeSide());
+}
+
+static void basic_ice_turn_call_with_rtcp_mux_assumption_to_no_rtcp_mux_assumption() {
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnBothSides()
+	                       .withRtcpMuxOnCallerSide()
+	                       .withRtcpMuxOnCalleeSide()
+	                       .withIceRtcpMuxAssumptionOnCallerSide());
+}
+
+static void basic_ice_turn_call_with_ice_rtcp_mux_assumption_to_no_rtcp_mux() {
+	ice_turn_call_base(
+	    CallConfig{}.withTurnOnBothSides().withRtcpMuxOnCallerSide().withIceRtcpMuxAssumptionOnCallerSide());
 }
 
 #ifdef VIDEO_ENABLED
@@ -664,7 +729,18 @@ static void relayed_video_ice_turn_call() {
 #endif
 
 static void relayed_ice_turn_call_with_rtcp_mux() {
-	ice_turn_call_base(CallConfig{}.withTurnOnCallerSide().withForcedRelay().withRtcpMux());
+	ice_turn_call_base(
+	    CallConfig{}.withTurnOnCallerSide().withForcedRelay().withRtcpMuxOnCallerSide().withRtcpMuxOnCalleeSide());
+}
+
+static void relayed_ice_turn_call_with_ice_rtcp_mux_assumption() {
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnBothSides()
+	                       .withRtcpMuxOnCallerSide()
+	                       .withRtcpMuxOnCalleeSide()
+	                       .withIceRtcpMuxAssumptionOnCallerSide()
+	                       .withIceRtcpMuxAssumptionOnCalleeSide()
+	                       .withForcedRelay());
 }
 
 static void relayed_ice_turn_to_ice_stun_call() {
@@ -689,13 +765,18 @@ static void relayed_ice_turn_tls_to_ice_with_srtp() {
 	                       .withTurnOnCallerSide()
 	                       .withTurnTransports({TurnTransport::Tls})
 	                       .withForcedRelay()
-	                       .withRtcpMux()
+	                       .withRtcpMuxOnCallerSide()
+	                       .withRtcpMuxOnCalleeSide()
 	                       .withMediaEncryption(LinphoneMediaEncryptionSRTP));
 }
 
 static void relayed_ice_turn_to_ice_with_dtls_srtp() {
-	ice_turn_call_base(CallConfig{}.withTurnOnCallerSide().withForcedRelay().withRtcpMux().withMediaEncryption(
-	    LinphoneMediaEncryptionDTLS));
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnCallerSide()
+	                       .withForcedRelay()
+	                       .withRtcpMuxOnCallerSide()
+	                       .withRtcpMuxOnCalleeSide()
+	                       .withMediaEncryption(LinphoneMediaEncryptionDTLS));
 }
 
 /* specific test that checks that in the case of a call with DTLS-SRTP, ICE, and TURN
@@ -732,8 +813,10 @@ static void ice_turn_dtls_call(const CallConfig &config) {
 		linphone_core_enable_short_turn_refresh(pauline->lc, TRUE);
 		expected_ice_state = LinphoneIceStateRelayConnection;
 	}
-	if (config.rtcp_mux_enabled) {
+	if (config.caller_rtcp_mux_enabled) {
 		linphone_config_set_int(linphone_core_get_config(marie->lc), "rtp", "rtcp_mux", 1);
+	}
+	if (config.callee_rtcp_mux_enabled) {
 		linphone_config_set_int(linphone_core_get_config(pauline->lc), "rtp", "rtcp_mux", 1);
 	}
 
@@ -814,8 +897,12 @@ end:
 }
 
 static void relayed_ice_turn_to_turn_with_dtls_srtp() {
-	ice_turn_dtls_call(CallConfig{}.withTurnOnBothSides().withForcedRelay().withRtcpMux().withMediaEncryption(
-	    LinphoneMediaEncryptionDTLS));
+	ice_turn_dtls_call(CallConfig{}
+	                       .withTurnOnBothSides()
+	                       .withForcedRelay()
+	                       .withRtcpMuxOnCallerSide()
+	                       .withRtcpMuxOnCalleeSide()
+	                       .withMediaEncryption(LinphoneMediaEncryptionDTLS));
 }
 
 static test_t stun_tests[] = {
@@ -830,6 +917,17 @@ static test_t stun_tests[] = {
     TEST_TWO_TAGS("Basic ICE+TURN call with UDP & TLS", basic_ice_turn_call_udp_tls, "ICE", "TURN"),
     TEST_TWO_TAGS("Basic ICE+TURN call with TCP & TLS", basic_ice_turn_call_tcp_tls, "ICE", "TURN"),
     TEST_TWO_TAGS("Basic ICE+TURN call with UDP, TCP & TLS", basic_ice_turn_call_udp_tcp_tls, "ICE", "TURN"),
+    TEST_TWO_TAGS("Basic ICE+TURN call with ice rtcp-mux assumption",
+	              basic_ice_turn_call_with_ice_rtcp_mux_assumption,
+	              "ICE",
+	              "TURN"),
+    TEST_TWO_TAGS("Basic ICE+TURN call with rtcp-mux assumption to no rtcp-mux assumption",
+	              basic_ice_turn_call_with_rtcp_mux_assumption_to_no_rtcp_mux_assumption,
+	              "ICE",
+	              "TURN"),
+    TEST_ONE_TAG("Basic ICE+TURN call with ICE rtcp-mux assumption to no rtcp-mux",
+	             basic_ice_turn_call_with_ice_rtcp_mux_assumption_to_no_rtcp_mux,
+	             "ICE"),
 #ifdef VIDEO_ENABLED
     TEST_TWO_TAGS("Video ICE+TURN call", video_ice_turn_call, "ICE", "TURN"),
     TEST_TWO_TAGS("Relayed video ICE+TURN call", relayed_video_ice_turn_call, "ICE", "TURN"),
@@ -868,6 +966,10 @@ static test_t stun_tests[] = {
 	              "ICE",
 	              "TURN"),
     TEST_TWO_TAGS("Relayed ICE+TURN call with rtcp-mux", relayed_ice_turn_call_with_rtcp_mux, "ICE", "TURN"),
+    TEST_TWO_TAGS("Relayed ICE+TURN call with ice rtcp-mux assumption",
+	              relayed_ice_turn_call_with_ice_rtcp_mux_assumption,
+	              "ICE",
+	              "TURN"),
     TEST_TWO_TAGS("Relayed ICE+TURN to ICE+STUN call", relayed_ice_turn_to_ice_stun_call, "ICE", "TURN"),
     TEST_TWO_TAGS("Relayed ICE+TURN call with SRTP", relayed_ice_turn_call_with_srtp, "ICE", "TURN"),
     TEST_TWO_TAGS("Relayed ICE+TURN TLS call with SRTP", relayed_ice_turn_tls_with_srtp, "ICE", "TURN"),

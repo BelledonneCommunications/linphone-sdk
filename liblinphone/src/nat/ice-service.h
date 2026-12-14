@@ -133,6 +133,11 @@ public:
 	 */
 	[[nodiscard]] static bool hasLocalNetworkPermission(const std::list<std::string> &localAddrs);
 	[[nodiscard]] static bool hasLocalNetworkPermission();
+	/*
+	 * Tell whether the ICE rtcp-mux assumption policy is active, i.e. whether the gathering of ICE local candidates
+	 * assumes that rtcp-mux will be negotiated and therefore omits the RTCP component.
+	 */
+	[[nodiscard]] bool isIceRtcpMuxAssumptionActive() const;
 
 private:
 	[[nodiscard]] static bool checkLocalNetworkPermission(const std::string &localAddr);

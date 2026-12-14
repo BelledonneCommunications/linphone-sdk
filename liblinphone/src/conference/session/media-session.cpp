@@ -18,6 +18,10 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#ifdef _MSC_VER
+#define NOMINMAX
+#endif
+
 #include "conference/session/media-session.h"
 #include "conference/session/media-session-p.h"
 
@@ -1355,7 +1359,7 @@ std::string MediaSessionPrivate::getLocalIpFromRemote(const std::string &remoteA
 	int anyport = 8888;
 	struct addrinfo *res =
 	    bctbx_ip_address_to_addrinfo(linphone_core_ipv6_enabled(q->getCore()->getCCore()) ? AF_INET6 : AF_INET,
-	                                 SOCK_DGRAM, remoteAddr.c_str(), anyport);
+		                             SOCK_DGRAM, remoteAddr.c_str(), anyport);
 	if (res) {
 		char ipaddress[LINPHONE_IPADDR_SIZE] = {};
 		if (bctbx_get_local_ip_for(AF_UNSPEC, remoteAddr.c_str(), anyport, ipaddress, sizeof(ipaddress)) == 0) {
@@ -1868,8 +1872,8 @@ void MediaSessionPrivate::fillConferenceParticipantStream(SalStreamDescription &
 			const bool isInLocalConference = getParams()->getPrivate()->getInConference();
 			const auto &participantDevice =
 			    conference ? (isInLocalConference ? conference->findParticipantDevice(q->getSharedFromThis())
-			                                      : conference->getMe()->findDevice(q->getSharedFromThis()))
-			               : nullptr;
+				                                  : conference->getMe()->findDevice(q->getSharedFromThis()))
+				           : nullptr;
 
 			auto dir = SalStreamInactive;
 			// A participant device can only send a video stream if its video direction has the send component (i.e.
@@ -2126,7 +2130,7 @@ SalStreamDescription &MediaSessionPrivate::addStreamToMd(std::shared_ptr<SalMedi
 				for (size_t mdStreamIdx = 0; mdStreamIdx < oldMdSize; mdStreamIdx++) {
 					const auto &protectedIdx =
 					    (std::find(protectedStreamNumbersOldMd.cbegin(), protectedStreamNumbersOldMd.cend(),
-					               mdStreamIdx) != protectedStreamNumbersOldMd.cend());
+						           mdStreamIdx) != protectedStreamNumbersOldMd.cend());
 					auto oldStream = oldMd->getStreamAtIdx(static_cast<unsigned int>(mdStreamIdx));
 					if (oldStream.has_value()) {
 						oldStreamLabel = (*oldStream)->getLabel();
@@ -2385,8 +2389,8 @@ void MediaSessionPrivate::addConferenceParticipantStreams(std::shared_ptr<SalMed
 					const std::string participantContent(
 					    (type == SalAudio)
 					        ? MediaSessionPrivate::DTXAudioContentAttribute
-					        : ((isConferenceLayoutActiveSpeaker) ? MediaSessionPrivate::ThumbnailVideoContentAttribute
-					                                             : ""));
+							: ((isConferenceLayoutActiveSpeaker) ? MediaSessionPrivate::ThumbnailVideoContentAttribute
+							                                     : ""));
 					const std::string bundleNameStreamPrefix((isVideoStream) ? "vs" : "as");
 					const auto participantDeviceAddress =
 					    (isInLocalConference) ? remoteContactAddress : q->getContactAddress();
@@ -2397,7 +2401,7 @@ void MediaSessionPrivate::addConferenceParticipantStreams(std::shared_ptr<SalMed
 							bool useThumbnailStream = (isVideoStream && q->requestThumbnail(dev));
 							const auto mediaDirection =
 							    useThumbnailStream ? dev->getThumbnailStreamCapability()
-							                       : dev->getStreamCapability(sal_stream_type_to_linphone(type));
+								                   : dev->getStreamCapability(sal_stream_type_to_linphone(type));
 							const auto mediaAvailable = ((mediaDirection == LinphoneMediaDirectionSendOnly) ||
 							                             (mediaDirection == LinphoneMediaDirectionSendRecv));
 							const auto stateOk = (devState != ParticipantDevice::State::ScheduledForJoining) &&
@@ -3127,11 +3131,11 @@ void MediaSessionPrivate::setupEncryptionKeys(std::shared_ptr<SalMediaDescriptio
 				const auto &oldStreamSupportedEncryptions = oldStream.getSupportedEncryptions();
 				const bool oldStreamSupportsSrtp =
 				    (std::find(oldStreamSupportedEncryptions.cbegin(), oldStreamSupportedEncryptions.cend(),
-				               LinphoneMediaEncryptionSRTP) != oldStreamSupportedEncryptions.cend());
+					           LinphoneMediaEncryptionSRTP) != oldStreamSupportedEncryptions.cend());
 				const auto newStreamSupportedEncryptions = newStream.getSupportedEncryptions();
 				const bool newStreamSupportsSrtp =
 				    (std::find(newStreamSupportedEncryptions.cbegin(), newStreamSupportedEncryptions.cend(),
-				               LinphoneMediaEncryptionSRTP) != newStreamSupportedEncryptions.cend());
+					           LinphoneMediaEncryptionSRTP) != newStreamSupportedEncryptions.cend());
 				const auto &oldStreamActualCfg = oldStream.getActualConfiguration();
 				const auto &oldStreamActualCfgCrypto = oldStreamActualCfg.crypto;
 
@@ -3471,9 +3475,9 @@ bool MediaSessionPrivate::isUpdateSentWhenIceCompleted() const {
 	// In case of DTLS, the update is not sent after ICE completed due to interopability issues with webRTC
 	return (getNegotiatedMediaEncryption() == LinphoneMediaEncryptionDTLS)
 	           ? linphone_config_get_bool(linphone_core_get_config(core), "sip",
-	                                      "update_call_when_ice_completed_with_dtls", false)
-	           : !!linphone_config_get_int(linphone_core_get_config(core), "sip", "update_call_when_ice_completed",
-	                                       true);
+			                              "update_call_when_ice_completed_with_dtls", false)
+			   : !!linphone_config_get_int(linphone_core_get_config(core), "sip", "update_call_when_ice_completed",
+			                               true);
 }
 
 /*
@@ -3667,9 +3671,43 @@ void MediaSessionPrivate::updateStreams(std::shared_ptr<SalMediaDescription> &ne
 	if (!getParams()->getPrivate()->isConferenceCreation()) {
 		getStreamsGroup().render(ctx, targetState);
 	}
+	logStreamsContinuingWithoutRtcpSupport(ctx);
 
 	updateFrozenPayloads(newMd);
 	upBandwidth = linphone_core_get_upload_bandwidth(q->getCore()->getCCore());
+}
+
+void MediaSessionPrivate::logStreamsContinuingWithoutRtcpSupport(const OfferAnswerContext &ctx) const {
+	if (!resultDesc || !ctx.localMediaDescription || !ctx.remoteMediaDescription) {
+		return;
+	}
+
+	const size_t nbStreams = std::min(resultDesc->streams.size(), std::min(ctx.localMediaDescription->streams.size(),
+	                                                                       ctx.remoteMediaDescription->streams.size()));
+	bool continueWithoutRtcpSupport = false;
+	for (size_t i = 0; !continueWithoutRtcpSupport && i < nbStreams; i++) {
+		const auto &resultStream = resultDesc->streams[i];
+		if (!resultStream.enabled() || (resultStream.getRtpPort() == 0) ||
+		    (resultStream.getDirection() == SalStreamInactive)) {
+			continue;
+		}
+		const auto &localStream = ctx.localMediaDescription->streams[i];
+		const auto &remoteStream = ctx.remoteMediaDescription->streams[i];
+		const bool rtcpMuxNegotiated =
+		    (remoteStream.getChosenConfiguration().rtcp_mux && localStream.getChosenConfiguration().rtcp_mux) ||
+		    (!ctx.localIsOfferer && remoteStream.getChosenConfiguration().rtcp_mux &&
+			 !remoteStream.getChosenConfiguration().mid.empty() && ctx.localMediaDescription->accept_bundles);
+		if (rtcpMuxNegotiated) {
+			continue;
+		}
+		const auto *ms2Stream = dynamic_cast<const MS2Stream *>(getStreamsGroup().getStream(i));
+		if (ms2Stream && ms2Stream->iceGatheringOmittedRtcpCandidates()) {
+			continueWithoutRtcpSupport = true;
+		}
+	}
+	if (continueWithoutRtcpSupport) {
+		lError() << "RTCP mux was not negotiated for some stream(s); the call continues without RTCP support.";
+	}
 }
 
 // -----------------------------------------------------------------------------
@@ -6027,7 +6065,7 @@ void MediaSession::setParams(const MediaSessionParams *msp) {
 			d->makeLocalMediaDescription(
 			    (d->state == CallSession::State::OutgoingInit
 			         ? !(getCore()->getCCore()->sip_conf.sdp_200_ack || getCore()->getCCore()->sal->mediaDisabled())
-			         : false),
+					 : false),
 			    isCapabilityNegotiationEnabled(), false);
 			break;
 		default:

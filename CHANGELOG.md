@@ -30,6 +30,7 @@ From the 5.6 SDK release, all changes are tracked in this changelog. Changelogs 
 - Handle multiple transports for TURN at the same time during ICE processing
 - Implement TURN server address failover: try TURN allocations on all TURN servers returned by the DNS query, sorted by the Happy Eyeball algorithm.
 - Add support for TURN IPv6 relayed address allocation
+- `[net]/ice_rtcp_mux_assumption_enabled`: Add setting to omit RTCP ICE candidates when gathering ICE candidates, assuming rtcp-mux.
 
 ### Changed
 - MagicSearch: improve UTF-8 contact matching and alphabetical sorting with locale-independent case folding, accent/diacritic normalization (Latin-1 Supplement, Latin Extended-A, ligatures, NFD combining marks), and Cyrillic support (including `Ё`/`ё` to `е`).

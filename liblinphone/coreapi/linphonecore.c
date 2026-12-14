@@ -9303,6 +9303,14 @@ void linphone_core_enable_accept_rtcp_mux(LinphoneCore *core, bool_t value) {
 	linphone_config_set_bool(core->config, "rtp", "accept_rtcp_mux", value);
 }
 
+bool_t linphone_core_ice_rtcp_mux_assumption_enabled(const LinphoneCore *core) {
+	return linphone_config_get_bool(core->config, "net", "ice_rtcp_mux_assumption_enabled", FALSE);
+}
+
+void linphone_core_enable_ice_rtcp_mux_assumption(LinphoneCore *core, bool_t value) {
+	linphone_config_set_bool(core->config, "net", "ice_rtcp_mux_assumption_enabled", value);
+}
+
 void linphone_core_set_video_preset(LinphoneCore *lc, const char *preset) {
 	linphone_config_set_string(lc->config, "video", "preset", preset);
 }

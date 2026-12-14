@@ -291,6 +291,12 @@ LinphoneCore *IceService::getCCore() const {
 	return mStreamsGroup.getCCore();
 }
 
+bool IceService::isIceRtcpMuxAssumptionActive() const {
+	const LinphoneCore *core = getCCore();
+	return (core != nullptr) && (linphone_core_rtcp_mux_enabled(core) != FALSE) &&
+	       (linphone_core_ice_rtcp_mux_assumption_enabled(core) != FALSE);
+}
+
 int IceService::gatherLocalCandidates() const {
 	list<string> localAddrs = IfAddrs::fetchLocalAddresses();
 	const bool ipv6Allowed = linphone_core_ipv6_enabled(getCCore()) != FALSE;
@@ -318,6 +324,9 @@ int IceService::gatherLocalCandidates() const {
 			if (getMediaSessionPrivate().mandatoryRtpBundleEnabled()) {
 				lInfo() << "Rtp bundle is mandatory, rtcp-mux enabled and RTCP candidates skipped.";
 				rtp_session_enable_rtcp_mux(checklist->getRtpSession(), TRUE);
+			} else {
+				/* Set the rtcp-mux flag according to the current ice rtcp-mux assumption policy. */
+				rtp_session_enable_rtcp_mux(checklist->getRtpSession(), isIceRtcpMuxAssumptionActive() ? TRUE : FALSE);
 			}
 			if ((checklist->getState() != ::mediastreamer::nat::IceCheckList::State::Completed) &&
 			    !checklist->areCandidatesGathered()) {
@@ -637,6 +646,21 @@ void IceService::clearUnusedIceCandidates(const std::shared_ptr<SalMediaDescript
 			 */
 			checklist->removeRtcpCandidates();
 			rtp_session_enable_rtcp_mux(checklist->getRtpSession(), TRUE);
+		} else if (isIceRtcpMuxAssumptionActive() && stream.enabled() && (stream.getRtpPort() != 0) &&
+		           (stream.getDirection() != SalStreamInactive)) {
+			/* rtcp-mux is not negotiated. If the gathering of local candidates omitted the RTCP component because of
+			 * the ice rtcp-mux assumption policy, remove the remote RTCP candidates so that connectivity checks are
+			 * performed for the RTP component only. The call continues without RTCP support for this stream. */
+			const auto &localCandidates = checklist->getLocalCandidates();
+			const bool hasLocalRtpCandidate =
+			    std::any_of(localCandidates.cbegin(), localCandidates.cend(),
+				            [](const auto &candidate) { return candidate->getComponentId() == ComponentId::Rtp; });
+			const bool hasLocalRtcpCandidate =
+			    std::any_of(localCandidates.cbegin(), localCandidates.cend(),
+				            [](const auto &candidate) { return candidate->getComponentId() == ComponentId::Rtcp; });
+			if (hasLocalRtpCandidate && !hasLocalRtcpCandidate) {
+				checklist->removeRtcpCandidates();
+			}
 		}
 	}
 }

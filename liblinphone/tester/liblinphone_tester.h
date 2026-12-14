@@ -942,6 +942,8 @@ typedef struct _CallRtcpMuxParams {
 	bool_t callee_rtcp_mux;
 	bool_t caller_accept_rtcp_mux;
 	bool_t callee_accept_rtcp_mux;
+	bool_t caller_ice_rtcp_mux_assumption_enabled;
+	bool_t callee_ice_rtcp_mux_assumption_enabled;
 	bool_t leave_accept_rtcp_mux_unset;
 	bool_t with_ice;
 	bool_t with_ice_reinvite;

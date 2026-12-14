@@ -302,6 +302,7 @@ private:
 	void updateStreamFrozenPayloads(SalStreamDescription &resultDesc, SalStreamDescription &localStreamDesc);
 	void updateFrozenPayloads(std::shared_ptr<SalMediaDescription> &result);
 	void updateStreams(std::shared_ptr<SalMediaDescription> &newMd, CallSession::State targetState);
+	void logStreamsContinuingWithoutRtcpSupport(const OfferAnswerContext &ctx) const;
 
 	bool allStreamsAvpfEnabled() const;
 	bool allStreamsEncrypted() const;

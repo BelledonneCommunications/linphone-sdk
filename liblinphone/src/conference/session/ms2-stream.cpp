@@ -199,6 +199,23 @@ void MS2Stream::setIceCheckList(const std::shared_ptr<::mediastreamer::nat::IceC
 	}
 }
 
+bool MS2Stream::iceGatheringOmittedRtcpCandidates() const {
+	if (!mIceCheckList || !getIceService().isIceRtcpMuxAssumptionActive()) {
+		/* Without the ice rtcp-mux assumption policy, local RTCP candidates may be missing because rtcp-mux was
+		 * negotiated during a previous SDP exchange (and candidates were removed accordingly): the call must not
+		 * be considered as continuing without RTCP support in that case. */
+		return false;
+	}
+	const auto &candidates = mIceCheckList->getLocalCandidates();
+	const bool hasRtpCandidate = std::any_of(candidates.cbegin(), candidates.cend(), [](const auto &candidate) {
+		return candidate->getComponentId() == ::mediastreamer::nat::ComponentId::Rtp;
+	});
+	const bool hasRtcpCandidate = std::any_of(candidates.cbegin(), candidates.cend(), [](const auto &candidate) {
+		return candidate->getComponentId() == ::mediastreamer::nat::ComponentId::Rtcp;
+	});
+	return hasRtpCandidate && !hasRtcpCandidate;
+}
+
 string MS2Stream::getBindIp() {
 	string bindIp = linphone_config_get_string(linphone_core_get_config(getCCore()), "rtp", "bind_address", "");
 
@@ -311,7 +328,7 @@ void MS2Stream::fillLocalMediaDescription(OfferAnswerContext &ctx) {
 	const auto &localCfgProto = localDesc.getChosenConfiguration().getProto();
 	const auto mediaEncryption =
 	    (((sessionState == CallSession::State::Resuming) || (sessionState == CallSession::State::Pausing) ||
-	      getMediaSessionPrivate().getParams()->getPrivate()->getInternalCallUpdate())
+		  getMediaSessionPrivate().getParams()->getPrivate()->getInternalCallUpdate())
 	         ? getMediaSessionPrivate().getNegotiatedMediaEncryption()
 	         : getMediaSessionPrivate().getParams()->getMediaEncryption());
 	const bool addZrtpAttributes = (mediaEncryption == LinphoneMediaEncryptionZRTP) &&
@@ -475,7 +492,7 @@ void MS2Stream::fillPotentialCfgGraph(OfferAnswerContext &ctx) {
 										    acaps.cbegin(), acaps.cend(), [&attrName, &desc](const auto &cap) {
 											    const auto [name, value] = cap.second;
 											    return ((name.compare(attrName) == 0) &&
-											            (value.find(desc.name) != std::string::npos));
+												        (value.find(desc.name) != std::string::npos));
 										    });
 										char attrValue[128];
 										if (desc.params) {
@@ -625,7 +642,7 @@ void MS2Stream::finishEarlyMediaForking() {
  * from the result media description.
  * Indeed, when RTP bundle mode is ON, this information is to be taken in the transport owner stream.
  */
-void MS2Stream::getRtpDestination(const OfferAnswerContext &params, RtpAddressInfo *info) {
+void MS2Stream::getRtpDestination(const OfferAnswerContext &params, RtpAddressInfo *info) const {
 	if (mRtpBundle && !mOwnsBundle && !mBundleOwner) {
 		lError() << "Bundle owner shall be set !";
 	}
@@ -648,6 +665,12 @@ void MS2Stream::getRtpDestination(const OfferAnswerContext &params, RtpAddressIn
 		remoteStream = &params.getRemoteStreamDescription();
 	}
 
+	// When rtcp-mux has not been negotiated but no RTCP candidates have been gathered (e.g. because of the
+	// ice rtcp-mux assumption policy), the call continues without RTCP support for this stream: no usable RTCP
+	// destination must be supplied.
+	const bool rtcpDisabled =
+	    !(params.getResultStreamDescription().getChosenConfiguration().rtcp_mux) && iceGatheringOmittedRtcpCandidates();
+
 	// Work-around for WebRTC as it does not send remote candidates when it should.
 	// So in this case, re-use the IP and port already used by ICE.
 	if (!params.localIsOfferer && getIceService().isActive() && getIceService().hasCompleted() &&
@@ -657,20 +680,25 @@ void MS2Stream::getRtpDestination(const OfferAnswerContext &params, RtpAddressIn
 		                          : ms_media_stream_sessions_get_rtp_session(mSessions);
 
 		char rtpAddr[64] = {};
-		bctbx_sockaddr_to_ip_address((struct sockaddr *)&session->rtp.gs.rem_addr, session->rtp.gs.rem_addrlen, rtpAddr,
-		                             sizeof(rtpAddr), &info->rtpPort);
+		bctbx_sockaddr_to_ip_address(reinterpret_cast<const struct sockaddr *>(&session->rtp.gs.rem_addr),
+		                             session->rtp.gs.rem_addrlen, rtpAddr, sizeof(rtpAddr), &info->rtpPort);
 		info->rtpAddr = string(rtpAddr);
 
-		char rtcpAddr[64] = {};
-		bctbx_sockaddr_to_ip_address((struct sockaddr *)&session->rtcp.gs.rem_addr, session->rtcp.gs.rem_addrlen,
-		                             rtcpAddr, sizeof(rtcpAddr), &info->rtcpPort);
-		info->rtcpAddr = string(rtcpAddr);
+		if (rtcpDisabled) {
+			info->rtcpAddr.clear();
+			info->rtcpPort = 0;
+		} else {
+			char rtcpAddr[64] = {};
+			bctbx_sockaddr_to_ip_address(reinterpret_cast<const struct sockaddr *>(&session->rtcp.gs.rem_addr),
+			                             session->rtcp.gs.rem_addrlen, rtcpAddr, sizeof(rtcpAddr), &info->rtcpPort);
+			info->rtcpAddr = string(rtcpAddr);
+		}
 	} else {
 		info->rtpAddr = stream->rtp_addr.empty() == false ? stream->rtp_addr : params.resultMediaDescription->addr;
-		bool isMulticast = !!ms_is_multicast(info->rtpAddr.c_str());
+		const bool isMulticast = !!ms_is_multicast(info->rtpAddr.c_str());
 		info->rtpPort = stream->rtp_port;
 		info->rtcpAddr = stream->rtcp_addr.empty() == false ? stream->rtcp_addr : info->rtpAddr;
-		info->rtcpPort = (linphone_core_rtcp_enabled(getCCore()) && !isMulticast)
+		info->rtcpPort = (!rtcpDisabled && linphone_core_rtcp_enabled(getCCore()) && !isMulticast)
 		                     ? (stream->rtcp_port ? stream->rtcp_port : stream->rtp_port + 1)
 		                     : 0;
 	}
@@ -1111,7 +1139,7 @@ void MS2Stream::startDtls(const OfferAnswerContext &params) {
 		ms_dtls_srtp_start(ms_media_stream_sessions_get_dtls_context(mSessions),
 		                   (resultStreamDesc.getChosenConfiguration().dtls_role == SalDtlsRoleIsClient)
 		                       ? MSDtlsSrtpRoleIsClient
-		                       : MSDtlsSrtpRoleIsServer); /* Set the role to client */
+							   : MSDtlsSrtpRoleIsServer); /* Set the role to client */
 		mDtlsStarted = true;
 		mInternalStats.number_of_dtls_starts++;
 	}
@@ -1907,8 +1935,8 @@ void MS2Stream::updateBandwidthReports() {
 	mStats->setIpFamilyOfRemote(active
 	                                ? (ortp_stream_is_ipv6(&ms_media_stream_sessions_get_rtp_session(mSessions)->rtp.gs)
 	                                       ? LinphoneAddressFamilyInet6
-	                                       : LinphoneAddressFamilyInet)
-	                                : LinphoneAddressFamilyUnspec);
+										   : LinphoneAddressFamilyInet)
+									: LinphoneAddressFamilyUnspec);
 
 	if (getCCore()->send_call_stats_periodical_updates) {
 		if (active) mStats->update(ms);

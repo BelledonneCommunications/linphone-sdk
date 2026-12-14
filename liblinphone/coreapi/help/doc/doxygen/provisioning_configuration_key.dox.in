@@ -150,6 +150,7 @@ The <i>net</i> section represents the network configuration.
 	<tr><td>dns_srv_enabled</td><td>integer</td><td>0 or 1</td><td>1</td><td>linphone_core_enable_dns_srv()</td><td>\copybrief linphone_core_enable_dns_srv</td></tr>
 	<tr><td>download_bw</td><td>integer</td><td>any positive integer or 0</td><td>0</td><td>linphone_core_set_download_bandwidth()</td><td>\copybrief linphone_core_set_download_bandwidth</td></tr>
 	<tr><td>friendlist_subscription_enabled</td><td>integer</td><td>0 or 1</td><td>1</td><td>linphone_core_enable_friend_list_subscription()</td><td>\copybrief linphone_core_enable_friend_list_subscription</td></tr>
+	<tr><td>ice_rtcp_mux_assumption_enabled</td><td>integer</td><td>0 or 1</td><td>0</td><td>linphone_core_enable_ice_rtcp_mux_assumption()</td><td>\copybrief linphone_core_enable_ice_rtcp_mux_assumption</td></tr>
 	<tr><td>mtu</td><td>integer</td><td>576–1500</td><td>1300</td><td>linphone_core_set_mtu()</td><td>\copybrief linphone_core_set_mtu</td></tr>
 	<tr><td>nat_policy_ref</td><td>string</td><td>a NAT policy section name</td><td>""</td><td>linphone_core_set_nat_policy()</td><td>\copybrief linphone_core_set_nat_policy</td></tr>
 	<tr><td>push_notification</td><td>integer</td><td>0 or 1</td><td>0</td><td>linphone_core_enable_push_notification()</td><td>\copybrief linphone_core_enable_push_notification</td></tr>

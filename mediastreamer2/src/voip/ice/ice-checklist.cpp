@@ -366,6 +366,9 @@ std::shared_ptr<IceCandidate> IceCheckList::getSelectedValidLocalCandidateForRtp
 }
 
 std::optional<std::shared_ptr<IceCandidate>> IceCheckList::getSelectedValidRemoteCandidateForRtcp() const {
+	if (!hasLocalComponentId(ComponentId::Rtcp)) {
+		return std::nullopt;
+	}
 	if (rtp_session_rtcp_mux_enabled(mRtpSession) == TRUE) {
 		return std::nullopt;
 	}

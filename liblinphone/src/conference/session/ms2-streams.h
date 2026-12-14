@@ -86,6 +86,11 @@ public:
 	virtual float getCpuUsage() const override;
 	virtual void setIceCheckList(const std::shared_ptr<mediastreamer::nat::IceCheckList> &checklist) override;
 	virtual void iceStateChanged() override;
+	/*
+	 * Tell whether the gathering of ICE local candidates for this stream omitted the RTCP component while the RTP
+	 * component has been gathered, e.g. because of the ice rtcp-mux assumption policy.
+	 */
+	[[nodiscard]] bool iceGatheringOmittedRtcpCandidates() const;
 	virtual void goClearAckSent() override;
 	virtual void confirmGoClear() override;
 	virtual void connectToMixer(StreamMixer *mixer) override;
@@ -127,7 +132,7 @@ protected:
 		std::string rtcpAddr;
 		int rtpPort, rtcpPort;
 	};
-	void getRtpDestination(const OfferAnswerContext &params, RtpAddressInfo *info);
+	void getRtpDestination(const OfferAnswerContext &params, RtpAddressInfo *info) const;
 	void encryptionChanged();
 	VideoQualityAlertMonitor mVideoMonitor;
 	NetworkQualityAlertMonitor mNetworkMonitor;
