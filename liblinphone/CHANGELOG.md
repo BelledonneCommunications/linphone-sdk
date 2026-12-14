@@ -10,6 +10,11 @@ This changelog file was started on October 2019. Previous changes were more or l
 It has been updated until the 5.5 SDK release. Please refer to the changelog at root of the linphone-sdk project for changes from the 5.6 SDK release onwards.
 
 
+## [Unreleased]
+
+### Fixed
+- iOS, macOS: no audio when the default route goes through a full tunnel VPN. Host candidates are now restricted to the VPN address for that address family ([net]/ice_restrict_host_candidates_to_vpn, enabled by default), and the iOS local network permission check no longer fails in that case.
+
 ## [5.5.48] - 2026-12-11
 
 ### Added

@@ -172,6 +172,7 @@ The <i>net</i> section represents the network configuration.
 		<tr><td>edge_ping_time</td><td>integer</td><td>positive integer</td><td>500</td><td>STUN ping time threshold in milliseconds to trigger EDGE workarounds</td></tr>
 		<tr><td>edge_ptime</td><td>integer</td><td>positive integer</td><td>100</td><td>Packetization time in milliseconds applied in EDGE low bandwidth mode</td></tr>
 		<tr><td>enable_nat_helper</td><td>integer</td><td>0 or 1</td><td>1</td><td>Enable or disable the SIP provider NAT helper</td></tr>
+		<tr><td>ice_restrict_host_candidates_to_vpn</td><td>integer</td><td>0 or 1</td><td>1</td><td>iOS and macOS only. When the default route of an address family goes through a VPN interface (full tunnel), only offer the VPN address as ICE host candidate for that family, since connectivity checks from other local addresses may be dropped by the VPN. Not implemented on other platforms.</td></tr>
 		<tr><td>ice_session_enable_message_integrity_check</td><td>integer</td><td>0 or 1</td><td>1</td><td>Enable message integrity checks on ICE STUN packets</td></tr>
 		<tr><td>nat_sdp_only</td><td>integer</td><td>0 or 1</td><td>0</td><td>Obsolete parameter to force NAT address only in SDP</td></tr>
 		<tr><td>recreate_sockets_when_network_is_up</td><td>integer</td><td>0 or 1</td><td>0</td><td>Recreate media sockets when network connectivity is recovered</td></tr>
