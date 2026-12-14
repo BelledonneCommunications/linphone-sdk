@@ -908,7 +908,7 @@ static void test_subscribe_expired_access_token(void) {
 	                   .waitUntil(std::chrono::seconds(5), [lcm, identity] {
 		                   const LinphoneAuthInfo *auth_info =
 		                       linphone_core_find_auth_info(lcm->lc, nullptr, linphone_address_get_username(identity),
-		                                                    linphone_address_get_domain(identity));
+							                                linphone_address_get_domain(identity));
 		                   return auth_info && time(nullptr) >= linphone_bearer_token_get_expiration_time(
 		                                                            linphone_auth_info_get_access_token(auth_info));
 	                   }));
@@ -950,17 +950,17 @@ static test_t bearer_auth_tests[] = {
     {"Provisioning with http bearer auth requested on demand", provisioning_with_http_bearer_auth_requested_on_demand},
     {"Provisioning with http bearer auth but expired access token", provisioning_with_http_bearer_expired_token},
     {"Provisioning with http bearer auth but expired access token, client_secret required",
-     provisioning_with_http_bearer_expired_token_with_client_secret},
+	 provisioning_with_http_bearer_expired_token_with_client_secret},
     {"Provisioning with http bearer auth but expired access token and invalid refresh token",
-     provisioning_with_http_bearer_expired_token_invalid_refresh_token},
+	 provisioning_with_http_bearer_expired_token_invalid_refresh_token},
     {"Provisioning with http bearer auth requested aborted",
-     provisioning_with_http_bearer_auth_requested_on_demand_aborted},
+	 provisioning_with_http_bearer_auth_requested_on_demand_aborted},
     {"Bearer auth with refresh", test_bearer_auth_refresh_token},
     {"Bearer auth with refresh non working", test_bearer_auth_refresh_token_non_working},
     {"Provisioning with http bearer providing SIP account using digest auth",
-     provisioning_with_http_bearer_then_register_with_digest},
+	 provisioning_with_http_bearer_then_register_with_digest},
     {"Provisioning with http bearer providing SIP account using digest auth 2",
-     provisioning_with_http_bearer_then_register_with_digest_with_username_in_auth_info},
+	 provisioning_with_http_bearer_then_register_with_digest_with_username_in_auth_info},
     {"Subscribe with expired access token", test_subscribe_expired_access_token},
 };
 
