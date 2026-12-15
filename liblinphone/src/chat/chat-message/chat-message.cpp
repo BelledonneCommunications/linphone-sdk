@@ -1501,6 +1501,12 @@ bool ChatMessagePrivate::retractExistingMessageUsingId(const string &messageId) 
 	messageToRetract->getPrivate()->loadContentsFromDatabase();
 	if (!messageToRetract->getContents().empty()) {
 		lInfo() << "Removing content(s) from existing message being retracted";
+		/* Possibly delete file contents as well */
+		list<string> paths;
+		for (auto content : messageToRetract->getContents()) {
+			paths.push_back(content->getFilePath());
+		}
+		if (!paths.empty()) q->getChatRoom()->getCore()->deleteFileContentsIfNecessary(paths);
 		messageToRetract->getPrivate()->clearContents();
 
 		// Add an empty plain text content, a ChatMessage wasn't planned to have no content at all.
