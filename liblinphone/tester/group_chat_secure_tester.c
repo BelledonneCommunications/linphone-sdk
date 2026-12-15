@@ -6207,7 +6207,12 @@ static void check_chatroom_clearing(LinphoneChatRoom *cr, const char *filepath_t
 	}
 }
 
-typedef enum _FileDeletionMode { DoNotDelete, DeleteFromClearHistory, DeleteFromChatRoomDeletion } FileDeletionMode;
+typedef enum _FileDeletionMode {
+	DoNotDelete,
+	DeleteFromClearHistory,
+	DeleteFromChatRoomDeletion,
+	DeleteFromRetract
+} FileDeletionMode;
 
 static void group_chat_lime_x3dh_edit_sent_message_with_file_base(const LinphoneTesterLimeAlgo curveId,
                                                                   FileDeletionMode fileDeletionMode) {
@@ -6364,6 +6369,7 @@ static void group_chat_lime_x3dh_edit_sent_message_with_file_base(const Linphone
 			BC_ASSERT_STRING_EQUAL(linphone_content_get_file_path(content), receivePaulineFilepath);
 		}
 	}
+	/* the returned list is owned by the message cache: do not free it here */
 
 	// On sender side message is flagged as edited and can be edited again
 	if (linphone_chat_room_get_history_size(marieCr) > 0) {
@@ -6389,6 +6395,26 @@ static void group_chat_lime_x3dh_edit_sent_message_with_file_base(const Linphone
 
 			linphone_chat_message_unref(editedMessage);
 		}
+	}
+
+	if (fileDeletionMode == DeleteFromRetract) {
+		liblinphone_tester_setup_message_content_retracted_cb(marieCr, marie);
+		liblinphone_tester_setup_message_content_retracted_cb(paulineCr, pauline);
+
+		// Marie retracts the message she sent with a file
+		BC_ASSERT_TRUE(linphone_chat_message_is_retractable(sentMessage));
+		linphone_chat_room_retract_message(marieCr, sentMessage);
+		BC_ASSERT_TRUE(wait_for_list(coresList, &pauline->stat.number_of_LinphoneMessageRetracted,
+		                             initialPaulineStats.number_of_LinphoneMessageRetracted + 1,
+		                             liblinphone_tester_sip_timeout));
+		BC_ASSERT_TRUE(wait_for_list(coresList, &marie->stat.number_of_LinphoneMessageRetracted,
+		                             initialMarieStats.number_of_LinphoneMessageRetracted + 1,
+		                             liblinphone_tester_sip_timeout));
+
+		/* pauline is the recipient, its downloaded file is in an authorized directory, so shall be removed */
+		BC_ASSERT_FALSE(bctbx_file_exist(receivePaulineFilepath) == 0);
+		/* marie is the sender, its file is taken from the resource directory, so shall not be removed */
+		BC_ASSERT_TRUE(bctbx_file_exist(sendFilepath) == 0);
 	}
 
 	if (fileDeletionMode == DeleteFromClearHistory) {
@@ -6430,6 +6456,14 @@ static void group_chat_lime_x3dh_edit_sent_message_with_file(void) {
 	} else {
 		group_chat_lime_x3dh_edit_sent_message_with_file_base(C25519, DoNotDelete);
 		group_chat_lime_x3dh_edit_sent_message_with_file_base(C448, DeleteFromChatRoomDeletion);
+	}
+}
+
+static void group_chat_lime_x3dh_retract_sent_message_with_file(void) {
+	if (liblinphone_tester_is_lime_PQ_available()) {
+		group_chat_lime_x3dh_edit_sent_message_with_file_base(C25519K512, DeleteFromRetract);
+	} else {
+		group_chat_lime_x3dh_edit_sent_message_with_file_base(C25519, DeleteFromRetract);
 	}
 }
 
@@ -6549,7 +6583,10 @@ static test_t secure_message_tests[] = {
                  group_chat_lime_x3dh_edit_and_retract_sent_message,
                  "LimeX3DH"),
     TEST_ONE_TAG(
-        "LIME X3DH edit already sent message with file", group_chat_lime_x3dh_edit_sent_message_with_file, "LimeX3DH")};
+        "LIME X3DH edit already sent message with file", group_chat_lime_x3dh_edit_sent_message_with_file, "LimeX3DH"),
+    TEST_ONE_TAG("LIME X3DH retract sent message with file deletes downloaded file",
+                 group_chat_lime_x3dh_retract_sent_message_with_file,
+                 "LimeX3DH")};
 
 static test_t secure_message2_tests[] = {
     TEST_ONE_TAG("LIME X3DH verify SAS before message", group_chat_lime_x3dh_verify_sas_before_message, "LimeX3DH"),

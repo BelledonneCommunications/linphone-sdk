@@ -16,6 +16,8 @@ This changelog file was started on October 2019. Previous changes were more or l
 
 ### Fixed
 - SUBSCRIBE challenged with 401/407 while the OAuth2 bearer access token was expired: the subscription was not retried after the token refresh. The access token is now refreshed with the refresh token and the SUBSCRIBE is sent again with the new token.
+- Chat: also delete attached files when a message is retracted (delete for everyone) and `chat/delete_contents` is enabled.
+- Chat message C API: fix leak of the cached contents list in `linphone_chat_message_get_contents()` when called several times on the same message.
 
 ### Removed
 - `linphone_core_create_subscribe_2()`, replaced by `linphone_core_create_subscribe_3()`.

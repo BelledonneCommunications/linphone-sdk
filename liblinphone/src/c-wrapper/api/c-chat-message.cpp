@@ -469,7 +469,7 @@ void linphone_chat_message_remove_content(LinphoneChatMessage *msg, LinphoneCont
 
 const bctbx_list_t *linphone_chat_message_get_contents(const LinphoneChatMessage *msg) {
 	LinphonePrivate::ChatMessageLogContextualizer logContextualizer(msg);
-	if (msg->cache.contents) bctbx_free(msg->cache.contents);
+	if (msg->cache.contents) bctbx_list_free(msg->cache.contents);
 	msg->cache.contents =
 	    LinphonePrivate::Content::getCListFromCppList(L_GET_CPP_PTR_FROM_C_OBJECT(msg)->getContents(), false);
 	return msg->cache.contents;
