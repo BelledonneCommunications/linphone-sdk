@@ -147,6 +147,14 @@ This changelog file was started on October 2019. Previous changes were more or l
   making it consistent with linphone_core_create_subscribe() and linphone_core_create_publish().
   This change impacts only direct users of the C API.
 
+## [5.5.7] - 2026-06-23
+
+### Security
+- An authenticated XXE injection allowed a user to read arbitrary files from the server
+  filesystem via a crafted XML body.
+  See [GHSA-9vqh-gj4f-3mhc](https://github.com/BelledonneCommunications/flexisip/security/advisories/GHSA-9vqh-gj4f-3mhc).
+
+
 ## [5.5.0] 2026-05-25
 
 ### Added
@@ -188,6 +196,12 @@ This changelog file was started on October 2019. Previous changes were more or l
 - AECM for mobile echo cancellation is removed and replaced by the new AEC.
 - removed ISAC and iLBC audio codecs.
 
+## [5.4.123] - 2026-06-23
+
+### Security
+- An authenticated XXE injection allowed a user to read arbitrary files from the server
+  filesystem via a crafted XML body.
+  See [GHSA-9vqh-gj4f-3mhc](https://github.com/BelledonneCommunications/flexisip/security/advisories/GHSA-9vqh-gj4f-3mhc).
 
 ## [5.4.0] 2025-03-11
 
@@ -249,6 +263,12 @@ This changelog file was started on October 2019. Previous changes were more or l
 - Removed old & deprecated VideoPolicy object.
 - ISAC and iLBC audio codecs are deprecated and will be removed in a future release.
 
+## [5.3.115.0] - 2026-06-23
+
+### Security
+- An authenticated XXE injection allowed a user to read arbitrary files from the server
+  filesystem via a crafted XML body.
+  See [GHSA-9vqh-gj4f-3mhc](https://github.com/BelledonneCommunications/flexisip/security/advisories/GHSA-9vqh-gj4f-3mhc).
 
 ## [5.3.55] 2024-05-31
 
