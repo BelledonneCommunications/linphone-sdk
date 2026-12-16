@@ -2067,6 +2067,105 @@ static void secure_one_on_one_chat_room_with_subscribe_not_replied(void) {
 	}
 }
 
+static void secure_one_on_one_chat_room_send_message_after_delay_expiration_with_subscribe_not_answered(void) {
+	Focus focus("chloe_rc");
+	{ // to make sure focus is destroyed after clients.
+		const LinphoneTesterLimeAlgo lime_algo = C25519;
+		linphone_core_enable_lime_x3dh(focus.getLc(), lime_algo);
+		ClientConference marie("marie_rc", focus.getConferenceFactoryAddress(), lime_algo);
+		ClientConference pauline("pauline_rc", focus.getConferenceFactoryAddress(), lime_algo);
+
+		focus.registerAsParticipantDevice(marie);
+		focus.registerAsParticipantDevice(pauline);
+
+		linphone_core_enable_gruu_in_conference_address(marie.getLc(), TRUE);
+
+		stats initialMarieStats = marie.getStats();
+		stats initialPaulineStats = pauline.getStats();
+		bctbx_list_t *coresList = bctbx_list_append(NULL, focus.getLc());
+		coresList = bctbx_list_append(coresList, marie.getLc());
+		coresList = bctbx_list_append(coresList, pauline.getLc());
+
+		// Marie creates a new chat room
+		const char *initialSubject = "Conference factory on strike";
+		LinphoneConferenceParams *conference_params = linphone_core_create_conference_params_2(marie.getLc(), NULL);
+		linphone_conference_params_enable_chat(conference_params, TRUE);
+		linphone_conference_params_enable_group(conference_params, FALSE);
+		linphone_conference_params_set_subject(conference_params, initialSubject);
+		linphone_conference_params_set_security_level(conference_params, LinphoneConferenceSecurityLevelEndToEnd);
+		LinphoneChatParams *chat_params = linphone_conference_params_get_chat_params(conference_params);
+		linphone_chat_params_set_backend(chat_params, LinphoneChatRoomBackendFlexisipChat);
+
+		bctbx_list_t *participants = NULL;
+		participants = bctbx_list_append(participants, pauline.getCMgr()->identity);
+		LinphoneChatRoom *marieCr = linphone_core_create_chat_room_7(marie.getLc(), conference_params, participants);
+		BC_ASSERT_PTR_NOT_NULL(marieCr);
+
+		BC_ASSERT_TRUE(CoreManagerAssert({focus, marie, pauline}).wait([&marieCr] {
+			return linphone_chat_room_get_state(marieCr) == LinphoneChatRoomStateCreated;
+		}));
+
+		LinphoneAddress *confAddr = linphone_address_clone(linphone_chat_room_get_conference_address(marieCr));
+
+		LinphoneChatRoom *paulineCr = check_creation_chat_room_client_side(
+		    coresList, pauline.getCMgr(), &initialPaulineStats, confAddr, initialSubject, 1, FALSE);
+		BC_ASSERT_PTR_NOT_NULL(paulineCr);
+
+		// Exchange a message so that Marie's LIME database caches Pauline's device keys
+		if (paulineCr && marieCr) {
+			LinphoneChatMessage *msg = ClientConference::sendTextMsg({focus, marie, pauline}, marieCr, "Hello", true);
+			BC_ASSERT_PTR_NOT_NULL(msg);
+			if (msg) {
+				linphone_chat_message_unref(msg);
+				msg = NULL;
+			}
+		}
+
+		// The conference server becomes unreachable: the next SUBSCRIBE will never be answered
+		linphone_core_set_network_reachable(focus.getLc(), FALSE);
+
+		// Restart Marie's core to force a new conference list SUBSCRIBE
+		coresList = bctbx_list_remove(coresList, marie.getLc());
+		linphone_core_manager_reinit(marie.getCMgr());
+		marie.configure(focus.getConferenceFactoryAddress(), lime_algo);
+		linphone_im_notif_policy_enable_all(linphone_core_get_im_notif_policy(marie.getLc()));
+		linphone_core_enable_gruu_in_conference_address(marie.getLc(), TRUE);
+		linphone_core_set_message_sending_delay(marie.getLc(), 2);
+		linphone_core_manager_start(marie.getCMgr(), TRUE);
+		coresList = bctbx_list_append(coresList, marie.getLc());
+		BC_ASSERT_EQUAL(marie.getCore().getChatRooms().size(), 1, size_t, "%0zu");
+
+		marieCr = linphone_core_search_chat_room_2(marie.getLc(), conference_params, marie.getIdentity().toC(),
+		                                           confAddr, participants);
+		BC_ASSERT_PTR_NOT_NULL(marieCr);
+
+		initialMarieStats = marie.getStats();
+
+		// Marie's list SUBSCRIBE has been sent but the conference server cannot answer it;
+		// the SUBSCRIBE is an internal event, its state changes are not notified to the application
+		LinphoneChatMessage *msg = ClientConference::sendTextMsg({marie}, marieCr, "Knock knock", false);
+		BC_ASSERT_PTR_NOT_NULL(msg);
+		if (msg) {
+			BC_ASSERT_TRUE(CoreManagerAssert({marie}).wait(
+			    [&msg] { return (linphone_chat_message_get_state(msg) == LinphoneChatMessageStateQueued); }));
+			BC_ASSERT_FALSE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneMessageSent,
+			                              initialMarieStats.number_of_LinphoneMessageSent + 1, 1000));
+			// The message must be sent when the delay waiting for the NOTIFY expires,
+			// although the SUBSCRIBE has not been answered
+			BC_ASSERT_TRUE(wait_for_list(coresList, &marie.getStats().number_of_LinphoneMessageSent,
+			                             initialMarieStats.number_of_LinphoneMessageSent + 1,
+			                             liblinphone_tester_sip_timeout));
+			linphone_chat_message_unref(msg);
+		}
+
+		bctbx_list_free(participants);
+		linphone_conference_params_unref(conference_params);
+		linphone_address_unref(confAddr);
+
+		bctbx_list_free(coresList);
+	}
+}
+
 static void secure_group_chat_room_with_client_sending_messages_without_receiving_notify(void) {
 	Focus focus("chloe_rc");
 	{ // to make sure focus is destroyed after clients.
@@ -4019,10 +4118,11 @@ static test_t local_conference_secure_one_on_one_chat_tests[] = {
 	              LinphoneTest::secure_one_on_one_chat_room_with_subscribe_not_replied,
 	              "LimeX3DH",
 	              "LeaksMemory"), /* because of chatroom creation not finalized */
-    TEST_TWO_TAGS("Secure group chat with client sending messages without receiving NOTIFY",
-	              LinphoneTest::secure_group_chat_room_with_client_sending_messages_without_receiving_notify,
-	              "LimeX3DH",
-	              "LeaksMemory"), /* because of network up and down */
+    TEST_TWO_TAGS(
+        "Secure one-on-one chat send message after delay expiration with SUBSCRIBE not answered",
+        LinphoneTest::secure_one_on_one_chat_room_send_message_after_delay_expiration_with_subscribe_not_answered,
+        "LimeX3DH",
+        "LeaksMemory"), /* because of core restart and network down */
     TEST_TWO_TAGS("Secure one-on-one chat with client removed from server chatroom only",
 	              LinphoneTest::secure_one_on_one_chat_room_with_client_removed_from_server_chatroom_only,
 	              "LimeX3DH",

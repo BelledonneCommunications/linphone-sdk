@@ -472,17 +472,15 @@ void ClientChatRoom::sendChatMessage(const shared_ptr<ChatMessage> &chatMessage)
 					            "retrieve the list of participants";
 					chatMessage->getPrivate()->setParticipantState(
 					    getMe()->getAddress(), ChatMessage::State::NotDelivered, ::ms_time(nullptr));
-				} else if ((eventSubscribeState == LinphoneSubscriptionNone) ||
-				           (eventSubscribeState == LinphoneSubscriptionOutgoingProgress) ||
-				           (eventSubscribeState == LinphoneSubscriptionPending)) {
-					lInfo() << *this << ": Delaying sending of message [" << chatMessage
-					        << "] in an encrypted chat room because subscription is not active yet";
-					queueMessage = true;
 				} else if (subscriptionUnderway) {
 					lInfo() << *this << ": Delaying sending of message [" << chatMessage
 					        << "] in an encrypted chat room because the subscription is still underway "
 					           "and the encryption engine ["
 					        << encryptionEngine << "] requires it";
+					queueMessage = true;
+				} else if (eventSubscribeState == LinphoneSubscriptionNone) {
+					lInfo() << *this << ": Delaying sending of message [" << chatMessage
+					        << "] in an encrypted chat room because no subscription has been sent yet";
 					queueMessage = true;
 				} else {
 					ChatRoom::sendChatMessage(chatMessage);
