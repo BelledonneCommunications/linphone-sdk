@@ -243,8 +243,8 @@ list<shared_ptr<EventLog>> ClientChatRoom::getHistory(int nLast) const {
 			return db.value().get().getHistory(getConferenceId(), nLast,
 			                                   getCurrentParams()->isGroup()
 			                                       ? MainDb::FilterMask({MainDb::Filter::ConferenceChatMessageFilter,
-												                         MainDb::Filter::ConferenceInfoNoDeviceFilter})
-												   : MainDb::Filter::ConferenceChatMessageSecurityFilter);
+			                                                             MainDb::Filter::ConferenceInfoNoDeviceFilter})
+			                                       : MainDb::Filter::ConferenceChatMessageSecurityFilter);
 		} catch (const bad_weak_ptr &) {
 		}
 	}
@@ -262,8 +262,8 @@ list<shared_ptr<EventLog>> ClientChatRoom::getHistoryRange(int begin, int end) c
 			return db.value().get().getHistoryRange(
 			    getConferenceId(), begin, end,
 			    getCurrentParams()->isGroup() ? MainDb::FilterMask({MainDb::Filter::ConferenceChatMessageFilter,
-				                                                    MainDb::Filter::ConferenceInfoNoDeviceFilter})
-				                              : MainDb::Filter::ConferenceChatMessageSecurityFilter);
+			                                                        MainDb::Filter::ConferenceInfoNoDeviceFilter})
+			                                  : MainDb::Filter::ConferenceChatMessageSecurityFilter);
 		} catch (const bad_weak_ptr &) {
 		}
 	}
@@ -280,8 +280,8 @@ int ClientChatRoom::getHistorySize() const {
 			return db.value().get().getHistorySize(
 			    getConferenceId(), getCurrentParams()->isGroup()
 			                           ? MainDb::FilterMask({MainDb::Filter::ConferenceChatMessageFilter,
-									                         MainDb::Filter::ConferenceInfoNoDeviceFilter})
-									   : MainDb::Filter::ConferenceChatMessageSecurityFilter);
+			                                                 MainDb::Filter::ConferenceInfoNoDeviceFilter})
+			                           : MainDb::Filter::ConferenceChatMessageSecurityFilter);
 		} catch (const bad_weak_ptr &) {
 		}
 	}
