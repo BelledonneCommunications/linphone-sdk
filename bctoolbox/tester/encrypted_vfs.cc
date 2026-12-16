@@ -380,6 +380,36 @@ void auth_fail_test(bctoolbox::EncryptionSuite suite) {
 		bctbx_file_close(fp);
 	}
 
+	/* remove file and re-create it */
+	remove(filePath.data());
+	fp = bctbx_file_open2(&bcEncryptedVfs, filePath.data(), O_RDWR | O_CREAT);
+	memset(readBuffer, 0, sizeof(readBuffer));
+	bctbx_file_write(fp, message, sizeof(message), 8);
+	bctbx_file_close(fp);
+	fp = bctbx_file_open2(&bcEncryptedVfs, filePath.data(), O_RDWR | O_CREAT);
+	/* check we can read what we wrote*/
+	BC_ASSERT_EQUAL(bctbx_file_size(fp), sizeof(message) + 8, int64_t, "%ld");
+	BC_ASSERT_EQUAL(bctbx_file_read(fp, readBuffer, sizeof(message), 8), sizeof(message), ssize_t, "%ld");
+	BC_ASSERT_TRUE(memcmp(readBuffer, message, sizeof(message)) == 0);
+	memset(readBuffer, 0, sizeof(readBuffer));
+	/* close */
+	bctbx_file_close(fp);
+
+	/* now open directly the file, and add one byte at the end if file -> force full integrity check at opening, it
+	 * shall fail*/
+	file.open(filePath, std::ios::out | std::ios::in | std::ios::binary);
+	file.seekp(0, std::ios::end);
+	const unsigned char bytes[1] = {0xAA};
+	file.write(reinterpret_cast<const char *>(bytes), 1);
+	file.close();
+
+	/* reopen the file with the bctoolbox fvs API, it shall fail */
+	fp = bctbx_file_open2(&bcEncryptedVfs, filePath.data(), O_RDWR | O_CREAT);
+	BC_ASSERT_TRUE(fp == NULL);
+	if (fp != NULL) {
+		bctbx_file_close(fp);
+	}
+
 	/* cleaning */
 	remove(filePath.data());
 }
@@ -389,6 +419,62 @@ void auth_fail_test() {
 
 	auth_fail_test(EncryptionSuite::dummy);
 	auth_fail_test(EncryptionSuite::aes256gcm128_sha256);
+
+	VfsEncryption::openCallbackSet(nullptr);
+}
+
+/**
+ * create an encrypted file,
+ * corrupt the cipher data of the first chunk (the file header integrity check is unaffected)
+ * try to truncate it: the first chunk must be decrypted and re-encrypted, which fails on the corrupted chunk.
+ * The error shall be returned to the caller, not thrown across the C frames of bctbx_file_truncate
+ */
+void truncate_auth_fail_test(bctoolbox::EncryptionSuite suite) {
+	/* get the encrypted file path */
+	char *path = bc_tester_file("truncate_auth_fail.");
+	std::string filePath{path};
+	filePath.append(bctoolbox::encryptionSuiteString(suite)).append(".evfs");
+	bctbx_free(path);
+
+	/* remove file if it was already there */
+	remove(filePath.data());
+
+	/* create the file and write a message: 256 bytes at offset 8, chunk size is 16 */
+	bctbx_vfs_file_t *fp = bctbx_file_open2(&bcEncryptedVfs, filePath.data(), O_RDWR | O_CREAT);
+	bctbx_file_write(fp, message, sizeof(message), 8);
+	bctbx_file_close(fp);
+
+	/* corrupt one byte of the cipher data of the first chunk: 29 bytes of base header + 48 bytes of encryption suite
+	 * data + 28 bytes of chunk header, then 5 bytes into the cipher data */
+	std::fstream file(filePath, std::ios::out | std::ios::in | std::ios::binary);
+	file.seekg(29 + 48 + 28 + 5);
+	char tweakBuf[2];
+	file.read(tweakBuf, 1);
+	file.seekp(29 + 48 + 28 + 5);
+	tweakBuf[0] ^= 0xFF; // modify the byte read, whatever its value
+	file.write(tweakBuf, 1);
+	file.close();
+
+	/* reopen the file with the bctoolbox vfs API, it shall succeed (only chunks integrity is broken) */
+	fp = bctbx_file_open2(&bcEncryptedVfs, filePath.data(), O_RDWR);
+	BC_ASSERT_TRUE(fp != NULL);
+	if (fp == NULL) {
+		remove(filePath.data());
+		return;
+	}
+
+	/* truncate to 8 bytes: decryption of the first chunk fails, the error shall be returned, not thrown */
+	BC_ASSERT_EQUAL(bctbx_file_truncate(fp, 8), BCTBX_VFS_ERROR, int, "%d");
+
+	bctbx_file_close(fp);
+	/* cleaning */
+	remove(filePath.data());
+}
+void truncate_auth_fail_test() {
+	/* set the encrypted vfs callback */
+	VfsEncryption::openCallbackSet(set_encryption_info);
+
+	truncate_auth_fail_test(EncryptionSuite::aes256gcm128_sha256);
 
 	VfsEncryption::openCallbackSet(nullptr);
 }
@@ -543,9 +629,11 @@ void recovery_test() {
 
 static test_t encrypted_vfs_tests[] = {TEST_NO_TAG("basic", basic_encryption_test),
                                        TEST_NO_TAG("Authentication failure", auth_fail_test),
-                                       TEST_NO_TAG("migration", migration_test), TEST_NO_TAG("recovery", recovery_test),
+                                       TEST_NO_TAG("Truncate authentication failure", truncate_auth_fail_test),
+                                       TEST_NO_TAG("migration", migration_test),
+                                       TEST_NO_TAG("recovery", recovery_test),
                                        TEST_NO_TAG("fprintf", fprintf_encryption_test)};
 
 test_suite_t encrypted_vfs_test_suite = {
-    "Encrypted vfs",    NULL, NULL, NULL, NULL, sizeof(encrypted_vfs_tests) / sizeof(encrypted_vfs_tests[0]),
+    "Encrypted vfs",     NULL, NULL, NULL, NULL, sizeof(encrypted_vfs_tests) / sizeof(encrypted_vfs_tests[0]),
     encrypted_vfs_tests, 0};
