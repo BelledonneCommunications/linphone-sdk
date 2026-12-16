@@ -25,6 +25,7 @@
 #include <list>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -182,7 +183,7 @@ private:
 	                                                    const media_description_acap &mediaAcap,
 	                                                    const media_description_base_cap &mediaTcap) const;
 	capability_type_t capabilityTypeFromAttrParam(const std::string &attrParam) const;
-	unsigned int getElementIdx(const std::string &index) const;
+	std::optional<unsigned int> getElementIdx(const std::string &index) const;
 
 	// streamIdx -> index of the stream to search for capabilities
 	// acapIdxs -> list of map of attribute capability indexes and mandatory attributes
@@ -238,13 +239,20 @@ PotentialCfgGraph::parseIdxList(const std::string &idxList,
 			if (startOptPos != std::string::npos) {
 				mandatory = false;
 			}
-			auto idx = getElementIdx(index);
+			const auto idx = getElementIdx(index);
+			if (!idx) {
+				lError() << "Unable to parse an index in \"" << index << "\" - skipping it";
+				// Configuration is not valid - clear all capabilities
+				caps.clear();
+				success = false;
+				break;
+			}
 			config_capability<cap_type> cfg;
 			cfg.mandatory = mandatory;
 			auto capIt = std::find_if(availableCaps.cbegin(), availableCaps.cend(),
-			                          [&idx](const std::shared_ptr<cap_type> &cap) { return (cap->index == idx); });
+			                          [&idx](const std::shared_ptr<cap_type> &cap) { return (cap->index == *idx); });
 			if (capIt == availableCaps.cend()) {
-				lError() << "Unable to find capability with index " << idx << " - skipping it";
+				lError() << "Unable to find capability with index " << *idx << " - skipping it";
 				// Configuration is not valid - clear all capabilities
 				caps.clear();
 				success = false;
