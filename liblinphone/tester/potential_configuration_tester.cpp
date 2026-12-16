@@ -998,6 +998,36 @@ static void test_with_invalid_reference_to_potential_capability_in_pcfg(void) {
 	                                {false, false});
 }
 
+static const char *simpleSdpWithNonNumericIndexInPConfig = "v=0\r\n"
+                                                           "o=jehan-mac 1239 1239 IN IP4 192.168.0.18\r\n"
+                                                           "s=SIP Talk\r\n"
+                                                           "c=IN IP4 192.168.0.18\r\n"
+                                                           "t=0 0\r\n"
+                                                           "a=tcap:1 UDP/TLS/RTP/SAVPF\r\n"
+                                                           "a=acap:1 ptime:20\r\n"
+                                                           "m=audio 7078 RTP/AVP 0 8 101\r\n"
+                                                           "a=rtpmap:0 PCMU/8000\r\n"
+                                                           "a=rtpmap:8 PCMA/8000\r\n"
+                                                           "a=rtpmap:101 telephone-event/8000\r\n"
+                                                           "a=pcfg:1 t=xyz a=1\r\n"
+                                                           "a=pcfg:2 t=99999999999 a=1\r\n";
+
+static void test_with_non_numeric_index_in_pcfg(void) {
+	belle_sdp_session_description_t *sessionDescription =
+	    belle_sdp_session_description_parse(simpleSdpWithNonNumericIndexInPConfig);
+	BC_ASSERT_PTR_NOT_NULL(sessionDescription);
+	if (sessionDescription == NULL) return;
+	// Indexes without a number or overflowing an int must be rejected without throwing:
+	// no potential configuration is built for the stream, the lines are kept as unparsed.
+	PotentialCfgGraph graph(sessionDescription);
+	BC_ASSERT_EQUAL(graph.getAllCfg().size(), 0, std::size_t, "%0zu");
+	const auto &unparsed = graph.getUnparsedCfgs();
+	BC_ASSERT_EQUAL(unparsed.size(), 1, std::size_t, "%0zu");
+	BC_ASSERT_EQUAL(unparsed.at(0).count(1), 1, std::size_t, "%0zu");
+	BC_ASSERT_EQUAL(unparsed.at(0).count(2), 1, std::size_t, "%0zu");
+	belle_sip_object_unref(sessionDescription);
+}
+
 static const char *simpleSdpWithOnePotentialAConfigWithAlternatives =
     "v=0\r\n"
     "o=jehan-mac 1239 1239 IN IP6 2a01:e35:1387:1020:6233:4bff:fe0b:5663\r\n"
@@ -2355,6 +2385,7 @@ test_t potential_configuration_graph_tests[] = {
     TEST_NO_TAG("SDP with multiple pcfg in multiple streams", test_with_multiple_pcfg_in_multiple_streams),
     TEST_NO_TAG("SDP with invalid reference in acfg", test_with_invalid_reference_to_potential_capability_in_acfg),
     TEST_NO_TAG("SDP with invalid reference in pcfg", test_with_invalid_reference_to_potential_capability_in_pcfg),
+    TEST_NO_TAG("SDP with non-numeric index in pcfg", test_with_non_numeric_index_in_pcfg),
     TEST_NO_TAG("SDP with one acfg with alternatives", test_with_one_acfg_with_alternatives),
     TEST_NO_TAG("SDP with one pcfg with alternatives", test_with_one_pcfg_with_alternatives),
     TEST_NO_TAG("SDP with multiple acfg with alternatives", test_with_multiple_acfg_with_alternatives),

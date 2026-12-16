@@ -20,6 +20,7 @@ It has been updated until the 5.5 SDK release. Please refer to the changelog at 
 - Chat: also delete attached files when a message is retracted (delete for everyone) and `chat/delete_contents` is enabled.
 - Chat message C API: fix leak of the cached contents list in `linphone_chat_message_get_contents()` when called several times on the same message.
 - Strip the unsafe URI headers of a received REFER `Refer-To` URI before creating the referred call (RFC 3261 19.1.5).
+- SDP: ignore `pcfg`/`acfg` configuration lines whose capability index is not a valid number instead of aborting the process.
 
 ### Removed
 - `linphone_core_create_subscribe_2()`, replaced by `linphone_core_create_subscribe_3()`.

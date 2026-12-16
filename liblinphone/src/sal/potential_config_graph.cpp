@@ -446,13 +446,14 @@ capability_type_t PotentialCfgGraph::capabilityTypeFromAttrParam(const std::stri
 	return capability_type_t::EXTENDED;
 }
 
-unsigned int PotentialCfgGraph::getElementIdx(const std::string &index) const {
+std::optional<unsigned int> PotentialCfgGraph::getElementIdx(const std::string &index) const {
 	std::regex indexRegex("(\\d+)");
 	auto indexBegin = std::sregex_iterator(index.begin(), index.end(), indexRegex);
 	auto indexEnd = std::sregex_iterator();
 
 	if (indexBegin == indexEnd) {
-		lDebug() << "Unable to find index in string " << index;
+		lError() << "Unable to find index in string " << index;
+		return std::nullopt;
 	}
 
 	auto noMatches = std::distance(indexBegin, indexEnd);
@@ -461,7 +462,12 @@ unsigned int PotentialCfgGraph::getElementIdx(const std::string &index) const {
 	}
 
 	std::smatch match = *indexBegin;
-	return static_cast<unsigned int>(std::stoi(match.str()));
+	try {
+		return static_cast<unsigned int>(std::stoi(match.str()));
+	} catch (const std::exception &e) {
+		lError() << "Unable to convert \"" << match.str() << "\" to an index: " << e.what();
+		return std::nullopt;
+	}
 }
 
 const PotentialCfgGraph::session_description_config &PotentialCfgGraph::getAllCfg() const {
