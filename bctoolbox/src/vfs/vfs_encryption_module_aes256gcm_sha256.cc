@@ -24,6 +24,7 @@
 #include <functional>
 
 #include "bctoolbox/logging.h"
+#include <bctoolbox/exception.hh>
 using namespace bctoolbox;
 /**
  * Constants associated to this encryption module
@@ -128,19 +129,29 @@ std::vector<uint8_t> VfsEM_AES256GCM_SHA256::decryptChunk(const uint32_t chunkIn
 	std::vector<uint8_t> tag(AES256GCM128::tagSize());
 	std::copy(rawChunk.cbegin(), rawChunk.cbegin() + chunkAuthTagSize, tag.begin());
 	std::vector<uint8_t> IV(rawChunk.cbegin() + chunkAuthTagSize, rawChunk.cbegin() + chunkAuthTagSize + chunkIVSize);
-	std::vector<uint8_t> AD{}; // No associated data
 
 	// extract cipher
 	std::vector<uint8_t> cipher(rawChunk.cbegin() + chunkHeaderSize, rawChunk.cend());
 
 	// decrypt and auth
 	std::vector<uint8_t> plain;
-	if (AEADDecrypt<AES256GCM128>(key, IV, cipher, AD, tag, plain) == false) {
-		throw EVFS_EXCEPTION << "Authentication failure during chunk decryption";
+	bool decrypted = false;
+	try {
+		std::vector<uint8_t> AD{}; // No associated data
+		decrypted = AEADDecrypt<AES256GCM128>(key, IV, cipher, AD, tag, plain);
+	} catch (BctbxException const &e) {
+		bctbx_clean(key.data(), key.size());
+		throw EVFS_EXCEPTION << "Authentication failure during chunk decryption: " << e.str();
+	} catch (std::exception const &e) {
+		bctbx_clean(key.data(), key.size());
+		throw EVFS_EXCEPTION << "Authentication failure during chunk decryption: " << e.what();
 	}
-
 	// cleaning
 	bctbx_clean(key.data(), key.size());
+
+	if (decrypted == false) {
+		throw EVFS_EXCEPTION << "Authentication failure during chunk decryption";
+	}
 
 	return plain;
 }
@@ -159,15 +170,27 @@ std::vector<uint8_t> VfsEM_AES256GCM_SHA256::encryptChunk(const uint32_t chunkIn
 	if (sMasterKey.empty()) {
 		throw EVFS_EXCEPTION << "No encryption Master key set, cannot encrypt";
 	}
-	// generate a random IV
-	auto IV = mRNG->randomize(chunkIVSize);
-
-	// derive the key : HKDF (fileHeaderSalt || Chunk Index, Master key, "EVFS chunk")
-	std::vector<uint8_t> key{deriveChunkKey(chunkIndex)};
-
-	std::vector<uint8_t> AD{};
+	// generate a random IV, derive the key and encrypt
+	// any failure of the crypto backend is turned into an EvfsException, so it cannot cross the C boundaries
+	std::vector<uint8_t> IV{};
+	std::vector<uint8_t> key{};
+	std::vector<uint8_t> rawChunk{};
 	std::vector<uint8_t> tag(AES256GCM128::tagSize());
-	std::vector<uint8_t> rawChunk = AEADEncrypt<AES256GCM128>(key, IV, plainData, AD, tag);
+	try {
+		IV = mRNG->randomize(chunkIVSize);
+
+		// derive the key : HKDF (fileHeaderSalt || Chunk Index, Master key, "EVFS chunk")
+		key = deriveChunkKey(chunkIndex);
+
+		std::vector<uint8_t> AD{}; // No associated data
+		rawChunk = AEADEncrypt<AES256GCM128>(key, IV, plainData, AD, tag);
+	} catch (BctbxException const &e) {
+		if (!key.empty()) bctbx_clean(key.data(), key.size());
+		throw EVFS_EXCEPTION << "Encryption failure during chunk encryption: " << e.str();
+	} catch (std::exception const &e) {
+		if (!key.empty()) bctbx_clean(key.data(), key.size());
+		throw EVFS_EXCEPTION << "Encryption failure during chunk encryption: " << e.what();
+	}
 
 	// insert header:
 	std::vector<uint8_t> chunkHeader(chunkHeaderSize, 0);
