@@ -679,7 +679,14 @@ static int linphonec_init(int argc, char **argv) {
 	/*
 	 * Initialize linphone core
 	 */
-	linphonec = linphone_core_new(&linphonec_vtable, configfile_name, factory_configfile_name, NULL);
+	const char *config_path = configfile_name;
+#ifndef _WIN32
+	/* /dev/null requests a non-persistent configuration, not an atomic file update. */
+	if (strcmp(config_path, "/dev/null") == 0) {
+		config_path = NULL;
+	}
+#endif
+	linphonec = linphone_core_new(&linphonec_vtable, config_path, factory_configfile_name, NULL);
 
 	linphone_core_set_user_agent(linphonec, "Linphonec", LINPHONE_VERSION);
 	linphone_core_set_zrtp_secrets_file(linphonec, zrtpsecrets);
