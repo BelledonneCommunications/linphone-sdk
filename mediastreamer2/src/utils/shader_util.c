@@ -32,7 +32,7 @@
 
 /* Compile a shader from the provided source(s) */
 GLint glueCompileShader(const OpenGlFunctions *f, const GLchar *sources, GLuint shader) {
-	GLint logLength = 0, status;
+	GLint logLength = 0, status = 0;
 
 	f->glShaderSource(shader, 1, &sources, NULL);
 	glError(f);
@@ -52,9 +52,11 @@ GLint glueCompileShader(const OpenGlFunctions *f, const GLchar *sources, GLuint 
 	if (err == GL_NO_ERROR) {
 		if (logLength > 0) {
 			GLchar *log = (GLchar *)malloc(logLength);
-			f->glGetShaderInfoLog(shader, logLength, &logLength, log);
-			LogInfo("Shader compile log:\n%s", log);
-			free(log);
+			if (log != NULL) {
+				f->glGetShaderInfoLog(shader, logLength, &logLength, log);
+				LogInfo("Shader compile log:\n%s", log);
+				free(log);
+			}
 		}
 	} else LogError("glError: %04x caught at %s:%u\n", err, __FILE__, __LINE__);
 
@@ -63,7 +65,7 @@ GLint glueCompileShader(const OpenGlFunctions *f, const GLchar *sources, GLuint 
 
 /* Link a program with all currently attached shaders */
 GLint glueLinkProgram(const OpenGlFunctions *f, GLuint program) {
-	GLint logLength, status;
+	GLint logLength = 0, status = 0;
 
 	f->glLinkProgram(program);
 	glError(f);
@@ -71,15 +73,17 @@ GLint glueLinkProgram(const OpenGlFunctions *f, GLuint program) {
 	glError(f);
 	if (logLength > 0) {
 		GLchar *log = (GLchar *)malloc(logLength);
-		f->glGetProgramInfoLog(program, logLength, &logLength, log);
-		glError(f);
-		bool_t haveText = FALSE;
-		for (int i = 0; !haveText && i < logLength; ++i)
-			haveText = (log[i] >= 'a' && log[i] <= 'z') || (log[i] >= 'A' && log[i] <= 'Z') ||
-			           (log[i] >= '0' && log[i] <= '9');
-		if (haveText) LogInfo("Program link log:\n%s", log);
+		if (log != NULL) {
+			f->glGetProgramInfoLog(program, logLength, &logLength, log);
+			glError(f);
+			bool_t haveText = FALSE;
+			for (int i = 0; !haveText && i < logLength; ++i)
+				haveText = (log[i] >= 'a' && log[i] <= 'z') || (log[i] >= 'A' && log[i] <= 'Z') ||
+				           (log[i] >= '0' && log[i] <= '9');
+			if (haveText) LogInfo("Program link log:\n%s", log);
 
-		free(log);
+			free(log);
+		}
 	}
 
 	f->glGetProgramiv(program, GL_LINK_STATUS, &status);
@@ -92,15 +96,17 @@ GLint glueLinkProgram(const OpenGlFunctions *f, GLuint program) {
 
 /* Validate a program (for i.e. inconsistent samplers) */
 GLint glueValidateProgram(const OpenGlFunctions *f, GLuint program) {
-	GLint logLength, status;
+	GLint logLength = 0, status = 0;
 
 	f->glValidateProgram(program);
 	f->glGetProgramiv(program, GL_INFO_LOG_LENGTH, &logLength);
 	if (logLength > 0) {
 		GLchar *log = (GLchar *)malloc(logLength);
-		f->glGetProgramInfoLog(program, logLength, &logLength, log);
-		LogInfo("Program validate log:\n%s", log);
-		free(log);
+		if (log != NULL) {
+			f->glGetProgramInfoLog(program, logLength, &logLength, log);
+			LogInfo("Program validate log:\n%s", log);
+			free(log);
+		}
 	}
 
 	f->glGetProgramiv(program, GL_VALIDATE_STATUS, &status);
