@@ -997,6 +997,33 @@ static void testUriHeadersInInvite(void) {
 	belle_sip_object_unref(prov);
 	belle_sip_object_unref(stack);
 }
+static void testUriHeaderWithCrlfInInvite(void) {
+	belle_sip_request_t *request;
+	belle_sip_stack_t *stack = belle_sip_stack_new(NULL);
+	belle_sip_provider_t *prov = belle_sip_provider_new(stack, NULL);
+	/* the X-Demo uri header value decodes to "hello\r\nRecord-Route: <sip:192.0.2.1:5093;lr>":
+	 * a header injection attempt via percent-encoded CRLF */
+	const char *raw_uri = "sip:toto@titi.com?X-Demo=hello%0D%0ARecord-Route%3A%20%3Csip%3A192.0.2.1%3A5093%3Blr%3E";
+
+	request = belle_sip_request_create(belle_sip_uri_parse(raw_uri), "INVITE", belle_sip_provider_create_call_id(prov),
+	                                   belle_sip_header_cseq_create(20, "INVITE"),
+	                                   belle_sip_header_from_create2("sip:toto@titi.com", "4654"), NULL,
+	                                   belle_sip_header_via_new(), 70);
+	BC_ASSERT_PTR_NOT_NULL(request);
+	/* a uri header whose value contains CR/LF must not be promoted to a message header */
+	BC_ASSERT_PTR_NULL(belle_sip_message_get_header(BELLE_SIP_MESSAGE(request), "X-Demo"));
+	BC_ASSERT_PTR_NULL(belle_sip_message_get_header(BELLE_SIP_MESSAGE(request), "Record-Route"));
+	char *msg = belle_sip_object_to_string(BELLE_SIP_OBJECT(request));
+	BC_ASSERT_PTR_NOT_NULL(msg);
+	if (msg) {
+		BC_ASSERT_PTR_NULL(strstr(msg, "\r\nRecord-Route"));
+		belle_sip_free(msg);
+	}
+
+	belle_sip_object_unref(request);
+	belle_sip_object_unref(prov);
+	belle_sip_object_unref(stack);
+}
 static void testUrisComponentsForRequest(void) {
 	belle_sip_request_t *request;
 	belle_sip_stack_t *stack = belle_sip_stack_new(NULL);
@@ -1258,6 +1285,7 @@ static test_t message_tests[] = {
     TEST_ONE_TAG("RFC2543 compatibility", testRFC2543Compat, "LeaksMemory"),
     TEST_ONE_TAG("RFC2543 compatibility with branch id", testRFC2543CompatWithBranch, "LeaksMemory"),
     TEST_NO_TAG("Uri headers in sip INVITE", testUriHeadersInInvite),
+    TEST_NO_TAG("Uri header with CRLF in sip INVITE", testUriHeaderWithCrlfInInvite),
     TEST_NO_TAG("Uris components in request", testUrisComponentsForRequest),
     TEST_NO_TAG("Generic message test", testGenericMessage),
     TEST_NO_TAG("HTTP get", testHttpGet),
