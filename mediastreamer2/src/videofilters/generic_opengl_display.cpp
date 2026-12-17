@@ -322,11 +322,13 @@ static void ogl_preprocess(MSFilter *f) {
 	if (data->show_video) {
 		if (data->video_mode == (unsigned long)MS_FILTER_VIDEO_AUTO && !data->context_info.window) {
 			ms_mutex_lock(&gLock);
-			ogl_create_window((EGLNativeWindowType *)&data->context_info.window, &data->window_id);
+			bool_t created = ogl_create_window((EGLNativeWindowType *)&data->context_info.window, &data->window_id);
 			ms_mutex_unlock(&gLock);
-			data->update_context = UPDATE_CONTEXT_UPDATE;
-			data->context_info.width = MS_VIDEO_SIZE_CIF_W;
-			data->context_info.height = MS_VIDEO_SIZE_CIF_H;
+			if (created) {
+				data->update_context = UPDATE_CONTEXT_UPDATE;
+				data->context_info.width = MS_VIDEO_SIZE_CIF_W;
+				data->context_info.height = MS_VIDEO_SIZE_CIF_H;
+			}
 		}
 	}
 #ifndef MS2_WINDOWS_UWP
@@ -406,21 +408,27 @@ static bool_t msogl_set_native_window_id(MSFilter *f) {
 		ms_message("[MSOGL]:%p Set native window id: %p NativeID=[%lu => %lu] on %p", f, (void *)context_info,
 		           data->video_mode, video_mode, data->display);
 		if (video_mode == (unsigned long)MS_FILTER_VIDEO_AUTO) { // Create a new Window
+			bool_t window_ready = (data->context_info.window != NULL);
 			if (
 #ifdef MS2_WINDOWS_UWP
 			    !data->process_stopped &&
 #endif
 			    !data->context_info.window) {
 				ms_mutex_lock(&gLock);
-				ogl_create_window((EGLNativeWindowType *)&data->context_info.window, &data->window_id);
+				window_ready = ogl_create_window((EGLNativeWindowType *)&data->context_info.window, &data->window_id);
 				ms_mutex_unlock(&gLock);
 			}
-			if (data->video_mode != (unsigned long)MS_FILTER_VIDEO_AUTO &&
-			    data->video_mode != (unsigned long)MS_FILTER_VIDEO_NONE)
+			if (window_ready) {
+				if (data->video_mode != (unsigned long)MS_FILTER_VIDEO_AUTO &&
+				    data->video_mode != (unsigned long)MS_FILTER_VIDEO_NONE)
+					data->update_context = UPDATE_CONTEXT_DISPLAY_UNINIT;
+				else data->update_context = UPDATE_CONTEXT_UPDATE;
+				data->context_info.width = MS_VIDEO_SIZE_CIF_W;
+				data->context_info.height = MS_VIDEO_SIZE_CIF_H;
+			} else if (data->video_mode != (unsigned long)MS_FILTER_VIDEO_AUTO &&
+			           data->video_mode != (unsigned long)MS_FILTER_VIDEO_NONE) {
 				data->update_context = UPDATE_CONTEXT_DISPLAY_UNINIT;
-			else data->update_context = UPDATE_CONTEXT_UPDATE;
-			data->context_info.width = MS_VIDEO_SIZE_CIF_W;
-			data->context_info.height = MS_VIDEO_SIZE_CIF_H;
+			}
 			data->video_mode = video_mode;
 		} else if (data->context_info.getProcAddress != context_info->getProcAddress ||
 		           (context_info->window && data->context_info.window != context_info->window) ||
@@ -552,7 +560,9 @@ static int ogl_call_render(MSFilter *f, void *arg) {
 				isInitialized =
 				    ogl_display_auto_init(data->display, &data->functions, (EGLNativeWindowType)context_info->window,
 				                          context_info->width, context_info->height) == 0;
-			} else {
+			} else if (data->video_mode != (unsigned long)MS_FILTER_VIDEO_AUTO &&
+			           data->video_mode != (unsigned long)MS_FILTER_VIDEO_NONE && context_info->width &&
+			           context_info->height) {
 				// Just use input size as it is needed for viewport
 				ms_message("[MSOGL]:%p Init on %p", f, data->display);
 				isInitialized =
@@ -567,7 +577,9 @@ static int ogl_call_render(MSFilter *f, void *arg) {
 		}
 	}
 	if (data->show_video && context_info && data->display &&
-	    (context_info->window || (!context_info->window && context_info->width && context_info->height))) {
+	    (context_info->window || (data->video_mode != (unsigned long)MS_FILTER_VIDEO_AUTO &&
+	                              data->video_mode != (unsigned long)MS_FILTER_VIDEO_NONE && !context_info->window &&
+	                              context_info->width && context_info->height))) {
 		int status = ogl_display_make_current(data->display, TRUE);
 		if (status == -1) {
 			ms_warning("[MSOGL] Failed to make EGLSurface current");
