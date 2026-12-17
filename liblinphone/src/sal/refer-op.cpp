@@ -63,6 +63,7 @@ void SalReferOp::processRequestEventCb(void *userCtx, const belle_sip_request_ev
 	}
 
 	auto referToAddr = sal_address_new(belle_sip_header_get_unparsed_value(BELLE_SIP_HEADER(referToHeader)));
+	sanitizeReferToUri(belle_sip_header_address_get_uri(BELLE_SIP_HEADER_ADDRESS(referToAddr)));
 	auto bodyHandler = BELLE_SIP_BODY_HANDLER(op->getBodyHandler(BELLE_SIP_MESSAGE(request)));
 	op->mRoot->mCallbacks.refer_received(op, referToAddr, reinterpret_cast<SalCustomHeader *>(request),
 	                                     reinterpret_cast<SalBodyHandler *>(bodyHandler));

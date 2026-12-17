@@ -544,6 +544,33 @@ void SalOp::addInitialRouteSet(belle_sip_request_t *request, const list<SalAddre
 	}
 }
 
+void SalOp::sanitizeReferToUri(belle_sip_uri_t *uri) {
+	if (!uri) return;
+	/* RFC 3261 19.1.5: header fields carried in a Refer-To URI must not be honored when forming the request
+	 * for the referred call - strip the dangerous ones (case-insensitive). */
+	static const char *const forbiddenUriHeaders[] = {"From",      "Call-ID",         "CSeq",
+	                                                  "Via",       "Record-Route",    "Route",
+	                                                  "Accept",    "Accept-Encoding", "Accept-Language",
+	                                                  "Allow",     "Contact",         "Organization",
+	                                                  "Supported", "User-Agent",      nullptr};
+	std::vector<std::string> headersToRemove;
+	for (auto it = belle_sip_uri_get_header_names(uri); it != NULL; it = it->next) {
+		const char *name = static_cast<const char *>(it->data);
+		for (int i = 0; forbiddenUriHeaders[i] != nullptr; i++) {
+			if (strcasecmp(name, forbiddenUriHeaders[i]) == 0) {
+				headersToRemove.push_back(name);
+				break;
+			}
+		}
+	}
+	for (const auto &name : headersToRemove) {
+		lWarning() << "Removing URI header [" << name
+		           << "] from the Refer-To URI: such a header field must not be honored when forming a request from a "
+		              "URI (RFC 3261 19.1.5)";
+		belle_sip_uri_remove_header(uri, name.c_str());
+	}
+}
+
 belle_sip_request_t *SalOp::buildRequest(const string &method) {
 	if (!mRoot) {
 		lError() << "Sal has already been destroyed, cannot build request";
