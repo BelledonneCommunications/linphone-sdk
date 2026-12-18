@@ -19,6 +19,7 @@
  */
 
 #include <array>
+#include <cstring>
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
@@ -302,9 +303,12 @@ uint32_t StunRawMessage::decode32() {
 
 uint64_t StunRawMessage::decode64() {
 	ensureEnoughDataForDecoding(sizeof(uint64_t));
-	const uint64_t value = ntohq(*(reinterpret_cast<const uint64_t *>(getDecodePtr())));
+	// STUN attributes are only guaranteed to be 4-bytes aligned, so the 8 bytes must be copied out of the
+	// message buffer before being byte-swapped instead of being dereferenced as a uint64_t directly.
+	uint64_t value;
+	memcpy(&value, getDecodePtr(), sizeof(value));
 	mDecodeIndex += sizeof(uint64_t);
-	return value;
+	return ntohq(value);
 }
 
 uint8_t StunRawMessage::decode8() {
