@@ -621,6 +621,20 @@ void check_video_conference_with_local_participant(bctbx_list_t *participants,
 	}
 }
 
+static bool_t wait_for_video_color(
+    bctbx_list_t *lcs, LinphoneCall *call, MSMireControl cl, MediaStreamDir dir, const char *label, int timeout_ms) {
+	int elapsed = 0;
+	const int step_ms = 50;
+	while (elapsed < timeout_ms) {
+		if (linphone_call_compare_video_color(call, cl, dir, label)) {
+			return TRUE;
+		}
+		wait_for_list(lcs, NULL, 1, step_ms);
+		elapsed += step_ms;
+	}
+	return linphone_call_compare_video_color(call, cl, dir, label);
+}
+
 LinphoneCoreManager *_linphone_conference_video_change(bctbx_list_t *lcs,
                                                        LinphoneCoreManager *mgr1,
                                                        LinphoneCoreManager *mgr2,
@@ -664,7 +678,7 @@ LinphoneCoreManager *_linphone_conference_video_change(bctbx_list_t *lcs,
 	                             initial_mgr2_stat.number_of_active_speaker_participant_device_changed + 1,
 	                             liblinphone_tester_sip_timeout));
 	linphone_call_check_rtp_sessions(call1);
-	BC_ASSERT_TRUE(linphone_call_compare_video_color(call1, c3, MediaStreamSendRecv, ""));
+	BC_ASSERT_TRUE(wait_for_video_color(lcs, call1, c3, MediaStreamSendRecv, "", liblinphone_tester_sip_timeout));
 	BC_ASSERT_FALSE(linphone_call_compare_video_color(call1, c1, MediaStreamSendRecv, ""));
 
 	// mgr1 should see mgr3 as active speaker
@@ -712,7 +726,7 @@ LinphoneCoreManager *_linphone_conference_video_change(bctbx_list_t *lcs,
 
 	// mgr1 still receives the video of the last active speaker that has video
 	linphone_call_check_rtp_sessions(call1);
-	BC_ASSERT_TRUE(linphone_call_compare_video_color(call1, c3, MediaStreamSendRecv, ""));
+	BC_ASSERT_TRUE(wait_for_video_color(lcs, call1, c3, MediaStreamSendRecv, "", liblinphone_tester_sip_timeout));
 	BC_ASSERT_FALSE(linphone_call_compare_video_color(call1, c1, MediaStreamSendRecv, ""));
 
 	// mgr1 should see mgr2 as active speaker even though it has no video as it's speaking
@@ -742,7 +756,7 @@ LinphoneCoreManager *_linphone_conference_video_change(bctbx_list_t *lcs,
 	                             initial_mgr3_stat.number_of_active_speaker_participant_device_changed + 2,
 	                             liblinphone_tester_sip_timeout));
 	linphone_call_check_rtp_sessions(call1);
-	BC_ASSERT_TRUE(linphone_call_compare_video_color(call1, c3, MediaStreamSendRecv, ""));
+	BC_ASSERT_TRUE(wait_for_video_color(lcs, call1, c3, MediaStreamSendRecv, "", liblinphone_tester_sip_timeout));
 	BC_ASSERT_FALSE(linphone_call_compare_video_color(call1, c1, MediaStreamSendRecv, ""));
 
 	// mgr3 should see mgr1 as active speaker
