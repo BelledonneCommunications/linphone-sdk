@@ -23,6 +23,11 @@ It has been updated until the 5.5 SDK release. Please refer to the changelog at 
 ### Removed
 - `linphone_core_create_subscribe_2()`, replaced by `linphone_core_create_subscribe_3()`.
 
+## [Unreleased]
+
+### Fixed
+- iOS, macOS: no audio when the default route goes through a full tunnel VPN. Host candidates are now restricted to the VPN address for that address family ([net]/ice_restrict_host_candidates_to_vpn, enabled by default), and the iOS local network permission check no longer fails in that case.
+
 ## [5.5.48] - 2026-12-11
 
 ### Added

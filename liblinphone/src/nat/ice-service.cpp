@@ -36,6 +36,8 @@
 
 #include "utils/if-addrs.h"
 
+#include <sstream>
+
 #if defined(__APPLE__)
 #include "TargetConditionals.h"
 #if TARGET_OS_OSX
@@ -54,6 +56,8 @@ IceService::IceService(StreamsGroup &sg) : mStreamsGroup(sg) {
 	mEnableIntegrityCheck =
 	    linphone_config_get_int(config, "net", "ice_session_enable_message_integrity_check", 1) != 0;
 	mDontDefaultToStunCandidates = linphone_config_get_int(config, "net", "dont_default_to_stun_candidates", 0) != 0;
+	mRestrictHostCandidatesToVpn =
+	    linphone_config_get_int(config, "net", "ice_restrict_host_candidates_to_vpn", 1) != 0;
 }
 
 IceService::~IceService() {
@@ -290,8 +294,47 @@ LinphoneCore *IceService::getCCore() const {
 	return mStreamsGroup.getCCore();
 }
 
+/*
+ * Apple platforms only. When the default route goes through a VPN interface (full tunnel), host candidates on other
+ * interfaces are harmful: oRTP forces the source address of each connectivity check to the address of its local
+ * candidate (IP_PKTINFO/IP_RECVDSTADDR), so checks towards destinations routed through the VPN leave with a non-VPN
+ * source address. VPN clients enforcing the tunnel source address then drop the UDP flow of the whole socket towards
+ * that destination, RTP included (sendto() fails with EPIPE). Keep only the VPN address for such a family.
+ * Trade-off: with a full tunnel that excludes the local network, the direct path to a peer on the same LAN is lost.
+ */
+void IceService::restrictHostCandidatesToVpn(list<string> &localAddrs,
+                                             const list<IfAddrs::VpnRoute> &vpnRoutes,
+                                             const string &mediaLocalIp) {
+	auto removed = IfAddrs::keepOnlyVpnAddresses(localAddrs, vpnRoutes);
+	if (removed.empty()) return;
+	if (std::find(removed.cbegin(), removed.cend(), mediaLocalIp) != removed.cend()) {
+		/* The default candidate must exist. It may be outside the VPN, e.g. if the SIP connection predates the VPN. */
+		removed.remove(mediaLocalIp);
+		localAddrs.push_back(mediaLocalIp);
+		lWarning() << "ICE: media local address " << mediaLocalIp << " is not on the VPN interface but is kept as the "
+		           << "default candidate, connectivity checks from it may be dropped by the VPN.";
+	}
+	for (const auto &route : vpnRoutes) {
+		ostringstream skipped;
+		for (const auto &addr : removed) {
+			if (IfAddrs::getAddressFamily(addr) != route.family) continue;
+			skipped << (skipped.tellp() > 0 ? ", " : "") << addr;
+		}
+		if (skipped.tellp() <= 0) continue;
+		lInfo() << "ICE: default " << (route.family == AF_INET6 ? "IPv6" : "IPv4") << " route is on VPN interface "
+		        << route.interfaceName << ", host candidates restricted to " << route.address
+		        << ", skipped: " << skipped.str() << " ([net] ice_restrict_host_candidates_to_vpn=0 to disable).";
+	}
+}
+
 int IceService::gatherLocalCandidates() const {
+#if defined(__APPLE__)
+	/* A single snapshot, so that local addresses and VPN routes are consistent. */
+	const auto snapshot = IfAddrs::takeSnapshot();
+	list<string> localAddrs = snapshot.localAddresses;
+#else
 	list<string> localAddrs = IfAddrs::fetchLocalAddresses();
+#endif
 	const bool ipv6Allowed = linphone_core_ipv6_enabled(getCCore()) != FALSE;
 	const auto &mediaLocalIp = getMediaSessionPrivate().getMediaLocalIp();
 	const auto it = std::find(localAddrs.cbegin(), localAddrs.cend(), mediaLocalIp);
@@ -302,9 +345,12 @@ int IceService::gatherLocalCandidates() const {
 
 #if defined(__APPLE__) && TARGET_OS_MAC
 	if ((TARGET_OS_OSX || getPlatformHelpers(getCCore())->getNetworkType() == PlatformHelpers::NetworkType::Wifi) &&
-	    !hasLocalNetworkPermission(localAddrs)) {
+	    !hasLocalNetworkPermission(localAddrs, snapshot)) {
 		return -1;
 	}
+#endif
+#if defined(__APPLE__)
+	if (mRestrictHostCandidatesToVpn) restrictHostCandidatesToVpn(localAddrs, snapshot.vpnRoutes, mediaLocalIp);
 #endif
 	const auto &streams = mStreamsGroup.getStreams();
 	for (const auto &stream : streams) {
@@ -1109,7 +1155,12 @@ bool IceService::reinviteNeedsDeferedResponse(const std::shared_ptr<SalMediaDesc
 }
 
 bool IceService::hasLocalNetworkPermission() {
+#if defined(__APPLE__) && !TARGET_OS_OSX
+	const auto snapshot = IfAddrs::takeSnapshot();
+	return hasLocalNetworkPermission(snapshot.localAddresses, snapshot);
+#else
 	return hasLocalNetworkPermission(IfAddrs::fetchLocalAddresses());
+#endif
 }
 
 bool IceService::checkLocalNetworkPermission(const string &localAddr) {
@@ -1234,41 +1285,72 @@ static bool hasMacOSLocalNetworkPermission() {
 }
 #endif
 
+IceService::LocalNetworkPermissionCheckPlan
+IceService::planLocalNetworkPermissionCheck(const list<string> &localAddrs, const IfAddrs::NetworkSnapshot &snapshot) {
+	LocalNetworkPermissionCheckPlan plan;
+	bool somethingToCheck = false;
+
+	for (int family : {AF_INET, AF_INET6}) {
+		const auto route = std::find_if(snapshot.vpnRoutes.cbegin(), snapshot.vpnRoutes.cend(),
+		                                [family](const IfAddrs::VpnRoute &r) { return r.family == family; });
+		const auto addr = std::find_if(localAddrs.cbegin(), localAddrs.cend(), [&](const string &a) {
+			if (IfAddrs::getAddressFamily(a) != family) return false;
+			/* Sending to the VPN address does not come back, whatever the permission: use another address. */
+			if (route != snapshot.vpnRoutes.cend() && IfAddrs::isSameAddress(a, route->address)) return false;
+			/*
+			 * Only an address the local network permission applies to tells anything: a packet sent to a VPN or to a
+			 * cellular address (e.g. the 464XLAT one, 192.0.0.2) does not come back either, even when it is granted.
+			 */
+			const auto ifAddr = IfAddrs::findInterface(snapshot.interfaces, a);
+			return !ifAddr || (!ifAddr->isVpn() && !ifAddr->cellular);
+		});
+		if (addr != localAddrs.cend()) {
+			plan.addresses.push_back(*addr);
+			somethingToCheck = true;
+		} else if (route == snapshot.vpnRoutes.cend()) {
+			plan.addresses.push_back(string()); /* As before: the check fails for this family. */
+		}
+	}
+	if (!snapshot.vpnRoutes.empty() && !somethingToCheck) {
+		plan.addresses.clear();
+		plan.assumeGranted = true;
+	}
+	return plan;
+}
+
+bool IceService::hasLocalNetworkPermission(const std::list<std::string> &localAddrs) {
+	return hasLocalNetworkPermission(localAddrs, IfAddrs::NetworkSnapshot());
+}
+
 /*
  * The local network permission check is done by simply sending a packet to itself.
  */
-bool IceService::hasLocalNetworkPermission(const std::list<std::string> &localAddrs) {
+bool IceService::hasLocalNetworkPermission(const std::list<std::string> &localAddrs,
+                                           const IfAddrs::NetworkSnapshot &snapshot) {
 #if defined(__APPLE__) && TARGET_OS_OSX
 	(void)localAddrs;
+	(void)snapshot;
 	/* Unlike on iOS, packets sent to own address are never blocked on macOS: asking Network.framework instead. */
 	bool granted = hasMacOSLocalNetworkPermission();
 	if (granted) lInfo() << "Local network permission is apparently granted (checked with Network.framework)";
 	else lInfo() << "Local network permission seems not granted.";
 	return granted;
 #else
-	string localAddr4;
-	string localAddr6;
-
 	if (localAddrs.empty()) {
 		lError() << "Cannot check the local network permission because the local network addresses are unknown.";
 		return false;
 	}
-	/* Select the first IPv4 and IPv6 addresses */
-	for (const auto &addr : localAddrs) {
-		if (addr.find(':') == string::npos && localAddr4.empty()) {
-			/* not an IPv6 address */
-			localAddr4 = addr;
-		} else if (addr.find(':') != string::npos && localAddr6.empty()) {
-			localAddr6 = addr;
+	const auto plan = planLocalNetworkPermissionCheck(localAddrs, snapshot);
+	if (plan.assumeGranted) {
+		lInfo() << "Local network permission assumed granted: every default route is on a VPN interface and there is "
+		           "no other local address to check it with.";
+		return true;
+	}
+	for (const auto &addr : plan.addresses) {
+		if (checkLocalNetworkPermission(addr)) {
+			lInfo() << "Local network permission is apparently granted (checked with " << addr << " )";
+			return true;
 		}
-	}
-	if (checkLocalNetworkPermission(localAddr4)) {
-		lInfo() << "Local network permission is apparently granted (checked with " << localAddr4 << " )";
-		return true;
-	}
-	if (checkLocalNetworkPermission(localAddr6)) {
-		lInfo() << "Local network permission is apparently granted (checked with " << localAddr4 << " )";
-		return true;
 	}
 	lInfo() << "Local network permission seems not granted.";
 	return false;
