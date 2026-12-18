@@ -2115,6 +2115,8 @@ static MSFilter *get_recorder(AudioStream *stream) {
  * Workaround by deleting the audio-only file.
  */
 static void audio_stream_workaround_mkv_crash(AudioStream *st) {
+	/* No multimedia recorder in this build (e.g. built without MKV support): nothing to do. */
+	if (st->av_recorder.recorder == NULL) return;
 	if (st->videostream && st->av_recorder.recorder->desc->id == MS_MKV_RECORDER_ID &&
 	    bctbx_file_exist(st->recorder_file) == 0) {
 		MSFilter *f = ms_factory_create_filter(st->ms.factory, MS_MKV_PLAYER_ID);

@@ -3275,7 +3275,10 @@ static void asymmetrical_video_call_with_recording() {
 	linphone_core_set_media_encryption(marie->lc, LinphoneMediaEncryptionSRTP);
 	linphone_core_set_media_encryption(pauline->lc, LinphoneMediaEncryptionSRTP);
 
-	char *record_file = bc_tester_file((generateRandomFilename("callrecord") + ".mkv").c_str());
+	// Without MKV support, record to a plain wav file: this used to crash in
+	// audio_stream_workaround_mkv_crash() because st->av_recorder.recorder was NULL.
+	const char *record_ext = linphone_core_file_format_supported(marie->lc, "mkv") ? ".mkv" : ".wav";
+	char *record_file = bc_tester_file((generateRandomFilename("callrecord") + record_ext).c_str());
 	LinphoneCallParams *marie_call_params = linphone_core_create_call_params(marie->lc, NULL);
 	linphone_call_params_set_record_file(marie_call_params, record_file);
 
