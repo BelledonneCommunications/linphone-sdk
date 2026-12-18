@@ -12,6 +12,7 @@ It has been updated until the 5.5 SDK release. Please refer to the changelog at 
 ## [5.5.44] 2026-11-20
 
 ### Fixed
+- Audio stream: fix crash when starting call recording to a non-multimedia file (e.g. wav) in a build without MKV support (`st->av_recorder.recorder` was dereferenced without a NULL check).
 - H264: drop malformed FU-A RTP packets smaller than 2 bytes (missing FU header) to avoid heap corruption in msgpullup (Mantis 15030).
 - H264 (msopenh264 / H26xUtils): fix double-escaping of NAL emulation prevention bytes (0x03) in MSOpenH264Decoder::nalusToFrame() and stop stripping/re-inserting prevention bytes in H26xUtils.
 - improve Baudot detector robustness by widening carrier and preamble tolerances, and preserving current character on transient silence.
