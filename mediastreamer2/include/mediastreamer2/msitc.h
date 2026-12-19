@@ -24,4 +24,13 @@
 
 #define MS_ITC_SINK_CONNECT MS_FILTER_METHOD(MS_ITC_SINK_ID, 0, MSFilter)
 
+/* Optional source-side guard for a recording segment: lock the codec and
+ * clock rate and discard packets after an incompatible format change. */
+typedef struct _MSItcFormatLock {
+	bool_t enabled;
+	const MSFmtDescriptor *fmt; /**< Format snapshot returned when enabling the guard. */
+} MSItcFormatLock;
+#define MS_ITC_SOURCE_LOCK_FORMAT MS_FILTER_METHOD(MS_ITC_SOURCE_ID, 0, MSItcFormatLock)
+#define MS_ITC_SOURCE_FORMAT_CHANGED MS_FILTER_METHOD(MS_ITC_SOURCE_ID, 1, bool_t)
+
 #endif

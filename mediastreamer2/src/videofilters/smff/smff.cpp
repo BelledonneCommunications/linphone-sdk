@@ -485,35 +485,33 @@ bool FileReader::read(void *data, size_t size, off_t offset, const char *what) {
 
 bool FileReader::read(void *data, size_t size, const char *what) {
 	if (mUncompress) {
-		int zret;
 		mZlibStream.next_out = (Bytef *)data;
 		mZlibStream.avail_out = (uInt)size;
-		do {
+		while (mZlibStream.avail_out > 0) {
 			if (mZlibStream.avail_in == 0) {
 				mZlibInputBuffer.resize(256);
 				size_t attemptToRead = mZlibInputBuffer.size();
-				if (!_read(mZlibInputBuffer.data(), &attemptToRead, what, true)) {
-					return false;
-				}
-				// bctbx_message("FileReader: got %i bytes of compressed data", (int)attemptToRead);
+				if (!_read(mZlibInputBuffer.data(), &attemptToRead, what, true)) return false;
 				mZlibStream.next_in = (Bytef *)mZlibInputBuffer.data();
 				mZlibStream.avail_in = (uInt)attemptToRead;
 			}
-			zret = inflate(&mZlibStream, Z_SYNC_FLUSH);
-			if (zret == Z_OK || zret == Z_STREAM_END) {
-				if (mZlibStream.avail_out == 0) {
-					if (zret == Z_STREAM_END) {
-						bctbx_message("FileReader: end of compressed data.");
-						mUncompressDone = true;
-					}
-					// bctbx_message("FileReader: read %i bytes from compressed data.", (int)size);
-					return true;
-				}
-			} else {
-				bctbx_error("FileReader: inflate error: %i", zret);
+			const uInt previousIn = mZlibStream.avail_in;
+			const uInt previousOut = mZlibStream.avail_out;
+			int zret = inflate(&mZlibStream, Z_NO_FLUSH);
+			if (zret == Z_STREAM_END) {
+				/* The trailer can be consumed on the next read, without producing
+				 * any output. This is a clean EOF, not a missing track descriptor.
+				 * A partially decoded descriptor is still an error. */
+				mUncompressDone = mZlibStream.avail_out == 0 || mZlibStream.avail_out == size;
+				return mZlibStream.avail_out == 0;
 			}
-		} while (zret == Z_OK && mZlibStream.avail_in == 0);
-		return false;
+			if (zret != Z_OK ||
+			    (previousIn == mZlibStream.avail_in && previousOut == mZlibStream.avail_out)) {
+				bctbx_error("FileReader: incomplete or invalid compressed metadata (inflate result %i)", zret);
+				return false;
+			}
+		}
+		return true;
 	}
 	return _read(data, &size, what, false);
 }

@@ -22,6 +22,7 @@
 
 #include "mediastreamer2/dtmfgen.h"
 #include "mediastreamer2/mediastream.h"
+#include "mediastreamer2/mschanadapter.h"
 #include "mediastreamer2/msfileplayer.h"
 #include "mediastreamer2/msfilerec.h"
 #include "mediastreamer2/msrtp.h"
@@ -549,7 +550,7 @@ static void _two_mono_into_one_stereo(bool_t with_unsynchronized_inputs) {
 	player_callback_data player1_data, player2_data;
 	MSFilter *mixer_mono, *player1, *player2;
 	unsigned int filter_mask = FILTER_MASK_FILEREC;
-	int sample_rate1, sample_rate2, nb_channels = 2;
+	int sample_rate1, sample_rate2, input_channels = 1, nb_channels = 2;
 	char *played_file1 = bc_tester_res(SOUND_TEST_1);
 	char *played_file2 = bc_tester_res(SOUND_TEST_2);
 	char *random_filename = ms_tester_get_random_filename(RECORD_SOUND, ".wav");
@@ -571,7 +572,8 @@ static void _two_mono_into_one_stereo(bool_t with_unsynchronized_inputs) {
 	ms_filter_add_notify_callback(player1, player_cb, &player1_data, TRUE);
 	ms_filter_add_notify_callback(player2, player_cb, &player2_data, TRUE);
 
-	ms_filter_call_method(mixer_mono, MS_FILTER_SET_NCHANNELS, &nb_channels);
+	ms_filter_call_method(mixer_mono, MS_FILTER_SET_NCHANNELS, &input_channels);
+	ms_filter_call_method(mixer_mono, MS_CHANNEL_ADAPTER_SET_OUTPUT_NCHANNELS, &nb_channels);
 
 	ms_filter_call_method(player1, MS_FILE_PLAYER_OPEN, played_file1);
 	ms_filter_call_method(player2, MS_FILE_PLAYER_OPEN, played_file2);
@@ -652,6 +654,92 @@ end:
 	if (played_file2) ms_free(played_file2);
 }
 
+static void put_constant_pcm(MSQueue *queue, int16_t sample, size_t count) {
+	mblk_t *block = allocb(count * sizeof(sample), 0);
+	for (size_t i = 0; i < count; ++i) {
+		memcpy(block->b_wptr, &sample, sizeof(sample));
+		block->b_wptr += sizeof(sample);
+	}
+	ms_queue_put(queue, block);
+}
+
+static void check_stereo_pcm(MSQueue *queue, int16_t left, int16_t right, size_t count, size_t right_count) {
+	mblk_t *block = ms_queue_get(queue);
+	if (!BC_ASSERT_PTR_NOT_NULL(block)) return;
+	if (BC_ASSERT_TRUE(msgdsize(block) == count * 2 * sizeof(int16_t))) {
+		for (size_t i = 0; i < count; ++i) {
+			int16_t samples[2];
+			memcpy(samples, block->b_rptr + i * sizeof(samples), sizeof(samples));
+			BC_ASSERT_EQUAL(samples[0], left, int, "%d");
+			BC_ASSERT_EQUAL(samples[1], i < right_count ? right : 0, int, "%d");
+		}
+	}
+	freemsg(block);
+	BC_ASSERT_TRUE(ms_queue_empty(queue));
+}
+
+static void two_mono_channel_separation(void) {
+	MSFilter *left = ms_factory_create_filter(msFactory, MS_FILE_PLAYER_ID);
+	MSFilter *right = ms_factory_create_filter(msFactory, MS_FILE_PLAYER_ID);
+	MSFilter *adapter = ms_factory_create_filter(msFactory, MS_CHANNEL_ADAPTER_ID);
+	MSFilter *sink = ms_factory_create_filter(msFactory, MS_FILE_REC_ID);
+	MSTicker ticker = {0};
+	int sample_rate = 8000, input_channels = 1, output_channels = 2;
+	const size_t frames = 80;
+	ticker.interval = 10;
+
+	ms_filter_call_method(adapter, MS_FILTER_SET_SAMPLE_RATE, &sample_rate);
+	ms_filter_call_method(adapter, MS_FILTER_SET_NCHANNELS, &input_channels);
+	ms_filter_call_method(adapter, MS_CHANNEL_ADAPTER_SET_OUTPUT_NCHANNELS, &output_channels);
+	ms_filter_link(left, 0, adapter, 0);
+	ms_filter_link(right, 0, adapter, 1);
+	ms_filter_link(adapter, 0, sink, 0);
+
+	/* Drive the filter directly so the samples and tick boundaries are deterministic. */
+	ms_filter_preprocess(adapter, &ticker);
+	put_constant_pcm(adapter->inputs[0], 1234, frames);
+	put_constant_pcm(adapter->inputs[1], -2345, frames);
+	ms_filter_process(adapter);
+	check_stereo_pcm(sink->inputs[0], 1234, -2345, frames, frames);
+
+	put_constant_pcm(adapter->inputs[0], 1234, frames);
+	ms_filter_process(adapter);
+	check_stereo_pcm(sink->inputs[0], 1234, 0, frames, frames);
+
+	put_constant_pcm(adapter->inputs[1], -2345, frames);
+	ms_filter_process(adapter);
+	check_stereo_pcm(sink->inputs[0], 0, -2345, frames, frames);
+	ms_filter_postprocess(adapter);
+
+	/* A partial frame must be consumed once and padded, not replayed later. */
+	ms_filter_preprocess(adapter, &ticker);
+	put_constant_pcm(adapter->inputs[0], 1234, frames);
+	put_constant_pcm(adapter->inputs[1], -2345, frames / 2);
+	ms_filter_process(adapter);
+	check_stereo_pcm(sink->inputs[0], 1234, -2345, frames, frames / 2);
+	put_constant_pcm(adapter->inputs[0], 1234, frames);
+	ms_filter_process(adapter);
+	check_stereo_pcm(sink->inputs[0], 1234, 0, frames, frames);
+	ms_filter_process(adapter);
+	BC_ASSERT_TRUE(ms_queue_empty(sink->inputs[0]));
+	ms_filter_postprocess(adapter);
+
+	/* Reattaching the graph must not retain old audio. */
+	ms_filter_preprocess(adapter, &ticker);
+	put_constant_pcm(adapter->inputs[1], 3456, frames);
+	ms_filter_process(adapter);
+	check_stereo_pcm(sink->inputs[0], 0, 3456, frames, frames);
+	ms_filter_postprocess(adapter);
+
+	ms_filter_unlink(left, 0, adapter, 0);
+	ms_filter_unlink(right, 0, adapter, 1);
+	ms_filter_unlink(adapter, 0, sink, 0);
+	ms_filter_destroy(left);
+	ms_filter_destroy(right);
+	ms_filter_destroy(adapter);
+	ms_filter_destroy(sink);
+}
+
 static void two_mono_into_one_stereo(void) {
 	_two_mono_into_one_stereo(FALSE);
 }
@@ -711,6 +799,7 @@ test_t basic_audio_tests[] = {TEST_ONE_TAG("silence detection 48000", silence_de
 #endif
                               TEST_NO_TAG("dtmfgen-enc-rtp-dec-tonedet", dtmfgen_enc_rtp_dec_tonedet),
                               TEST_NO_TAG("dtmfgen-filerec-fileplay-tonedet", dtmfgen_filerec_fileplay_tonedet),
+                              TEST_NO_TAG("Separate two mono inputs into stereo channels", two_mono_channel_separation),
                               TEST_NO_TAG("Mix two mono files into one stereo file", two_mono_into_one_stereo),
                               TEST_NO_TAG("Mix two mono files into one stereo file with unsynchronized inputs",
                                           two_mono_into_one_stereo_with_unsynchronized_inputs),

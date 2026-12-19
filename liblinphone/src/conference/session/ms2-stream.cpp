@@ -1662,6 +1662,13 @@ void MS2Stream::handleEvents() {
 		switch (ms->type) {
 			case MSAudio:
 				audio_stream_iterate((AudioStream *)ms);
+				if (auto *audio = dynamic_cast<MS2AudioStream *>(this)) {
+					if (audio->isRecording() && media_stream_get_state(ms) == MSStreamStarted &&
+					    audio_stream_separate_recording_channels_enabled((AudioStream *)ms) &&
+					    !audio_stream_mixed_record_is_running((AudioStream *)ms)) {
+						audio->recordingRestartFailed();
+					}
+				}
 				break;
 			case MSVideo:
 #ifdef VIDEO_ENABLED
