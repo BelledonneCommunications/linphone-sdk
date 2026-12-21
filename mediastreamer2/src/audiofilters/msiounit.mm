@@ -140,6 +140,7 @@ typedef enum _MSAudioUnitState{
 @property bool_t devices_changed_since_last_reload;
 @property bool_t interacted_with_bluetooth_since_last_devices_reload;
 @property std::string removedDevice;
+@property uint64_t removedDeviceTime; /* bctbx_get_cur_time_ms() when removedDevice was set */
 
 
 +(AudioUnitHolder *)sharedInstance;
@@ -244,6 +245,12 @@ static OSStatus au_write_cb (
 							  UInt32                      inNumberFrames,
 							  AudioBufferList             *ioData
 							 );
+
+/* AVAudioSession.availableInputs may still list a device for a few seconds after it was disconnected:
+ * au_detect() skips the last removed device during this delay only (empirical value). A Bluetooth headset is
+ * also reported unavailable when it switches between its A2DP and hands-free profiles while staying connected:
+ * excluding it with no time limit would hide it from the sound cards until another device connects. */
+static const uint64_t removedDeviceGracePeriodMs = 5000;
 
 static MSSndCardDeviceType deduceDeviceTypeFromAudioPortType(AVAudioSessionPort port)
 {
@@ -809,10 +816,21 @@ static bool_t check_audio_unit_up_task(void *user_data){
 			break;
 		case AVAudioSessionRouteChangeReasonOldDeviceUnavailable:
 			ms_message("[IOS Audio Route Change] old device %s unavailable", previousOutputPort.c_str());
+			// The time first: au_detect() runs on another thread and must not see the new name with an old time.
+			[au_holder setRemovedDeviceTime:bctbx_get_cur_time_ms()];
 			[au_holder setRemovedDevice:previousOutputPort];
 			[au_holder setDevices_changed_since_last_reload:TRUE];
 			break;
 		default: {}
+	}
+	const std::string removedDevice = [au_holder removedDevice];
+	if (!removedDevice.empty()
+		&& ((currentRoute.inputs.count > 0 && currentInputPort == removedDevice)
+			|| (currentRoute.outputs.count > 0 && currentOutputPort == removedDevice))) {
+		/* The removed device is in use again (for instance a Bluetooth headset back from a profile switch). */
+		ms_message("[IOS Audio Route Change] device %s is back in the audio route", removedDevice.c_str());
+		[au_holder setRemovedDevice:""];
+		[au_holder setDevices_changed_since_last_reload:TRUE];
 	}
 	if (![au_holder ms_snd_card] || ![au_holder read_filter]) {
 		ms_message("[IOS Audio Route Change]  Audio unit not initialized, ignore route change");
@@ -1088,7 +1106,11 @@ static void au_detect(MSSndCardManager *m){
 	for (AVAudioSessionPortDescription *input in inputs) {
 		//AvailableInputs includes devices that were disconnected within a few seconds
 		if ([au_holder removedDevice].compare(std::string([input.portName UTF8String]))==0) {
-			continue;
+			if (bctbx_get_cur_time_ms() - [au_holder removedDeviceTime] < removedDeviceGracePeriodMs) {
+				continue;
+			}
+			ms_message("au_detect(): %s was reported unavailable more than 5 s ago and is still listed, keeping it",
+				[input.portName UTF8String]);
 		}
 		card = au_card_new([input.portName UTF8String]);
 		card->device_type = deduceDeviceTypeFromAudioPortType(input.portType);
