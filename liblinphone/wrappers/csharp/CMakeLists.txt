@@ -20,11 +20,12 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 ############################################################################
-
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/LinphoneWrapper.cs
 		COMMAND ${CMAKE_COMMAND} -E remove_directory include
 		COMMAND ${CMAKE_COMMAND} -E remove_directory src
-		COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/genwrapper.py" "${PROJECT_BINARY_DIR}/coreapi/help/doc/doxygen/xml"
+		COMMAND ${CMAKE_COMMAND} -E env
+			LINPHONESDK_VERSION=${LINPHONESDK_VERSION}
+			${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/genwrapper.py" "${PROJECT_BINARY_DIR}/coreapi/help/doc/doxygen/xml"
 		DEPENDS ${PROJECT_SOURCE_DIR}/tools/genapixml.py
 		${PROJECT_SOURCE_DIR}/tools/metadoc.py
 		${PROJECT_SOURCE_DIR}/tools/metaname.py
