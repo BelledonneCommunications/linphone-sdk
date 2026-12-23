@@ -436,16 +436,20 @@ void FriendList::synchronizeFriendsFromServerVcard() {
 					break;
 				case HttpResponse::Valid: {
 					int statusCode = response.getHttpStatusCode();
-					if (statusCode != 200) {
+					if (statusCode != 200 && statusCode != 204) {
 						lError() << "Failed getting friends from the server, received status code " << statusCode;
 						notifyFailure(friendList);
 						return;
 					}
 
 					const auto &body = response.getBody();
-					if (body.isEmpty()) {
-						lError() << "No body was received while downloading vCard 4 list";
-						notifyFailure(friendList);
+					if (statusCode == 204 || body.isEmpty()) {
+						// The server has no vCard for this list (e.g. Flexisip Account Manager answers with an empty
+						// body).
+						lInfo() << "Empty vCard 4 list received (status code " << statusCode
+						        << "), clearing the friend list";
+						friendList->removeFriends(false);
+						notifySuccess(friendList);
 						return;
 					}
 
