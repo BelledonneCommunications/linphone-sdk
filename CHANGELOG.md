@@ -62,6 +62,7 @@ From the 5.6 SDK release, all changes are tracked in this changelog. Changelogs 
 - Fix bug where authentication failed when receiving a call that has put the contact address in the "To" header, rather than the expected identity address. 
 - SUBSCRIBE challenged with 401/407 while the OAuth2 bearer access token was expired: the subscription was not retried after the token refresh. The access token is now refreshed with the refresh token and the SUBSCRIBE is sent again with the new token.
 - Android: the Bluetooth SCO stop requested by the AAudio sound card (or Oboe on AAudio) is deferred by 500 ms
+- mediastreamer2 (iOS): a Bluetooth headset reported unavailable while switching between its A2DP and hands-free profiles no longer disappears from the audio devices until another device connects.
 
 ### Removed
 - `linphone_core_create_subscribe_2()`, replaced by `linphone_core_create_subscribe_3()`.
