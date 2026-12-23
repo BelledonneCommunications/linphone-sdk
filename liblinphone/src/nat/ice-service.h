@@ -27,6 +27,7 @@
 #include "conference/session/call-session.h"
 #include "conference/session/media-description-renderer.h"
 #include "nat/nat-policy.h"
+#include "utils/if-addrs.h"
 
 LINPHONE_BEGIN_NAMESPACE
 
@@ -132,10 +133,29 @@ public:
 	 * work.
 	 */
 	[[nodiscard]] static bool hasLocalNetworkPermission(const std::list<std::string> &localAddrs);
+	[[nodiscard]] static bool hasLocalNetworkPermission(const std::list<std::string> &localAddrs,
+	                                                    const IfAddrs::NetworkSnapshot &snapshot);
 	[[nodiscard]] static bool hasLocalNetworkPermission();
+
+	struct LocalNetworkPermissionCheckPlan {
+		bool assumeGranted = false;       /* Do not run the self-test, assume the permission is granted. */
+		std::list<std::string> addresses; /* Addresses to run the self-test with, in order. */
+	};
+	/**
+	 * Decides which local addresses the iOS local network permission self-test uses: the first IPv4 then the first
+	 * IPv6 address, as before, except that for a family whose default route goes through a VPN interface the first
+	 * address of that family that is not on a VPN interface is used instead, since sending to the VPN address does
+	 * not come back whatever the permission. The permission is assumed granted only when no address can be checked.
+	 * Pure function.
+	 */
+	[[nodiscard]] LINPHONE_PUBLIC static LocalNetworkPermissionCheckPlan
+	planLocalNetworkPermissionCheck(const std::list<std::string> &localAddrs, const IfAddrs::NetworkSnapshot &snapshot);
 
 private:
 	[[nodiscard]] static bool checkLocalNetworkPermission(const std::string &localAddr);
+	static void restrictHostCandidatesToVpn(std::list<std::string> &localAddrs,
+	                                        const std::list<IfAddrs::VpnRoute> &vpnRoutes,
+	                                        const std::string &mediaLocalIp);
 	[[nodiscard]] static bool iceFoundInMediaDescription(const std::shared_ptr<SalMediaDescription> &md);
 	[[nodiscard]] static bool hasRelayCandidates(const SalMediaDescription &md);
 	static void getIceDefaultAddrAndPort(uint16_t componentID,
@@ -180,6 +200,7 @@ private:
 	bool mGatheringFinished = false;
 	bool mAllowLateIce = false;
 	bool mDontDefaultToStunCandidates = false;
+	bool mRestrictHostCandidatesToVpn = true;
 	bool mEnableIntegrityCheck = true;
 	bool mIceWasDisabled = false; // Remember that at some point ICE was disabled by an incoming offer or answer.
 	bool mInsideGatherIceCandidates{};
