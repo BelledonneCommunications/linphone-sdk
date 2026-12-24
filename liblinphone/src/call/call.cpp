@@ -1011,13 +1011,15 @@ void Call::sendVfuRequest() {
 }
 
 void Call::updateRecordState(SalMediaRecord state) {
-	if (linphone_core_is_record_aware_enabled(getCore()->getCCore()) && getRemoteParams()->recordAwareEnabled()) {
+	if (linphone_core_record_aware_enabled(getCore()->getCCore()) && getRemoteParams()->recordAwareEnabled()) {
 		if (getState() == CallSession::State::StreamsRunning) {
 			MediaSessionParams params(*getParams());
 			params.setRecordingState(state);
-			getMediaSession()->update(&params, CallSession::UpdateMethod::Update);
+			if (getMediaSession()->update(&params, CallSession::UpdateMethod::Update) != 0) {
+				lWarning() << "Could not send recording state update";
+			}
 		} else {
-			lWarning() << "Recording cannot sent an update when the call is not in StreamRunning";
+			lWarning() << "Cannot send recording state update outside StreamsRunning";
 		}
 	} else {
 		MediaSessionParams *params = new MediaSessionParams(*getParams());
@@ -1027,7 +1029,8 @@ void Call::updateRecordState(SalMediaRecord state) {
 }
 
 void Call::startRecording() {
-	if (getMediaSession()->startRecording()) {
+	auto media = getMediaSession();
+	if (!media->isRecording() && media->startRecording()) {
 		updateRecordState(SalMediaRecordOn);
 	}
 }
@@ -1039,6 +1042,10 @@ void Call::stopRecording() {
 
 bool Call::isRecording() {
 	return getMediaSession()->getMediaParams()->isRecording();
+}
+
+bool Call::isLocalRecordingActive() {
+	return getMediaSession()->isRecording();
 }
 
 LinphoneStatus Call::takePreviewSnapshot(const string &file) {
