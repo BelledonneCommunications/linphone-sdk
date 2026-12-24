@@ -3799,6 +3799,7 @@ bool Core::refreshTokens(const std::shared_ptr<AuthInfo> &ai) {
 	if (ai->getTokenEndpointUri().empty()) {
 		if (ai->getAuthorizationServer().empty()) {
 			lWarning() << "Core::refreshTokens(): no token endpoint uri and no authorization server uri set.";
+			linphone_core_notify_authentication_requested(getCCore(), ai->toC(), LinphoneAuthBearer);
 			return false;
 		}
 		ai->setTokenEndpointUri(ai->getAuthorizationServer() + "/token");
@@ -3807,6 +3808,7 @@ bool Core::refreshTokens(const std::shared_ptr<AuthInfo> &ai) {
 	}
 	if (ai->getRefreshToken() == nullptr) {
 		lWarning() << "Core::refreshTokens(): no refresh token is set.";
+		linphone_core_notify_authentication_requested(getCCore(), ai->toC(), LinphoneAuthBearer);
 		return false;
 	}
 	std::string form = "grant_type=refresh_token&refresh_token=" + ai->getRefreshToken()->getToken();
@@ -4236,6 +4238,20 @@ void Core::addDnsSrvEntry(const std::string &service,
 void Core::clearCustomDnsEntries() {
 	Sal *sal = getPrivate()->getSal();
 	if (sal) sal->clearCustomDnsEntries();
+}
+
+// ---------------------------------------------------------------------------
+// TURN
+// ---------------------------------------------------------------------------
+
+void Core::enableTurnIpv6Allocation(bool enable) {
+	linphone_config_set_bool(linphone_core_get_config(getCCore()), "net", "turn_ipv6_allocation_enabled",
+	                         enable ? TRUE : FALSE);
+}
+
+bool Core::turnIpv6AllocationEnabled() const {
+	return linphone_config_get_bool(linphone_core_get_config(getCCore()), "net", "turn_ipv6_allocation_enabled",
+	                                FALSE) != FALSE;
 }
 
 LINPHONE_END_NAMESPACE

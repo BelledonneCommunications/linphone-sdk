@@ -353,6 +353,15 @@ std::optional<SockAddr> IceSession::getStunServerSockAddr(TurnTransport transpor
 	}
 }
 
+std::set<StunAddress::Family> IceSession::getTurnRequestedAddressFamilies() const {
+	std::set<StunAddress::Family> addressFamilies;
+	addressFamilies.insert(StunAddress::Family::IpV4);
+	if (mTurnIpv6AllocationEnabled) {
+		addressFamilies.insert(StunAddress::Family::IpV6);
+	}
+	return addressFamilies;
+}
+
 std::set<TurnTransport> IceSession::getTurnTransports() const {
 	std::set<TurnTransport> turnTransports;
 	for (const auto &stunServer : mStunServerSockAddrMap) {

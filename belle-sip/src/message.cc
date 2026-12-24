@@ -847,10 +847,18 @@ belle_sip_request_t *belle_sip_request_create(belle_sip_uri_t *requri,
 			const char *header_name = (const char *)iterator->data;
 			/*1 check header name*/
 			if (is_authorized_uri_header(header_name)) {
-				belle_sip_header_extension_t *extended_header =
-				    belle_sip_header_extension_create(header_name, belle_sip_uri_get_header(requri, header_name));
-				if (extended_header) {
-					belle_sip_message_add_header((belle_sip_message_t *)ret, BELLE_SIP_HEADER(extended_header));
+				const char *header_value = belle_sip_uri_get_header(requri, header_name);
+				/*2 check header value: a CR or LF in a uri header value would be serialized raw and
+				 * add extra lines to the generated message (RFC 3261 19.1.5) - skip it*/
+				if (header_value != NULL &&
+				    (strchr(header_value, '\r') != NULL || strchr(header_value, '\n') != NULL)) {
+					belle_sip_warning("Skiping uri header [%s] containing CR/LF for request [%p]", header_name, requri);
+				} else {
+					belle_sip_header_extension_t *extended_header =
+					    belle_sip_header_extension_create(header_name, header_value);
+					if (extended_header) {
+						belle_sip_message_add_header((belle_sip_message_t *)ret, BELLE_SIP_HEADER(extended_header));
+					}
 				}
 			} else {
 				belle_sip_warning("Skiping uri header [%s] for request [%p]", header_name, requri);

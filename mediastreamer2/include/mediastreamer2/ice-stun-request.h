@@ -24,6 +24,7 @@
 #include <memory>
 #include <numeric>
 #include <optional>
+#include <set>
 #include <vector>
 
 #include "ortp/rtpsession.h"
@@ -181,6 +182,9 @@ private:
 	void setPeerAddress(const StunAddress &peerAddress) {
 		mPeerAddress = peerAddress;
 	}
+	void setRequestedAddressFamilies(const std::set<StunAddress::Family> &requestedAddressFamilies) {
+		mRequestedAddressFamilies = requestedAddressFamilies;
+	}
 	void setResponded(const bool responded) {
 		mResponded = responded;
 	}
@@ -204,6 +208,7 @@ private:
 	// in the case we tried and connected to several TURN servers.
 	std::optional<uint32_t> mLifetime = std::nullopt;
 	SockAddr mServerSockAddr;
+	std::set<StunAddress::Family> mRequestedAddressFamilies = {StunAddress::Family::IpV4};
 };
 
 } // namespace mediastreamer::nat

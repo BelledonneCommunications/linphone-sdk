@@ -365,7 +365,7 @@ static void load_projection_matrix(float left,
 // -----------------------------------------------------------------------------
 
 static void print_program_info(const OpenGlFunctions *f, GLuint program) {
-	GLint logLength;
+	GLint logLength = 0;
 	char *msg;
 
 	GL_OPERATION(f, glGetProgramiv(program, GL_INFO_LOG_LENGTH, &logLength));
@@ -727,7 +727,7 @@ static void ogl_display_render_type(struct opengles_display *gldisp,
 
 	const OpenGlFunctions *f = gldisp->functions;
 
-	GLint bound_buffer;
+	GLint bound_buffer = 0;
 	GL_OPERATION(f, glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &bound_buffer))
 	if ((GLuint)bound_buffer != gldisp->arrayBufferHandle) {
 		GL_OPERATION(f, glBindBuffer(GL_ARRAY_BUFFER, gldisp->arrayBufferHandle))
@@ -1127,12 +1127,20 @@ bool_t ogl_create_window(EGLNativeWindowType *window, void **window_id) {
 	XvAdaptorInfo *xai = NULL;
 	if (XvQueryAdaptors(dpy, DefaultRootWindow(dpy), &adaptorsCount, &xai) != 0) {
 		ms_error("[ogl_display] XvQueryAdaptors failed.");
+		XCloseDisplay(dpy);
+		*window = (EGLNativeWindowType)0;
+		*window_id = NULL;
 		return FALSE;
 	} else if (adaptorsCount == 0) {
 		if (display != NULL) ms_error("[ogl_display] Xvfb: No adaptors available on DISPLAY:%s", display);
 		else ms_error("[ogl_display] Xvfb: No adaptors available on DISPLAY");
+		if (xai) XvFreeAdaptorInfo(xai);
+		XCloseDisplay(dpy);
+		*window = (EGLNativeWindowType)0;
+		*window_id = NULL;
 		return FALSE;
 	}
+	if (xai) XvFreeAdaptorInfo(xai);
 #endif
 
 	int glx_major, glx_minor;
@@ -1143,6 +1151,9 @@ bool_t ogl_create_window(EGLNativeWindowType *window, void **window_id) {
 	// FBConfigs were added in GLX version 1.3.
 	if (!glXQueryVersion(dpy, &glx_major, &glx_minor) || ((glx_major == 1) && (glx_minor < 3)) || (glx_major < 1)) {
 		ms_error("[ogl_display] Invalid GLX version");
+		XCloseDisplay(dpy);
+		*window = (EGLNativeWindowType)0;
+		*window_id = NULL;
 		return FALSE;
 	}
 
@@ -1150,6 +1161,9 @@ bool_t ogl_create_window(EGLNativeWindowType *window, void **window_id) {
 	fbc = glXChooseFBConfig(dpy, DefaultScreen(dpy), visual_attribs, &fbcount);
 	if (!fbc) {
 		ms_error("[ogl_display] Failed to retrieve a framebuffer config");
+		XCloseDisplay(dpy);
+		*window = (EGLNativeWindowType)0;
+		*window_id = NULL;
 		return FALSE;
 	}
 	ms_message("[ogl_display] Found %d matching FB configs.", fbcount);
@@ -1168,6 +1182,14 @@ bool_t ogl_create_window(EGLNativeWindowType *window, void **window_id) {
 			if (worst_fbc < 0 || (!samp_buf || samples < worst_num_samp)) worst_fbc = i, worst_num_samp = samples;
 		}
 		XFree(vi);
+	}
+	if (best_fbc < 0) {
+		ms_error("[ogl_display] No suitable framebuffer config found");
+		XFree(fbc);
+		XCloseDisplay(dpy);
+		*window = (EGLNativeWindowType)0;
+		*window_id = NULL;
+		return FALSE;
 	}
 	bestFbc = fbc[best_fbc];
 

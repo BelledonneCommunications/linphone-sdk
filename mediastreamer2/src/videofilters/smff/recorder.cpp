@@ -26,8 +26,10 @@
 
 #include "../av1/obu/obu-key-frame-indicator.h"
 #include "../av1/obu/obu-unpacker.h"
+#ifdef VIDEO_ENABLED
 #include "../h26x/h264-nal-unpacker.h"
 #include "../h26x/h265-nal-unpacker.h"
+#endif // ifdef VIDEO_ENABLED
 #include "../voip/vp8rtpfmt.h"
 
 #include <algorithm>

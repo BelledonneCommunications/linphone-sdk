@@ -144,17 +144,18 @@ The <i>net</i> section represents the network configuration.
 		<th>Description</th>
 	\endif
 	</tr>
-	<tr><td>adaptive_rate_control</td><td>integer</td><td>0 or 1</td><td>1</td><td>linphone_core_enable_adaptive_rate_control()</td><td>\copybrief linphone_core_enable_adaptive_rate_control</td></tr>
 	<tr><td>adaptive_rate_algorithm</td><td>string</td><td>"advanced", "basic"</td><td>"advanced"</td><td>linphone_core_set_adaptive_rate_algorithm()</td><td>\copybrief linphone_core_set_adaptive_rate_algorithm</td></tr>
-	<tr><td>download_bw</td><td>integer</td><td>any positive integer or 0</td><td>0</td><td>linphone_core_set_download_bandwidth()</td><td>\copybrief linphone_core_set_download_bandwidth</td></tr>
-	<tr><td>upload_bw</td><td>integer</td><td>any positive integer or 0</td><td>0</td><td>linphone_core_set_upload_bandwidth()</td><td>\copybrief linphone_core_set_upload_bandwidth</td></tr>
-	<tr><td>mtu</td><td>integer</td><td>576–1500</td><td>1300</td><td>linphone_core_set_mtu()</td><td>\copybrief linphone_core_set_mtu</td></tr>
-	<tr><td>dns_srv_enabled</td><td>integer</td><td>0 or 1</td><td>1</td><td>linphone_core_enable_dns_srv()</td><td>\copybrief linphone_core_enable_dns_srv</td></tr>
+	<tr><td>adaptive_rate_control</td><td>integer</td><td>0 or 1</td><td>1</td><td>linphone_core_enable_adaptive_rate_control()</td><td>\copybrief linphone_core_enable_adaptive_rate_control</td></tr>
 	<tr><td>dns_search_enabled</td><td>integer</td><td>0 or 1</td><td>1</td><td>linphone_core_enable_dns_search()</td><td>\copybrief linphone_core_enable_dns_search</td></tr>
-	<tr><td>push_notification</td><td>integer</td><td>0 or 1</td><td>0</td><td>linphone_core_enable_push_notification()</td><td>\copybrief linphone_core_enable_push_notification</td></tr>
-	<tr><td>wifi_only</td><td>integer</td><td>0 or 1</td><td>0</td><td>linphone_core_enable_wifi_only()</td><td>\copybrief linphone_core_enable_wifi_only</td></tr>
+	<tr><td>dns_srv_enabled</td><td>integer</td><td>0 or 1</td><td>1</td><td>linphone_core_enable_dns_srv()</td><td>\copybrief linphone_core_enable_dns_srv</td></tr>
+	<tr><td>download_bw</td><td>integer</td><td>any positive integer or 0</td><td>0</td><td>linphone_core_set_download_bandwidth()</td><td>\copybrief linphone_core_set_download_bandwidth</td></tr>
 	<tr><td>friendlist_subscription_enabled</td><td>integer</td><td>0 or 1</td><td>1</td><td>linphone_core_enable_friend_list_subscription()</td><td>\copybrief linphone_core_enable_friend_list_subscription</td></tr>
+	<tr><td>mtu</td><td>integer</td><td>576–1500</td><td>1300</td><td>linphone_core_set_mtu()</td><td>\copybrief linphone_core_set_mtu</td></tr>
 	<tr><td>nat_policy_ref</td><td>string</td><td>a NAT policy section name</td><td>""</td><td>linphone_core_set_nat_policy()</td><td>\copybrief linphone_core_set_nat_policy</td></tr>
+	<tr><td>push_notification</td><td>integer</td><td>0 or 1</td><td>0</td><td>linphone_core_enable_push_notification()</td><td>\copybrief linphone_core_enable_push_notification</td></tr>
+	<tr><td>turn_ipv6_allocation_enabled</td><td>integer</td><td>0 or 1</td><td>0</td><td>linphone_core_enable_turn_ipv6_allocation()</td><td>\copybrief linphone_core_enable_turn_ipv6_allocation</td></tr>
+	<tr><td>upload_bw</td><td>integer</td><td>any positive integer or 0</td><td>0</td><td>linphone_core_set_upload_bandwidth()</td><td>\copybrief linphone_core_set_upload_bandwidth</td></tr>
+	<tr><td>wifi_only</td><td>integer</td><td>0 or 1</td><td>0</td><td>linphone_core_enable_wifi_only()</td><td>\copybrief linphone_core_enable_wifi_only</td></tr>
 	</table>
 \if DOXYFILE_USE_DETAILS
 <details>

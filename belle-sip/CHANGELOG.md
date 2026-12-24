@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 It has been updated until the 5.5 SDK release. Please refer to the changelog at root of the linphone-sdk project for changes from the 5.6 SDK release onwards.
 
+## [Unreleased]
+
+### Fixed
+- When forming a request from a URI, a URI header whose value contains CR or LF is no longer copied into the generated message (RFC 3261 19.1.5).
+
 # [5.5.46] - 2026-12-02
 
 ### Added

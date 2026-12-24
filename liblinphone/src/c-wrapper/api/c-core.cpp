@@ -27,6 +27,7 @@
 #include "linphone/api/c-ldap-params.h"
 #include "linphone/api/c-ldap.h"
 #include "linphone/api/c-types.h"
+#include "linphone/core.h"
 #include "linphone/utils/utils.h"
 #include "linphone/wrapper_utils.h"
 #include "private_structs.h"
@@ -503,4 +504,16 @@ void linphone_core_add_dns_srv_entry(LinphoneCore *core,
 
 void linphone_core_clear_custom_dns_entries(LinphoneCore *core) {
 	L_GET_CPP_PTR_FROM_C_OBJECT(core)->clearCustomDnsEntries();
+}
+
+// ---------------------------------------------------------------------------
+// TURN
+// ---------------------------------------------------------------------------
+
+void linphone_core_enable_turn_ipv6_allocation(LinphoneCore *core, bool_t enable) {
+	L_GET_CPP_PTR_FROM_C_OBJECT(core)->enableTurnIpv6Allocation(enable != FALSE);
+}
+
+bool_t linphone_core_turn_ipv6_allocation_enabled(const LinphoneCore *core) {
+	return L_GET_CPP_PTR_FROM_C_OBJECT(core)->turnIpv6AllocationEnabled() ? TRUE : FALSE;
 }

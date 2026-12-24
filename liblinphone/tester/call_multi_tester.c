@@ -508,6 +508,64 @@ end:
 	bctbx_list_free(lcs);
 }
 
+static void call_transfer_strips_forbidden_refer_to_uri_headers(void) {
+	LinphoneCoreManager *marie = linphone_core_manager_new("marie_dual_proxy_rc");
+	LinphoneCoreManager *pauline = linphone_core_manager_new("pauline_tcp_rc");
+	LinphoneCall *marie_calling_pauline;
+	LinphoneCall *pauline_called_by_marie;
+	bool_t call_ok = TRUE;
+	bctbx_list_t *lcs = bctbx_list_append(NULL, marie->lc);
+	lcs = bctbx_list_append(lcs, pauline->lc);
+
+	BC_ASSERT_TRUE((call_ok = call(marie, pauline)));
+	if (call_ok) {
+		marie_calling_pauline = linphone_core_get_current_call(marie->lc);
+		pauline_called_by_marie = linphone_core_get_current_call(pauline->lc);
+		if (!BC_ASSERT_PTR_NOT_NULL(marie_calling_pauline)) goto end;
+		if (!BC_ASSERT_PTR_NOT_NULL(pauline_called_by_marie)) goto end;
+
+		reset_counters(&marie->stat);
+		reset_counters(&pauline->stat);
+
+		// Pauline transfers the call to an URI carrying header fields that must not be honored when forming a
+		// request from a URI (RFC 3261 19.1.5)
+		const char *transfer_target = "sip:target@example.org?X-Custom=keepme"
+		                              "&Route=%3Csip%3A192.0.2.1%3Blr%3E"
+		                              "&Record-Route=%3Csip%3A192.0.2.2%3Blr%3E"
+		                              "&From=%3Csip%3Aevil%40example.org%3E"
+		                              "&User-Agent=evil"
+		                              "&Contact=%3Csip%3Aevil%40example.org%3E";
+		linphone_call_transfer(pauline_called_by_marie, transfer_target);
+
+		// Marie receives the REFER
+		BC_ASSERT_TRUE(
+		    wait_for_list(lcs, &marie->stat.number_of_LinphoneCallRefered, 1, liblinphone_tester_sip_timeout));
+
+		const LinphoneAddress *referTo = linphone_call_get_refer_to_address(marie_calling_pauline);
+		if (!BC_ASSERT_PTR_NOT_NULL(referTo)) goto end;
+		// the forbidden URI headers must have been stripped from the Refer-To URI presented to the application
+		BC_ASSERT_PTR_NULL(linphone_address_get_header(referTo, "Route"));
+		BC_ASSERT_PTR_NULL(linphone_address_get_header(referTo, "Record-Route"));
+		BC_ASSERT_PTR_NULL(linphone_address_get_header(referTo, "From"));
+		BC_ASSERT_PTR_NULL(linphone_address_get_header(referTo, "User-Agent"));
+		BC_ASSERT_PTR_NULL(linphone_address_get_header(referTo, "Contact"));
+		// an allowed custom URI header is preserved
+		BC_ASSERT_STRING_EQUAL(linphone_address_get_header(referTo, "X-Custom"), "keepme");
+
+		linphone_core_terminate_all_calls(marie->lc);
+		linphone_core_terminate_all_calls(pauline->lc);
+		BC_ASSERT_TRUE(
+		    wait_for_list(lcs, &marie->stat.number_of_LinphoneCallReleased, 1, liblinphone_tester_sip_timeout));
+		BC_ASSERT_TRUE(
+		    wait_for_list(lcs, &pauline->stat.number_of_LinphoneCallReleased, 1, liblinphone_tester_sip_timeout));
+	}
+
+end:
+	linphone_core_manager_destroy(marie);
+	linphone_core_manager_destroy(pauline);
+	bctbx_list_free(lcs);
+}
+
 void linphone_refer_requested(LinphoneCall *call, const LinphoneAddress *address) {
 	LinphoneCore *lc = linphone_call_get_core(call);
 	stats *counters = get_stats(lc);
@@ -2137,6 +2195,8 @@ static test_t multi_call_tests[] = {
     TEST_NO_TAG("Simple call transfer with pause before", simple_call_transfer_with_pause_before),
     TEST_NO_TAG("Unattended call transfer", unattended_call_transfer),
     TEST_NO_TAG("Unattended call transfer with error", unattended_call_transfer_with_error),
+    TEST_NO_TAG("Call transfer strips forbidden Refer-To URI headers",
+                call_transfer_strips_forbidden_refer_to_uri_headers),
     TEST_NO_TAG("Call transfer existing outgoing call", call_transfer_existing_call_outgoing_call),
     TEST_NO_TAG("Call transfer existing outgoing call with refer_to_uses_aor",
                 call_transfer_existing_call_with_refer_to_uses_aor),

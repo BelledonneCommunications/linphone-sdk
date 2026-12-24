@@ -3275,7 +3275,10 @@ static void asymmetrical_video_call_with_recording() {
 	linphone_core_set_media_encryption(marie->lc, LinphoneMediaEncryptionSRTP);
 	linphone_core_set_media_encryption(pauline->lc, LinphoneMediaEncryptionSRTP);
 
-	char *record_file = bc_tester_file((generateRandomFilename("callrecord") + ".mkv").c_str());
+	// Without MKV support, record to a plain wav file: this used to crash in
+	// audio_stream_workaround_mkv_crash() because st->av_recorder.recorder was NULL.
+	const char *record_ext = linphone_core_file_format_supported(marie->lc, "mkv") ? ".mkv" : ".wav";
+	char *record_file = bc_tester_file((generateRandomFilename("callrecord") + record_ext).c_str());
 	LinphoneCallParams *marie_call_params = linphone_core_create_call_params(marie->lc, NULL);
 	linphone_call_params_set_record_file(marie_call_params, record_file);
 
@@ -4614,7 +4617,7 @@ static test_t call_video_tests[] = {
                  audio_call_with_ice_with_video_policy_enabled,
                  "ICE"),
     TEST_ONE_TAG("Video call recording (H264)", video_call_recording_h264_test, "H264"),
-    TEST_ONE_TAG("Video call recording (VP8)", video_call_recording_vp8_test, "shaky"),
+    TEST_NO_TAG("Video call recording (VP8)", video_call_recording_vp8_test),
     TEST_NO_TAG("Snapshot", video_call_snapshot),
     TEST_NO_TAG("Snapshots", video_call_snapshots),
     TEST_NO_TAG("Video call with early media and no matching audio codecs",
@@ -4626,14 +4629,8 @@ static test_t call_video_tests[] = {
     TEST_ONE_TAG("Video call accepted in send only", accept_call_in_send_only, "H264"),
     TEST_TWO_TAGS("Video call accepted in send only with ice", accept_call_in_send_only_with_ice, "ICE", "H264"),
     TEST_ONE_TAG("2 Video call accepted in send only", two_accepted_call_in_send_only, "H264"),
-    /*
-     * These two tests below are unreliable, possibly because of a bug in rocky8 libc:
-     * https://sourceware.org/bugzilla/show_bug.cgi?id=25847
-     */
-    TEST_TWO_TAGS(
-        "Classic video entry phone setup (sendrecv)", classic_video_entry_phone_setup_sendrecv, "H264", "shaky"),
-    TEST_TWO_TAGS(
-        "Classic video entry phone setup (recvonly)", classic_video_entry_phone_setup_recvonly, "H264", "shaky"),
+    TEST_ONE_TAG("Classic video entry phone setup (sendrecv)", classic_video_entry_phone_setup_sendrecv, "H264"),
+    TEST_ONE_TAG("Classic video entry phone setup (recvonly)", classic_video_entry_phone_setup_recvonly, "H264"),
     TEST_NO_TAG("Video call with no audio and no video codec", video_call_with_no_audio_and_no_video_codec),
     TEST_NO_TAG("Video call with automatic video acceptance disabled on one end only",
                 video_call_with_auto_video_accept_disabled_on_one_end),

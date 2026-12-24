@@ -127,7 +127,7 @@ EncryptedVfsOpenCb VfsEncryption::s_openCallback = nullptr;
 VfsEncryption::VfsEncryption(bctbx_vfs_file_t *stdFp, const std::string &filename, int openFlags, int accessMode)
     : mVersionNumber(BcEncFS_v0100), // default version number is the current one
       mChunkSize(0), // set to 0 at creation, is will be populated by parseHeader if there is one. If we are creating a
-                     // file, let a chance to the callback to set the chunk size.
+	                 // file, let a chance to the callback to set the chunk size.
       m_module(nullptr), // encryption module is set by callback or when parsing the header
       mHeaderExtensionSize(0), mFilename(filename), mFileSize(0), mEncryptExistingPlainFile(false),
       mIntegrityFullCheck(false), mAccessMode(accessMode), pFileStd(stdFp) {
@@ -261,7 +261,7 @@ size_t VfsEncryption::chunkSizeGet() const noexcept {
 	return (
 	    mChunkSize == 0
 	        ? defaultChunkSize
-	        : mChunkSize); // mChunkSize to 0 means it is not initialised yet, so return the default value in this case
+			: mChunkSize); // mChunkSize to 0 means it is not initialised yet, so return the default value in this case
 };
 
 /**
@@ -330,7 +330,7 @@ void VfsEncryption::encryptionSuiteSet(const EncryptionSuite suite) {
 	if (m_module == nullptr && mFileSize == 0) { // file creation
 		m_module = make_VfsEncryptionModule(suite);
 	} else { // file already exists (if m_filesize!=0 and m_module is nullptr, it is an existing plain file, the
-		     // encryptionSuiteGet would return plain)
+	         // encryptionSuiteGet would return plain)
 		if (encryptionSuiteGet() != suite) {
 			if (encryptionSuiteGet() ==
 			    bctoolbox::EncryptionSuite::plain) { // we want to migrate a plain file to an encrypted one
@@ -686,12 +686,12 @@ size_t VfsEncryption::write(const std::vector<uint8_t> &plainData, size_t offset
 	// append the plain buffer if needed:
 	if ((plain.size() % mChunkSize != 0) &&
 	    (plain.size() + readOffset < mFileSize)) { // We do not have an integer number of chunks to write and we have
-		                                           // data after our last written byte
+	                                               // data after our last written byte
 		auto plainChunk = m_module->decryptChunk(
 		    lastChunk,
 		    std::vector<uint8_t>(rawData.cbegin() + getChunkOffset(lastChunk) - getChunkOffset(firstChunk),
-		                         rawData.cbegin() + std::min(getChunkOffset(lastChunk + 1) - getChunkOffset(firstChunk),
-		                                                     rawData.size())));
+			                     rawData.cbegin() + std::min(getChunkOffset(lastChunk + 1) - getChunkOffset(firstChunk),
+			                                                 rawData.size())));
 		plain.insert(plain.end(), plainChunk.cbegin() + (plain.size() % mChunkSize),
 		             plainChunk.cend()); // append what is over the part we will write.
 	}
@@ -870,6 +870,10 @@ static ssize_t bcRead(bctbx_vfs_file_t *pFile, void *buf, size_t count, off_t of
 		} catch (EvfsException const &e) { // cannot let raise an exception to a C context
 			BCTBX_SLOGE << "Encrypted VFS: error while reading " << count << " bytes from file " << ctx->filenameGet()
 			            << " at offset " << offset << ". " << e;
+		} catch (std::exception const &e) { // caller is most likely a C file(vfs.c), so swallow all exceptions
+			BCTBX_SLOGE << "Encrypted VFS: error while reading " << count << " bytes from file " << ctx->filenameGet()
+			            << " at offset " << offset << ". " << e.what();
+			return BCTBX_VFS_ERROR;
 		}
 	}
 	return BCTBX_VFS_ERROR;
@@ -895,6 +899,9 @@ static ssize_t bcWrite(bctbx_vfs_file_t *pFile, const void *buf, size_t count, o
 			                           offset);
 		} catch (EvfsException const &e) { // caller is most likely a C file(vfs.c), so swallow all exceptions
 			BCTBX_SLOGE << "Encrypted VFS can't write File " << ctx->filenameGet() << " : " << e;
+			return BCTBX_VFS_ERROR;
+		} catch (std::exception const &e) { // caller is most likely a C file(vfs.c), so swallow all exceptions
+			BCTBX_SLOGE << "Encrypted VFS can't write File " << ctx->filenameGet() << " : " << e.what();
 			return BCTBX_VFS_ERROR;
 		}
 	}
@@ -930,8 +937,18 @@ static int bcTruncate(bctbx_vfs_file_t *pFile, int64_t new_size) {
 
 	if (pFile && pFile->pUserData) {
 		VfsEncryption *ctx = static_cast<VfsEncryption *>(pFile->pUserData);
-		ctx->truncate(new_size);
-		return 0;
+		try {
+			ctx->truncate(new_size);
+			return 0;
+		} catch (EvfsException const &e) { // caller is most likely a C file(vfs.c), so swallow all exceptions
+			BCTBX_SLOGE << "Encrypted VFS can't truncate File " << ctx->filenameGet() << " to size " << new_size
+			            << " : " << e;
+			return BCTBX_VFS_ERROR;
+		} catch (std::exception const &e) { // caller is most likely a C file(vfs.c), so swallow all exceptions
+			BCTBX_SLOGE << "Encrypted VFS can't truncate File " << ctx->filenameGet() << " to size " << new_size
+			            << " : " << e.what();
+			return BCTBX_VFS_ERROR;
+		}
 	}
 	return ret;
 }
@@ -999,6 +1016,13 @@ static int bcOpen(BCTBX_UNUSED(bctbx_vfs_t *pVfs), bctbx_vfs_file_t *pFile, cons
 		}
 		delete (ctx);
 		BCTBX_SLOGE << "Encrypted VFS can't open File " << fName << " : " << e;
+		return BCTBX_VFS_ERROR;
+	} catch (std::exception const &e) { // caller is most likely a C file(vfs.c), so swallow all exceptions
+		if (stdFp != nullptr) {
+			bctbx_file_close(stdFp);
+		}
+		delete (ctx);
+		BCTBX_SLOGE << "Encrypted VFS can't open File " << fName << " : " << e.what();
 		return BCTBX_VFS_ERROR;
 	}
 }

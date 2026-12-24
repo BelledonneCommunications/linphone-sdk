@@ -36,6 +36,14 @@ mblk_t *H264FuaAggregator::feed(mblk_t *im) {
 	bool_t start, end;
 	bool_t marker = mblk_get_marker_info(im);
 
+	if (im->b_wptr - im->b_rptr < 2) {
+		/* A FU-A packet carries at least the FU indicator and the FU header: without the FU header the packet is
+		 * malformed and advancing b_rptr by 2 would go past b_wptr, leading to heap corruption in msgpullup. */
+		ms_error("Dropping H264 FU-A packet smaller than 2 bytes");
+		freemsg(im);
+		return nullptr;
+	}
+
 	fu_header = im->b_rptr[1];
 	type = fu_header & 0x17;
 	start = fu_header >> 7;

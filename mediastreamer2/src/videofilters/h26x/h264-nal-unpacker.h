@@ -24,7 +24,7 @@
 
 namespace mediastreamer {
 
-class H264FuaAggregator : public NalUnpacker::FuAggregatorInterface {
+class MS2_PUBLIC H264FuaAggregator : public NalUnpacker::FuAggregatorInterface {
 public:
 	mblk_t *feed(mblk_t *im) override;
 	bool isAggregating() const override {
@@ -34,7 +34,7 @@ public:
 	mblk_t *completeAggregation() override;
 };
 
-class H264StapaSpliter : public NalUnpacker::ApSpliterInterface {
+class MS2_PUBLIC H264StapaSpliter : public NalUnpacker::ApSpliterInterface {
 public:
 	void feed(mblk_t *im) override;
 	MSQueue *getNalus() override {
@@ -42,7 +42,7 @@ public:
 	}
 };
 
-class H264NalUnpacker : public NalUnpacker {
+class MS2_PUBLIC H264NalUnpacker : public NalUnpacker {
 public:
 	H264NalUnpacker() : NalUnpacker(new H264FuaAggregator(), new H264StapaSpliter()) {
 	}

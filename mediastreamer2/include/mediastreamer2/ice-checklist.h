@@ -539,7 +539,7 @@ private:
 	                                                   IceCandidate::Type type,
 	                                                   ComponentId componentId,
 	                                                   int family);
-	static std::pair<std::optional<StunAddress>, std::optional<StunAddress>>
+	static std::pair<std::optional<StunAddress>, std::set<StunAddress>>
 	parseStunResponse(const std::shared_ptr<StunMessage> &msg);
 
 	std::weak_ptr<IceSession> mSession;                                /**< Pointer to the ICE session */

@@ -1995,6 +1995,7 @@ void SalCallOp::processRefer(const belle_sip_request_event_t *event,
 			SalOp::setReplaces(belle_sip_header_replaces_create2(replaces));
 			belle_sip_uri_remove_header(referToUri, "Replaces");
 		}
+		sanitizeReferToUri(referToUri);
 		auto referredByHeader =
 		    belle_sip_message_get_header_by_type(BELLE_SIP_MESSAGE(request), belle_sip_header_referred_by_t);
 		if (referredByHeader) setReferredBy(referredByHeader);

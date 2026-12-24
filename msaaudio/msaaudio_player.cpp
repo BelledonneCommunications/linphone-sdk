@@ -232,7 +232,7 @@ static void aaudio_player_callback_error(AAudioStream *stream, void *userData, a
 	ms_error("[AAudio Player] aaudio_player_callback_error has result: %s (%i)", AAudio_convertResultToText(result), result);
 
 	AAudioOutputContext *octx = (AAudioOutputContext*)userData;
-	if (octx) {
+	if (octx && octx->stream && octx->process_thread) {
 		ms_mutex_lock(&octx->stream_mutex);
 		ms_warning("[AAudio Player] Callback error triggered, scheduling stream restart");
 		octx->restartAttemptsCount = 0;

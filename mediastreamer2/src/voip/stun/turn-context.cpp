@@ -330,32 +330,31 @@ bool TurnContext::rtpEndpointShouldSendViaTurnRelay(const TurnTransport transpor
 		return false;
 	}
 
-	if ((fromAddr.getFamily() == AF_UNSPEC) || (fromAddr.getLen() == 0)) {
+	// Handle the case of a V4 mapped address.
+	const auto normalizedFromAddr = (fromAddr.getFamily() == AF_INET6) ? fromAddr.removeV4Mapping() : fromAddr;
+	if ((normalizedFromAddr.getFamily() == AF_UNSPEC) || (normalizedFromAddr.getLen() == 0)) {
 		return mForcedRtpSendingViaRelay;
 	}
+	const auto fromFamily =
+	    (normalizedFromAddr.getFamily() == AF_INET) ? StunAddress::Family::IpV4 : StunAddress::Family::IpV6;
 
-	const auto relayAddr = transportContext->getRelayAddress().toSockAddr();
+	// With a dual allocation, the packet may come through the IPv4 or the IPv6 relayed transport address: compare it
+	// with the relay address of the same family as the source address.
+	const auto relayAddress = transportContext->getRelayAddress(fromFamily);
+	if (!relayAddress) {
+		// We do not have a relay address of the same family as the source address: it cannot match.
+		return false;
+	}
+	const auto relayAddr = relayAddress->toSockAddr();
 	if (relayAddr.getFamily() == AF_INET) {
 		const auto *relaySaIn = reinterpret_cast<const struct sockaddr_in *>(relayAddr.asStructSockAddr());
-		if (fromAddr.getFamily() == AF_INET6) {
-			// Handle the case of a V4 mapped address.
-			const auto fromAddrWithoutV4Mapping = fromAddr.removeV4Mapping();
-			if (fromAddrWithoutV4Mapping.getFamily() == AF_INET) {
-				const auto *fromSaIn =
-				    reinterpret_cast<const struct sockaddr_in *>(fromAddrWithoutV4Mapping.asStructSockAddr());
-				return (relaySaIn->sin_addr.s_addr == fromSaIn->sin_addr.s_addr) ||
-				       (mForcedRtpSendingViaRelay && (fromSaIn->sin_addr.s_addr == 0));
-			}
-			// It is a pure IPv6, so this can't match our IPv4 relay address.
-			return false;
-		}
-		const auto *fromSaIn = reinterpret_cast<const struct sockaddr_in *>(fromAddr.asStructSockAddr());
+		const auto *fromSaIn = reinterpret_cast<const struct sockaddr_in *>(normalizedFromAddr.asStructSockAddr());
 		return (relaySaIn->sin_addr.s_addr == fromSaIn->sin_addr.s_addr) ||
 		       (mForcedRtpSendingViaRelay && (fromSaIn->sin_addr.s_addr == 0));
 	}
 	if (relayAddr.getFamily() == AF_INET6) {
 		const auto *relaySaIn6 = reinterpret_cast<const struct sockaddr_in6 *>(relayAddr.asStructSockAddr());
-		const auto *fromSaIn6 = reinterpret_cast<const struct sockaddr_in6 *>(fromAddr.asStructSockAddr());
+		const auto *fromSaIn6 = reinterpret_cast<const struct sockaddr_in6 *>(normalizedFromAddr.asStructSockAddr());
 		return (memcmp(&relaySaIn6->sin6_addr, &fromSaIn6->sin6_addr, sizeof(fromSaIn6->sin6_addr)) == 0) ||
 		       (mForcedRtpSendingViaRelay &&
 		        (memcmp(&fromSaIn6->sin6_addr, &in6addr_any, sizeof(fromSaIn6->sin6_addr)) == 0));
@@ -365,7 +364,7 @@ bool TurnContext::rtpEndpointShouldSendViaTurnRelay(const TurnTransport transpor
 
 int TurnContext::recvFromTurnClients(
     const TurnTransport transport, mblk_t *msg, int flags, struct sockaddr *from, socklen_t *fromLen) const {
-	auto clients = getTurnClients(transport);
+	const auto clients = getTurnClients(transport);
 	int msgsize = 0;
 	for (const auto &client : clients) {
 		msgsize = client->recvfrom(msg, flags, from, fromLen);
@@ -448,19 +447,26 @@ int TurnContext::recvFrom(mblk_t *msg, int flags, struct sockaddr *from, socklen
 		// Copy the data of the TURN data indication in the mblk_t so that it contains the unpacked data
 		msgsize = static_cast<int>(data->size());
 		memcpy(msg->b_rptr, data->data(), data->size());
-		// Overwrite the ortp_recv_addr of the mblk_t so that ICE source address is correct
-		const auto relaySockAddr = transportContext->getRelayAddress().toSockAddr();
-		const auto *const relaySa = relaySockAddr.asStructSockAddr();
-		msg->recv_addr.family = relaySa->sa_family;
-		if (relaySa->sa_family == AF_INET) {
-			msg->recv_addr.addr.ipi_addr = (reinterpret_cast<const struct sockaddr_in *>(relaySa))->sin_addr;
-			msg->recv_addr.port = (reinterpret_cast<const struct sockaddr_in *>(relaySa))->sin_port;
-		} else if (relaySa->sa_family == AF_INET6) {
-			memcpy(&msg->recv_addr.addr.ipi6_addr, &(reinterpret_cast<const struct sockaddr_in6 *>(relaySa))->sin6_addr,
-			       sizeof(struct in6_addr));
-			msg->recv_addr.port = (reinterpret_cast<const struct sockaddr_in6 *>(relaySa))->sin6_port;
+		// Overwrite the ortp_recv_addr of the mblk_t so that ICE source address is correct. With a dual allocation,
+		// use the relayed transport address of the same family as the peer address.
+		const auto relayAddress = transportContext->getRelayAddress(peerAddress->getFamily());
+		if (relayAddress) {
+			const auto relaySockAddr = relayAddress->toSockAddr();
+			const auto *const relaySa = relaySockAddr.asStructSockAddr();
+			msg->recv_addr.family = relaySa->sa_family;
+			if (relaySa->sa_family == AF_INET) {
+				msg->recv_addr.addr.ipi_addr = (reinterpret_cast<const struct sockaddr_in *>(relaySa))->sin_addr;
+				msg->recv_addr.port = (reinterpret_cast<const struct sockaddr_in *>(relaySa))->sin_port;
+			} else if (relaySa->sa_family == AF_INET6) {
+				memcpy(&msg->recv_addr.addr.ipi6_addr,
+				       &(reinterpret_cast<const struct sockaddr_in6 *>(relaySa))->sin6_addr, sizeof(struct in6_addr));
+				msg->recv_addr.port = (reinterpret_cast<const struct sockaddr_in6 *>(relaySa))->sin6_port;
+			} else {
+				BCTBX_SLOGW << "turn: Unknown address family in relay address";
+				msgsize = 0;
+			}
 		} else {
-			BCTBX_SLOGW << "turn: Unknown address family in mRelayAddress";
+			BCTBX_SLOGW << "turn: No relay address allocated for the peer address family";
 			msgsize = 0;
 		}
 		// Overwrite the source address of the packet so that it uses the peer address instead of the TURN server
@@ -485,8 +491,9 @@ int TurnContext::sendTo(mblk_t *msg, int flags, const struct sockaddr *to, sockl
 	auto transport = getTurnTransportFromMsg(msg);
 	auto *transportContext = getTransportContext(transport);
 
-	mblk_t *newMsg = nullptr; // If a new mblk_t is forged, it will have to be destroyed at the end of this
-	                          // function. 'msg' itself is freed by the caller.
+	// If a new mblk_t is forged, it will have to be destroyed at the end of this function.
+	// 'msg' itself is freed by the caller.
+	mblk_t *newMsg = nullptr;
 	const int ret = static_cast<int>(msgdsize(msg));
 	std::shared_ptr<TurnClient> turnClient;
 	if (rtpEndpointShouldBeSentToTurnServer(toAddr, transport)) {
@@ -538,8 +545,8 @@ int TurnContext::sendTo(mblk_t *msg, int flags, const struct sockaddr *to, sockl
 	if (newMsg != nullptr) {
 		freemsg(newMsg);
 	}
-	return subRet > 0 ? ret : subRet; // The sendto() function shall not return more or less than requested. The
-	                                  // same amount, otherwise an error.
+	// The sendto() function shall not return more or less than requested. The same amount, otherwise an error.
+	return subRet > 0 ? ret : subRet;
 }
 
 TurnTransport TurnContext::getTurnTransportFromMsg(const mblk_t *msg) {
@@ -561,7 +568,7 @@ int TurnContext::rtpEndpointRecvfrom(
 
 int TurnContext::rtpEndpointSendto(
     RtpTransport *rtpTransport, mblk_t *msg, int flags, const struct sockaddr *to, socklen_t toLen) {
-	auto *context = static_cast<TurnContext *>(rtpTransport->data);
+	const auto *context = static_cast<TurnContext *>(rtpTransport->data);
 	if ((context == nullptr) || (context->mRtpSession == nullptr)) {
 		return 0;
 	}

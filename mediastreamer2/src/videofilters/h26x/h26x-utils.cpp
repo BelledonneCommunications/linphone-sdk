@@ -118,6 +118,12 @@ size_t H26xUtils::nalusToByteStream(MSQueue *nalus, uint8_t *byteStream, size_t 
 	if (size < 4) throw invalid_argument("Insufficient buffer size");
 
 	while (mblk_t *im = ms_queue_get(nalus)) {
+		size_t naluSize = (size_t)(im->b_wptr - im->b_rptr);
+		size_t startCodeSize = startPicture ? 4 : 3;
+		if (it + startCodeSize + naluSize >= byteStreamEnd) {
+			freemsg(im);
+			throw invalid_argument("Insufficient buffer size");
+		}
 		if (startPicture) {
 			// starting picture extra zero byte
 			*it++ = 0;
@@ -129,21 +135,11 @@ size_t H26xUtils::nalusToByteStream(MSQueue *nalus, uint8_t *byteStream, size_t 
 		*it++ = 0;
 		*it++ = 1;
 
-		// copy NALu content
-		for (const uint8_t *src = im->b_rptr; src < im->b_wptr && it < byteStreamEnd;) {
-			if (src[0] == 0 && src + 2 < im->b_wptr && src[1] == 0 && (/*src[2] == 0 ||*/ src[2] == 1)) {
-				if (it + 3 < byteStreamEnd) {
-					*it++ = 0;
-					*it++ = 0;
-					*it++ = 3; // emulation prevention three byte
-					src += 2;
-				} else throw invalid_argument("Insufficient buffer size");
-			} else {
-				*it++ = *src++;
-			}
-		}
+		// NAL units already carry EBSP (emulation prevention 0x03 bytes are already present
+		// per ISO/IEC 14496-10 §7.3.1/§7.4.1 and RFC 6184), so no escaping is needed.
+		memcpy(it, im->b_rptr, naluSize);
+		it += naluSize;
 		freemsg(im);
-		if (it == byteStreamEnd) throw invalid_argument("Insufficient buffer size");
 	}
 	return it - byteStream;
 }

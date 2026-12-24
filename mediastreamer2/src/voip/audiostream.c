@@ -2162,6 +2162,8 @@ int audio_stream_mixed_record_start(AudioStream *st) {
 		MSAudioMixerCtl mctl = {0};
 		MSFilter *recorder = get_recorder(st);
 
+		/* A plain WAV recorder is also valid in builds without multimedia recording.
+		 * Never dereference av_recorder.recorder here: it can be NULL. */
 		if (recorder == NULL || ms_filter_call_method(recorder, MS_RECORDER_GET_STATE, &state) != 0) return -1;
 		if (state == MSRecorderRunning) return 0;
 		if (state == MSRecorderClosed) {

@@ -286,8 +286,12 @@ FileTransferChatMessageModifier::prepare_upload_body_handler(shared_ptr<ChatMess
 		    currentFileContentToTransfer->getFilePath().c_str(), nullptr, this, BELLE_SIP_DIRECTION_SEND);
 		belle_sip_file_body_handler_set_user_body_handler((belle_sip_file_body_handler_t *)first_part_bh, body_handler);
 		// Ensure the file size has been set to the correct value
-		currentFileTransferContent->setFileSize(
-		    belle_sip_file_body_handler_get_file_size((belle_sip_file_body_handler_t *)first_part_bh));
+		size_t fileSize = belle_sip_file_body_handler_get_file_size((belle_sip_file_body_handler_t *)first_part_bh);
+		currentFileTransferContent->setFileSize(fileSize);
+		// If file size wasn't set when FileContent was created, set it now
+		if (currentFileContentToTransfer->getFileSize() == 0) {
+			currentFileContentToTransfer->setFileSize(fileSize);
+		}
 	} else if (!currentFileContentToTransfer->isEmpty()) {
 		size_t buf_size = currentFileContentToTransfer->getSize();
 		uint8_t *buf = (uint8_t *)ms_malloc(buf_size);
@@ -898,7 +902,7 @@ void FileTransferChatMessageModifier::processResponseHeadersFromGetFile(const be
 			/* the buffering is done by file body handler, use a regular user body handler*/
 			belle_sip_user_body_handler_t *bh =
 			    belle_sip_user_body_handler_new(body_size, _chat_message_file_transfer_on_progress, nullptr,
-			                                    _chat_message_on_recv_body, nullptr, _chat_message_on_recv_end, this);
+				                                _chat_message_on_recv_body, nullptr, _chat_message_on_recv_end, this);
 
 			body_handler = (belle_sip_body_handler_t *)belle_sip_buffering_file_body_handler_new(
 			    currentFileContentToTransfer->getFilePath().c_str(), 16, _chat_message_file_transfer_on_progress, this,

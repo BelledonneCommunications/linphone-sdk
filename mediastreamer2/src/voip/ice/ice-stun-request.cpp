@@ -241,6 +241,7 @@ std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::sendStunBindingRequ
 std::shared_ptr<IceStunRequest::Transaction> IceStunRequest::sendTurnAllocateRequest() {
 	const auto msg = StunMessage::createTurnAllocateRequest();
 	mStunMethod = msg->getMethod();
+	msg->setRequestedAddressFamilies(mRequestedAddressFamilies);
 	keepTransactionIdForRetransmission(msg);
 	fillStunMessageAuthenticationFromTurnContext(msg);
 	return send(msg,

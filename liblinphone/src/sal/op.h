@@ -359,6 +359,10 @@ protected:
 	static void assignAddress(SalAddress **address, std::string &addressStr, const SalAddress *value);
 	static void addInitialRouteSet(belle_sip_request_t *request, const std::list<SalAddress *> &routeAddresses);
 
+	/* Strip from a Refer-To URI the header fields that must not be honored when forming a request from a URI
+	 * (RFC 3261 19.1.5). Logs a warning for each removed header. */
+	static void sanitizeReferToUri(belle_sip_uri_t *uri);
+
 	static belle_sip_header_reason_t *makeReasonHeader(const SalErrorInfo *info);
 
 	// SalOpBase

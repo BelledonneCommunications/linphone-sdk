@@ -47,10 +47,62 @@ static auto stun_address = "stun.example.org";
 namespace {
 class CallConfig {
 public:
-	CallConfig() {
-		ipv6 = (liblinphone_tester_ipv6_available() != FALSE);
+	CallConfig() : ipv6(liblinphone_tester_ipv6_available() != FALSE) {
 	}
 	~CallConfig() = default;
+
+	CallConfig &withIpv6() {
+		ipv6_required = true;
+		return *this;
+	}
+	CallConfig &withIpv6Allocation() {
+		ipv6_allocation = true;
+		ipv6_required = true;
+		return *this;
+	}
+	CallConfig &withVideo() {
+		video_enabled = true;
+		return *this;
+	}
+	CallConfig &withForcedRelay() {
+		forced_relay = true;
+		return *this;
+	}
+	CallConfig &withTurnOnCallerSide() {
+		caller_turn_enabled = true;
+		return *this;
+	}
+	CallConfig &withTurnOnCalleeSide() {
+		callee_turn_enabled = true;
+		return *this;
+	}
+	CallConfig &withTurnOnBothSides() {
+		return withTurnOnCallerSide().withTurnOnCalleeSide();
+	}
+	CallConfig &withTurnTransports(const std::set<TurnTransport> &transports) {
+		turn_transports = transports;
+		return *this;
+	}
+	CallConfig &withRtcpMux() {
+		rtcp_mux_enabled = true;
+		return *this;
+	}
+	CallConfig &withWrongPassword() {
+		wrong_password = true;
+		return *this;
+	}
+	CallConfig &withSimulatedConnectionFailures() {
+		simulated_turn_server_connection_failures = true;
+		return *this;
+	}
+	CallConfig &withSimulatedLateAllocateResponse() {
+		simulated_late_turn_allocate_response = true;
+		return *this;
+	}
+	CallConfig &withMediaEncryption(const LinphoneMediaEncryption mediaEncryption) {
+		mode = mediaEncryption;
+		return *this;
+	}
 
 	bool video_enabled = false;
 	bool forced_relay = false;
@@ -58,10 +110,10 @@ public:
 	bool callee_turn_enabled = false;
 	bool rtcp_mux_enabled = false;
 	bool ipv6 = false;
-	bool turn_udp = true;
-	bool turn_tcp = false;
-	bool turn_tls = false;
+	bool ipv6_required = false;
+	std::set<TurnTransport> turn_transports = {TurnTransport::Udp};
 	bool wrong_password = false;
+	bool ipv6_allocation = false;
 	bool simulated_turn_server_connection_failures = false;
 	bool simulated_late_turn_allocate_response = false;
 	LinphoneMediaEncryption mode = LinphoneMediaEncryptionNone;
@@ -131,8 +183,10 @@ end:
 	linphone_core_manager_destroy(lc_stun);
 }
 
-static void configure_nat_policy(
-    LinphoneCore *lc, bool turn_enabled, bool turn_udp, bool turn_tcp, bool turn_tls, bool wrong_password) {
+static void configure_nat_policy(LinphoneCore *lc,
+                                 const bool turn_enabled,
+                                 const std::set<TurnTransport> &turn_transports,
+                                 const bool wrong_password) {
 	LinphoneNatPolicy *nat_policy = linphone_core_create_nat_policy(lc);
 
 	if (wrong_password) {
@@ -149,9 +203,12 @@ static void configure_nat_policy(
 	linphone_nat_policy_enable_ice(nat_policy, TRUE);
 	if (turn_enabled) {
 		linphone_nat_policy_enable_turn(nat_policy, TRUE);
-		linphone_nat_policy_enable_udp_turn_transport(nat_policy, turn_udp ? TRUE : FALSE);
-		linphone_nat_policy_enable_tcp_turn_transport(nat_policy, turn_tcp ? TRUE : FALSE);
-		linphone_nat_policy_enable_tls_turn_transport(nat_policy, turn_tls ? TRUE : FALSE);
+		linphone_nat_policy_enable_udp_turn_transport(nat_policy,
+		                                              turn_transports.count(TurnTransport::Udp) > 0 ? TRUE : FALSE);
+		linphone_nat_policy_enable_tcp_turn_transport(nat_policy,
+		                                              turn_transports.count(TurnTransport::Tcp) > 0 ? TRUE : FALSE);
+		linphone_nat_policy_enable_tls_turn_transport(nat_policy,
+		                                              turn_transports.count(TurnTransport::Tls) > 0 ? TRUE : FALSE);
 	} else {
 		linphone_nat_policy_enable_stun(nat_policy, TRUE);
 		// Ignore Scheme if TURN is not enabled because the FlexAPI configuration returns an URI with the "turn:" scheme
@@ -248,41 +305,44 @@ static void check_turn_context_nb_deallocation_success(const TurnContext *turnCo
 
 static void check_turn_context_statistics(const TurnContext *turnContext1,
                                           const TurnContext *turnContext2,
-                                          const CallConfig *config) {
-	check_turn_context_statistics_nb_allocate(turnContext1, turnContext2, TurnTransport::Udp, config->turn_udp);
-	check_turn_context_statistics_nb_allocate(turnContext1, turnContext2, TurnTransport::Tcp, config->turn_tcp);
-	check_turn_context_statistics_nb_allocate(turnContext1, turnContext2, TurnTransport::Tls, config->turn_tls);
-	if (config->forced_relay) {
+                                          const CallConfig &config) {
+	for (const auto transport : {TurnTransport::Udp, TurnTransport::Tcp, TurnTransport::Tls}) {
+		check_turn_context_statistics_nb_allocate(turnContext1, turnContext2, transport,
+		                                          config.turn_transports.count(transport) > 0);
+	}
+	if (config.forced_relay) {
 		// If multiple TURN transports are enabled, we are not sure which transport will be chosen by ICE and need to
-		// test several
-		std::set<TurnTransport> possiblySuccessfulTransports;
-		if (config->turn_udp) {
-			possiblySuccessfulTransports.insert(TurnTransport::Udp);
+		// test several. TCP is not considered as a possibly successful transport when both UDP and TLS are enabled.
+		std::set<TurnTransport> possiblySuccessfulTransports = config.turn_transports;
+		if ((config.turn_transports.count(TurnTransport::Udp) > 0) &&
+		    (config.turn_transports.count(TurnTransport::Tls) > 0)) {
+			possiblySuccessfulTransports.erase(TurnTransport::Tcp);
 		}
-		if (config->turn_tls) {
-			possiblySuccessfulTransports.insert(TurnTransport::Tls);
+		for (const auto transport : {TurnTransport::Udp, TurnTransport::Tcp, TurnTransport::Tls}) {
+			check_turn_context_other_statistics(turnContext1, turnContext2, transport,
+			                                    config.turn_transports.count(transport) > 0,
+			                                    possiblySuccessfulTransports);
 		}
-		if (config->turn_tcp && (!config->turn_udp || !config->turn_tls)) {
-			possiblySuccessfulTransports.insert(TurnTransport::Tcp);
-		}
-		check_turn_context_other_statistics(turnContext1, turnContext2, TurnTransport::Udp, config->turn_udp,
-		                                    possiblySuccessfulTransports);
-		check_turn_context_other_statistics(turnContext1, turnContext2, TurnTransport::Tcp, config->turn_tcp,
-		                                    possiblySuccessfulTransports);
-		check_turn_context_other_statistics(turnContext1, turnContext2, TurnTransport::Tls, config->turn_tls,
-		                                    possiblySuccessfulTransports);
 	}
-	if (config->simulated_turn_server_connection_failures) {
-		check_turn_context_nb_connection_failures(turnContext1, turnContext2, TurnTransport::Tcp, config->turn_tcp);
-		check_turn_context_nb_connection_failures(turnContext1, turnContext2, TurnTransport::Tls, config->turn_tls);
+	if (config.simulated_turn_server_connection_failures) {
+		check_turn_context_nb_connection_failures(turnContext1, turnContext2, TurnTransport::Tcp,
+		                                          config.turn_transports.count(TurnTransport::Tcp) > 0);
+		check_turn_context_nb_connection_failures(turnContext1, turnContext2, TurnTransport::Tls,
+		                                          config.turn_transports.count(TurnTransport::Tls) > 0);
 	}
-	if (config->simulated_late_turn_allocate_response) {
-		check_turn_context_nb_deallocation_success(turnContext1, turnContext2, TurnTransport::Tcp, config->turn_tcp);
-		check_turn_context_nb_deallocation_success(turnContext1, turnContext2, TurnTransport::Tls, config->turn_tls);
+	if (config.simulated_late_turn_allocate_response) {
+		check_turn_context_nb_deallocation_success(turnContext1, turnContext2, TurnTransport::Tcp,
+		                                           config.turn_transports.count(TurnTransport::Tcp) > 0);
+		check_turn_context_nb_deallocation_success(turnContext1, turnContext2, TurnTransport::Tls,
+		                                           config.turn_transports.count(TurnTransport::Tls) > 0);
 	}
 }
 
-static void ice_turn_call_base(const CallConfig *config) {
+static void ice_turn_call_base(const CallConfig &config) {
+	if (config.ipv6_required && (config.ipv6 == false)) {
+		ms_warning("Test skipped, no ipv6 available");
+		return;
+	}
 	LinphoneIceState expected_ice_state = LinphoneIceStateHostConnection;
 	LinphoneMediaDirection expected_video_dir = LinphoneMediaDirectionInactive;
 	bctbx_list_t *lcs = nullptr;
@@ -298,7 +358,7 @@ static void ice_turn_call_base(const CallConfig *config) {
 	    (transport_supported(LinphoneTransportTls) != FALSE) ? "pauline_rc" : "pauline_tcp_rc");
 	lcs = bctbx_list_append(lcs, pauline->lc);
 
-	if (config->ipv6) {
+	if (config.ipv6) {
 		linphone_core_enable_ipv6(marie->lc, TRUE);
 		linphone_core_enable_ipv6(pauline->lc, TRUE);
 	} else {
@@ -310,32 +370,36 @@ static void ice_turn_call_base(const CallConfig *config) {
 	linphone_config_set_int(linphone_core_get_config(pauline->lc), "sip", "update_call_when_ice_completed_with_dtls",
 	                        1);
 
-	if (config->forced_relay) {
+	if (config.forced_relay) {
 		linphone_core_enable_forced_ice_relay(marie->lc, TRUE);
 		linphone_core_enable_forced_ice_relay(pauline->lc, TRUE);
 		linphone_core_enable_short_turn_refresh(marie->lc, TRUE);
 		linphone_core_enable_short_turn_refresh(pauline->lc, TRUE);
 		expected_ice_state = LinphoneIceStateRelayConnection;
 	}
-	if (config->simulated_turn_server_connection_failures) {
+	if (config.simulated_turn_server_connection_failures) {
 		linphone_core_simulate_turn_server_connection_failures(marie->lc, 1);
 		linphone_core_simulate_turn_server_connection_failures(pauline->lc, 1);
 	}
-	if (config->simulated_late_turn_allocate_response) {
+	if (config.simulated_late_turn_allocate_response) {
 		linphone_core_simulate_late_turn_allocate_response(marie->lc, 1);
 		linphone_core_simulate_late_turn_allocate_response(pauline->lc, 1);
 	}
-	if (config->rtcp_mux_enabled) {
+	if (config.rtcp_mux_enabled) {
 		linphone_config_set_int(linphone_core_get_config(marie->lc), "rtp", "rtcp_mux", 1);
 		linphone_config_set_int(linphone_core_get_config(pauline->lc), "rtp", "rtcp_mux", 1);
 	}
+	if (config.ipv6_allocation) {
+		linphone_core_enable_turn_ipv6_allocation(marie->lc, TRUE);
+		linphone_core_enable_turn_ipv6_allocation(pauline->lc, TRUE);
+	}
 
-	if (linphone_core_media_encryption_supported(marie->lc, config->mode) != FALSE) {
-		linphone_core_set_media_encryption(marie->lc, config->mode);
-		linphone_core_set_media_encryption(pauline->lc, config->mode);
+	if (linphone_core_media_encryption_supported(marie->lc, config.mode) != FALSE) {
+		linphone_core_set_media_encryption(marie->lc, config.mode);
+		linphone_core_set_media_encryption(pauline->lc, config.mode);
 
-		if (config->mode == LinphoneMediaEncryptionDTLS) { /* for DTLS we must access certificates or at least have a
-			                                                  directory to store them */
+		if (config.mode == LinphoneMediaEncryptionDTLS) { /* for DTLS we must access certificates or at least have a
+		                                                      directory to store them */
 			char *path = bc_tester_file("certificates-marie");
 			linphone_core_set_user_certificates_path(marie->lc, path);
 			bc_free(path);
@@ -350,12 +414,10 @@ static void ice_turn_call_base(const CallConfig *config) {
 	linphone_core_manager_start(marie, TRUE);
 	linphone_core_manager_start(pauline, TRUE);
 
-	configure_nat_policy(marie->lc, config->caller_turn_enabled, config->turn_udp, config->turn_tcp, config->turn_tls,
-	                     config->wrong_password);
-	configure_nat_policy(pauline->lc, config->callee_turn_enabled, config->turn_udp, config->turn_tcp, config->turn_tls,
-	                     config->wrong_password);
+	configure_nat_policy(marie->lc, config.caller_turn_enabled, config.turn_transports, config.wrong_password);
+	configure_nat_policy(pauline->lc, config.callee_turn_enabled, config.turn_transports, config.wrong_password);
 
-	if (config->video_enabled) {
+	if (config.video_enabled) {
 #ifdef VIDEO_ENABLED
 		linphone_core_set_video_device(pauline->lc, liblinphone_tester_mire_id);
 		linphone_core_set_video_device(marie->lc, liblinphone_tester_mire_id);
@@ -385,9 +447,13 @@ static void ice_turn_call_base(const CallConfig *config) {
 		BC_ASSERT_TRUE(linphone_call_has_ice_check_list(lcall, 0));
 		rtp_turn_context1 = linphone_call_get_ice_checklist_rtp_turn_context(lcall, 0);
 		rtcp_turn_context1 = linphone_call_get_ice_checklist_rtcp_turn_context(lcall, 0);
-		if (config->caller_turn_enabled && !config->wrong_password) {
+		if (config.caller_turn_enabled && !config.wrong_password) {
 			BC_ASSERT_PTR_NOT_NULL(rtp_turn_context1);
 			BC_ASSERT_PTR_NOT_NULL(rtcp_turn_context1);
+			if (config.forced_relay) {
+				BC_ASSERT_EQUAL(linphone_call_get_ice_checklist_selected_candidate_family(lcall, 0),
+				                config.ipv6_allocation ? AF_INET6 : AF_INET, int, "%d");
+			}
 		} else {
 			BC_ASSERT_PTR_NULL(rtp_turn_context1);
 			BC_ASSERT_PTR_NULL(rtcp_turn_context1);
@@ -400,9 +466,13 @@ static void ice_turn_call_base(const CallConfig *config) {
 		BC_ASSERT_TRUE(linphone_call_has_ice_check_list(lcall, 0));
 		rtp_turn_context2 = linphone_call_get_ice_checklist_rtp_turn_context(lcall, 0);
 		rtcp_turn_context2 = linphone_call_get_ice_checklist_rtcp_turn_context(lcall, 0);
-		if (config->callee_turn_enabled) {
+		if (config.callee_turn_enabled) {
 			BC_ASSERT_PTR_NOT_NULL(rtp_turn_context2);
 			BC_ASSERT_PTR_NOT_NULL(rtcp_turn_context2);
+			if (config.forced_relay) {
+				BC_ASSERT_EQUAL(linphone_call_get_ice_checklist_selected_candidate_family(lcall, 0),
+				                config.ipv6_allocation ? AF_INET6 : AF_INET, int, "%d");
+			}
 		} else {
 			BC_ASSERT_PTR_NULL(rtp_turn_context2);
 			BC_ASSERT_PTR_NULL(rtcp_turn_context2);
@@ -413,11 +483,11 @@ static void ice_turn_call_base(const CallConfig *config) {
 	 * Indeed, we cannot predict which relay candidates will be used, since both sides are proposing them.
 	 * We have to check that turn channel is used by either marie or pauline.
 	 */
-	if (!config->wrong_password && (rtp_turn_context1 != nullptr) && (rtcp_turn_context1 != nullptr) &&
+	if (!config.wrong_password && (rtp_turn_context1 != nullptr) && (rtcp_turn_context1 != nullptr) &&
 	    (rtp_turn_context2 != nullptr) && (rtcp_turn_context2 != nullptr)) {
 		check_turn_context_statistics(reinterpret_cast<const TurnContext *>(rtp_turn_context1),
 		                              reinterpret_cast<const TurnContext *>(rtp_turn_context2), config);
-		if (!config->rtcp_mux_enabled) {
+		if (!config.rtcp_mux_enabled) {
 			check_turn_context_statistics(reinterpret_cast<const TurnContext *>(rtcp_turn_context1),
 			                              reinterpret_cast<const TurnContext *>(rtcp_turn_context2), config);
 		}
@@ -431,265 +501,207 @@ static void ice_turn_call_base(const CallConfig *config) {
 }
 
 static void basic_ice_turn_call() {
-	CallConfig cfg{};
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}.withTurnOnBothSides());
 }
 
 /* In this test, TURN won't finally be used because of wrong password. This checks that in this case
  * all goes well with ICE and things terminate properly.*/
 static void basic_ice_turn_call_wrong_password() {
-	CallConfig cfg{};
-	cfg.caller_turn_enabled = true;
-	cfg.wrong_password = true;
-	cfg.callee_turn_enabled = false;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}.withTurnOnCallerSide().withWrongPassword());
 }
 
 static void basic_ipv6_ice_turn_call() {
-	if (liblinphone_tester_ipv6_available() != FALSE) {
-		CallConfig cfg{};
-		cfg.caller_turn_enabled = true;
-		cfg.callee_turn_enabled = true;
-		cfg.ipv6 = true;
-		ice_turn_call_base(&cfg);
-	} else {
-		ms_warning("Test skipped, no ipv6 available");
-	}
+	ice_turn_call_base(CallConfig{}.withTurnOnBothSides().withIpv6());
 }
 
 static void basic_ice_turn_call_tcp() {
-	CallConfig cfg{};
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	cfg.turn_udp = false;
-	cfg.turn_tcp = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}.withTurnOnBothSides().withTurnTransports({TurnTransport::Tcp}));
 }
 
 static void basic_ice_turn_call_tls() {
-	CallConfig cfg{};
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	cfg.turn_udp = false;
-	cfg.turn_tls = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}.withTurnOnBothSides().withTurnTransports({TurnTransport::Tls}));
 }
 
 static void basic_ice_turn_call_udp_tcp() {
-	CallConfig cfg{};
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	cfg.turn_udp = true;
-	cfg.turn_tcp = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}.withTurnOnBothSides().withTurnTransports({TurnTransport::Udp, TurnTransport::Tcp}));
 }
 
 static void basic_ice_turn_call_udp_tls() {
-	CallConfig cfg{};
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	cfg.turn_udp = true;
-	cfg.turn_tls = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}.withTurnOnBothSides().withTurnTransports({TurnTransport::Udp, TurnTransport::Tls}));
 }
 
 static void basic_ice_turn_call_tcp_tls() {
-	CallConfig cfg{};
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	cfg.turn_udp = false;
-	cfg.turn_tcp = true;
-	cfg.turn_tls = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}.withTurnOnBothSides().withTurnTransports({TurnTransport::Tcp, TurnTransport::Tls}));
 }
 
 static void basic_ice_turn_call_udp_tcp_tls() {
-	CallConfig cfg{};
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	cfg.turn_udp = true;
-	cfg.turn_tcp = true;
-	cfg.turn_tls = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}.withTurnOnBothSides().withTurnTransports(
+	    {TurnTransport::Udp, TurnTransport::Tcp, TurnTransport::Tls}));
 }
 
 #ifdef VIDEO_ENABLED
 static void video_ice_turn_call() {
-	CallConfig cfg{};
-	cfg.video_enabled = true;
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}.withTurnOnBothSides().withVideo());
 }
 #endif
 
 static void relayed_ice_turn_call() {
-	CallConfig cfg{};
-	cfg.forced_relay = true;
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}.withTurnOnBothSides().withForcedRelay());
 }
 
 static void relayed_ice_turn_call_with_tcp() {
-	CallConfig cfg{};
-	cfg.forced_relay = true;
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	cfg.turn_udp = false;
-	cfg.turn_tcp = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}.withTurnOnBothSides().withTurnTransports({TurnTransport::Tcp}).withForcedRelay());
 }
 
 static void relayed_ice_turn_call_with_tls() {
-	CallConfig cfg{};
-	cfg.forced_relay = true;
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	cfg.turn_udp = false;
-	cfg.turn_tls = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}.withTurnOnBothSides().withTurnTransports({TurnTransport::Tls}).withForcedRelay());
 }
 
 static void relayed_ice_turn_call_with_udp_tcp() {
-	CallConfig cfg{};
-	cfg.forced_relay = true;
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	cfg.turn_udp = true;
-	cfg.turn_tcp = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnBothSides()
+	                       .withTurnTransports({TurnTransport::Udp, TurnTransport::Tcp})
+	                       .withForcedRelay());
 }
 
 static void relayed_ice_turn_call_with_udp_tls() {
-	CallConfig cfg{};
-	cfg.forced_relay = true;
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	cfg.turn_udp = true;
-	cfg.turn_tls = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnBothSides()
+	                       .withTurnTransports({TurnTransport::Udp, TurnTransport::Tls})
+	                       .withForcedRelay());
 }
 
 static void relayed_ice_turn_call_with_tcp_tls() {
-	CallConfig cfg{};
-	cfg.forced_relay = true;
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	cfg.turn_udp = false;
-	cfg.turn_tcp = true;
-	cfg.turn_tls = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnBothSides()
+	                       .withTurnTransports({TurnTransport::Tcp, TurnTransport::Tls})
+	                       .withForcedRelay());
 }
 
 static void relayed_ice_turn_call_with_udp_tcp_tls() {
-	CallConfig cfg{};
-	cfg.forced_relay = true;
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	cfg.turn_udp = true;
-	cfg.turn_tcp = true;
-	cfg.turn_tls = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnBothSides()
+	                       .withTurnTransports({TurnTransport::Udp, TurnTransport::Tcp, TurnTransport::Tls})
+	                       .withForcedRelay());
+}
+
+static void relayed_ice_turn_call_with_ipv6_allocation() {
+	ice_turn_call_base(CallConfig{}.withTurnOnBothSides().withForcedRelay().withIpv6Allocation());
+}
+
+static void relayed_ice_turn_call_with_tcp_ipv6_allocation() {
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnBothSides()
+	                       .withTurnTransports({TurnTransport::Tcp})
+	                       .withForcedRelay()
+	                       .withIpv6Allocation());
+}
+
+static void relayed_ice_turn_call_with_tls_ipv6_allocation() {
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnBothSides()
+	                       .withTurnTransports({TurnTransport::Tls})
+	                       .withForcedRelay()
+	                       .withIpv6Allocation());
+}
+
+static void relayed_ice_turn_call_with_udp_tcp_ipv6_allocation() {
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnBothSides()
+	                       .withTurnTransports({TurnTransport::Udp, TurnTransport::Tcp})
+	                       .withForcedRelay()
+	                       .withIpv6Allocation());
+}
+
+static void relayed_ice_turn_call_with_udp_tls_ipv6_allocation() {
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnBothSides()
+	                       .withTurnTransports({TurnTransport::Udp, TurnTransport::Tls})
+	                       .withForcedRelay()
+	                       .withIpv6Allocation());
+}
+
+static void relayed_ice_turn_call_with_tcp_tls_ipv6_allocation() {
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnBothSides()
+	                       .withTurnTransports({TurnTransport::Tcp, TurnTransport::Tls})
+	                       .withForcedRelay()
+	                       .withIpv6Allocation());
+}
+
+static void relayed_ice_turn_call_with_udp_tcp_tls_ipv6_allocation() {
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnBothSides()
+	                       .withTurnTransports({TurnTransport::Udp, TurnTransport::Tcp, TurnTransport::Tls})
+	                       .withForcedRelay()
+	                       .withIpv6Allocation());
 }
 
 // This test requires that the DNS query for the TURN server returns at least two addresses, as we will simulate an
 // error for the first address, and validate that the fallback to the second one is working.
 static void relayed_ice_turn_call_with_tcp_connection_failure() {
-	CallConfig cfg{};
-	cfg.forced_relay = true;
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	cfg.turn_udp = false;
-	cfg.turn_tcp = true;
-	cfg.simulated_turn_server_connection_failures = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnBothSides()
+	                       .withTurnTransports({TurnTransport::Tcp})
+	                       .withForcedRelay()
+	                       .withSimulatedConnectionFailures());
 }
 
 // This test requires that the DNS query for the TURN server returns at least two addresses, as we will simulate an
 // error for the first address, and validate that the fallback to the second one is working.
 static void relayed_ice_turn_call_with_tcp_late_allocate_response() {
-	CallConfig cfg{};
-	cfg.forced_relay = true;
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	cfg.turn_udp = false;
-	cfg.turn_tcp = true;
-	cfg.simulated_late_turn_allocate_response = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnBothSides()
+	                       .withTurnTransports({TurnTransport::Tcp})
+	                       .withForcedRelay()
+	                       .withSimulatedLateAllocateResponse());
 }
 
 #ifdef VIDEO_ENABLED
 static void relayed_video_ice_turn_call() {
-	CallConfig cfg{};
-	cfg.video_enabled = true;
-	cfg.forced_relay = true;
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}.withTurnOnBothSides().withForcedRelay().withVideo());
 }
 #endif
 
 static void relayed_ice_turn_call_with_rtcp_mux() {
-	CallConfig cfg{};
-	cfg.forced_relay = true;
-	cfg.caller_turn_enabled = true;
-	cfg.rtcp_mux_enabled = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}.withTurnOnCallerSide().withForcedRelay().withRtcpMux());
 }
 
 static void relayed_ice_turn_to_ice_stun_call() {
-	CallConfig cfg{};
-	cfg.forced_relay = true;
-	cfg.caller_turn_enabled = true;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}.withTurnOnCallerSide().withForcedRelay());
 }
 
 static void relayed_ice_turn_call_with_srtp() {
-	CallConfig cfg{};
-	cfg.forced_relay = true;
-	cfg.caller_turn_enabled = true;
-	cfg.mode = LinphoneMediaEncryptionSRTP;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(
+	    CallConfig{}.withTurnOnCallerSide().withForcedRelay().withMediaEncryption(LinphoneMediaEncryptionSRTP));
 }
 
 static void relayed_ice_turn_tls_with_srtp() {
-	CallConfig cfg{};
-	cfg.forced_relay = true;
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	cfg.turn_udp = false;
-	cfg.turn_tls = true;
-	cfg.mode = LinphoneMediaEncryptionSRTP;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnBothSides()
+	                       .withTurnTransports({TurnTransport::Tls})
+	                       .withForcedRelay()
+	                       .withMediaEncryption(LinphoneMediaEncryptionSRTP));
 }
 
 static void relayed_ice_turn_tls_to_ice_with_srtp() {
-	CallConfig cfg{};
-	cfg.forced_relay = true;
-	cfg.caller_turn_enabled = true;
-	cfg.rtcp_mux_enabled = true;
-	cfg.turn_udp = false;
-	cfg.turn_tls = true;
-	cfg.mode = LinphoneMediaEncryptionSRTP;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}
+	                       .withTurnOnCallerSide()
+	                       .withTurnTransports({TurnTransport::Tls})
+	                       .withForcedRelay()
+	                       .withRtcpMux()
+	                       .withMediaEncryption(LinphoneMediaEncryptionSRTP));
 }
 
 static void relayed_ice_turn_to_ice_with_dtls_srtp() {
-	CallConfig cfg{};
-	cfg.forced_relay = true;
-	cfg.caller_turn_enabled = true;
-	cfg.rtcp_mux_enabled = true;
-	cfg.mode = LinphoneMediaEncryptionDTLS;
-	ice_turn_call_base(&cfg);
+	ice_turn_call_base(CallConfig{}.withTurnOnCallerSide().withForcedRelay().withRtcpMux().withMediaEncryption(
+	    LinphoneMediaEncryptionDTLS));
 }
 
 /* specific test that checks that in the case of a call with DTLS-SRTP, ICE, and TURN
  * the handshake is started immediately after ICE has successfully verified the relay pair.
  */
-static void ice_turn_dtls_call(const CallConfig *config) {
+static void ice_turn_dtls_call(const CallConfig &config) {
 	LinphoneIceState expected_ice_state = LinphoneIceStateHostConnection;
 	bctbx_list_t *lcs = nullptr;
 	bool_t dtls_started_as_expected = FALSE;
@@ -701,7 +713,7 @@ static void ice_turn_dtls_call(const CallConfig *config) {
 	    (transport_supported(LinphoneTransportTls) != FALSE) ? "pauline_rc" : "pauline_tcp_rc");
 	lcs = bctbx_list_append(lcs, pauline->lc);
 
-	if (config->ipv6) {
+	if (config.ipv6) {
 		linphone_core_enable_ipv6(marie->lc, TRUE);
 		linphone_core_enable_ipv6(pauline->lc, TRUE);
 	} else {
@@ -713,24 +725,24 @@ static void ice_turn_dtls_call(const CallConfig *config) {
 	linphone_config_set_int(linphone_core_get_config(pauline->lc), "sip", "update_call_when_ice_completed_with_dtls",
 	                        1);
 
-	if (config->forced_relay) {
+	if (config.forced_relay) {
 		linphone_core_enable_forced_ice_relay(marie->lc, TRUE);
 		linphone_core_enable_forced_ice_relay(pauline->lc, TRUE);
 		linphone_core_enable_short_turn_refresh(marie->lc, TRUE);
 		linphone_core_enable_short_turn_refresh(pauline->lc, TRUE);
 		expected_ice_state = LinphoneIceStateRelayConnection;
 	}
-	if (config->rtcp_mux_enabled) {
+	if (config.rtcp_mux_enabled) {
 		linphone_config_set_int(linphone_core_get_config(marie->lc), "rtp", "rtcp_mux", 1);
 		linphone_config_set_int(linphone_core_get_config(pauline->lc), "rtp", "rtcp_mux", 1);
 	}
 
-	if (linphone_core_media_encryption_supported(marie->lc, config->mode) != FALSE) {
-		linphone_core_set_media_encryption(marie->lc, config->mode);
-		linphone_core_set_media_encryption(pauline->lc, config->mode);
+	if (linphone_core_media_encryption_supported(marie->lc, config.mode) != FALSE) {
+		linphone_core_set_media_encryption(marie->lc, config.mode);
+		linphone_core_set_media_encryption(pauline->lc, config.mode);
 
-		if (config->mode == LinphoneMediaEncryptionDTLS) { /* for DTLS we must access certificates or at least have a
-			                                                  directory to store them */
+		if (config.mode == LinphoneMediaEncryptionDTLS) { /* for DTLS we must access certificates or at least have a
+		                                                      directory to store them */
 			char *path = bc_tester_file("certificates-marie");
 			linphone_core_set_user_certificates_path(marie->lc, path);
 			bc_free(path);
@@ -745,10 +757,8 @@ static void ice_turn_dtls_call(const CallConfig *config) {
 	linphone_core_manager_start(marie, TRUE);
 	linphone_core_manager_start(pauline, TRUE);
 
-	configure_nat_policy(marie->lc, config->caller_turn_enabled, config->turn_udp, config->turn_tcp, config->turn_tls,
-	                     config->wrong_password);
-	configure_nat_policy(pauline->lc, config->callee_turn_enabled, config->turn_udp, config->turn_tcp, config->turn_tls,
-	                     config->wrong_password);
+	configure_nat_policy(marie->lc, config.caller_turn_enabled, config.turn_transports, config.wrong_password);
+	configure_nat_policy(pauline->lc, config.callee_turn_enabled, config.turn_transports, config.wrong_password);
 
 	linphone_core_set_video_device(pauline->lc, liblinphone_tester_mire_id);
 	linphone_core_set_video_device(marie->lc, liblinphone_tester_mire_id);
@@ -804,13 +814,8 @@ end:
 }
 
 static void relayed_ice_turn_to_turn_with_dtls_srtp() {
-	CallConfig cfg{};
-	cfg.forced_relay = true;
-	cfg.caller_turn_enabled = true;
-	cfg.callee_turn_enabled = true;
-	cfg.rtcp_mux_enabled = true;
-	cfg.mode = LinphoneMediaEncryptionDTLS;
-	ice_turn_dtls_call(&cfg);
+	ice_turn_dtls_call(CallConfig{}.withTurnOnBothSides().withForcedRelay().withRtcpMux().withMediaEncryption(
+	    LinphoneMediaEncryptionDTLS));
 }
 
 static test_t stun_tests[] = {
@@ -836,6 +841,32 @@ static test_t stun_tests[] = {
     TEST_TWO_TAGS("Relayed ICE+TURN call with UDP & TLS", relayed_ice_turn_call_with_udp_tls, "ICE", "TURN"),
     TEST_TWO_TAGS("Relayed ICE+TURN call with TCP & TLS", relayed_ice_turn_call_with_tcp_tls, "ICE", "TURN"),
     TEST_TWO_TAGS("Relayed ICE+TURN call with UDP, TCP & TLS", relayed_ice_turn_call_with_udp_tcp_tls, "ICE", "TURN"),
+    TEST_TWO_TAGS(
+        "Relayed ICE+TURN call with IPv6 allocation", relayed_ice_turn_call_with_ipv6_allocation, "ICE", "TURN"),
+    TEST_TWO_TAGS("Relayed ICE+TURN call with TCP & IPv6 allocation",
+	              relayed_ice_turn_call_with_tcp_ipv6_allocation,
+	              "ICE",
+	              "TURN"),
+    TEST_TWO_TAGS("Relayed ICE+TURN call with TLS & IPv6 allocation",
+	              relayed_ice_turn_call_with_tls_ipv6_allocation,
+	              "ICE",
+	              "TURN"),
+    TEST_TWO_TAGS("Relayed ICE+TURN call with UDP, TCP & IPv6 allocation",
+	              relayed_ice_turn_call_with_udp_tcp_ipv6_allocation,
+	              "ICE",
+	              "TURN"),
+    TEST_TWO_TAGS("Relayed ICE+TURN call with UDP, TLS & IPv6 allocation",
+	              relayed_ice_turn_call_with_udp_tls_ipv6_allocation,
+	              "ICE",
+	              "TURN"),
+    TEST_TWO_TAGS("Relayed ICE+TURN call with TCP, TLS & IPv6 allocation",
+	              relayed_ice_turn_call_with_tcp_tls_ipv6_allocation,
+	              "ICE",
+	              "TURN"),
+    TEST_TWO_TAGS("Relayed ICE+TURN call with UDP, TCP, TLS & IPv6 allocation",
+	              relayed_ice_turn_call_with_udp_tcp_tls_ipv6_allocation,
+	              "ICE",
+	              "TURN"),
     TEST_TWO_TAGS("Relayed ICE+TURN call with rtcp-mux", relayed_ice_turn_call_with_rtcp_mux, "ICE", "TURN"),
     TEST_TWO_TAGS("Relayed ICE+TURN to ICE+STUN call", relayed_ice_turn_to_ice_stun_call, "ICE", "TURN"),
     TEST_TWO_TAGS("Relayed ICE+TURN call with SRTP", relayed_ice_turn_call_with_srtp, "ICE", "TURN"),
@@ -845,13 +876,13 @@ static test_t stun_tests[] = {
     TEST_TWO_TAGS(
         "Relayed ICE+TURN relayed call with DTLS-SRTP", relayed_ice_turn_to_turn_with_dtls_srtp, "ICE", "TURN"),
     TEST_TWO_TAGS("Relayed ICE+TURN call with TCP, connection failure",
-                  relayed_ice_turn_call_with_tcp_connection_failure,
-                  "ICE",
-                  "TURN"),
+	              relayed_ice_turn_call_with_tcp_connection_failure,
+	              "ICE",
+	              "TURN"),
     TEST_TWO_TAGS("Relayed ICE+TURN call with TCP, late allocate response",
-                  relayed_ice_turn_call_with_tcp_late_allocate_response,
-                  "ICE",
-                  "TURN")};
+	              relayed_ice_turn_call_with_tcp_late_allocate_response,
+	              "ICE",
+	              "TURN")};
 
 test_suite_t stun_test_suite = {
     "Stun",     nullptr, nullptr, liblinphone_tester_before_each, liblinphone_tester_after_each, std::size(stun_tests),

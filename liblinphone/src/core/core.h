@@ -644,6 +644,13 @@ public:
 	                    int ttl = 0);
 	void clearCustomDnsEntries();
 
+	// ---------------------------------------------------------------------------
+	// TURN
+	// ---------------------------------------------------------------------------
+
+	void enableTurnIpv6Allocation(bool enable);
+	bool turnIpv6AllocationEnabled() const;
+
 private:
 	Core();
 	void updateChatRoomList() const;
