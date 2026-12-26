@@ -198,6 +198,13 @@ IosSharedCoreHelpers::IosSharedCoreHelpers (shared_ptr<LinphonePrivate::Core> co
 }
 
 static void on_push_notification_message_received(LinphoneCore *lc, LinphoneChatRoom *room, LinphoneChatMessage *message) {
+	const char *callId = linphone_chat_message_get_call_id(message);
+	if (!callId) {
+		// Messages forged from real-time text never travelled over SIP: no push notification can ever ask for them.
+		lInfo() << "[push] don't put msg [" << message << "] in UserDefaults because it has no Call-ID";
+		return;
+	}
+
 	if (linphone_chat_message_has_text_content(message) || linphone_chat_message_get_file_transfer_information(message) != NULL ||
 		linphone_chat_message_has_conference_invitation_content(message)) {
 		lInfo() << "[push] msg [" << message << "] received from chat room [" << room << "]";
@@ -206,7 +213,6 @@ static void on_push_notification_message_received(LinphoneCore *lc, LinphoneChat
 		IosSharedCoreHelpers *shared_core_helper = static_cast<LinphonePrivate::IosSharedCoreHelpers*>(platform_helper->getSharedCoreHelpers().get());
 
 		shared_core_helper->putMsgInUserDefaults(message);
-		const char *callId = linphone_chat_message_get_call_id(message);
 		static_cast<LinphonePrivate::IosSharedCoreHelpers*>(lc->platform_helper)->removeCallIdFromList(callId);
 	} else {
 		lInfo() << "[push] don't put msg [" << message << "] in UserDefaults because its content type is " << linphone_chat_message_get_content_type(message) ;
