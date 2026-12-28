@@ -9892,7 +9892,10 @@ void linphone_core_initialize_supported_content_types(LinphoneCore *lc) {
 	lc->sal->addContentTypeSupport(ContentType::Imdn.getValue());
 	lc->sal->addContentTypeSupport(
 	    "text/calendar"); // Note: ContentType::Icalendar == "text/calendar;conference-event=yes"
-	lc->sal->addContentTypeSupport(ContentType::CallLogJson.getValue());
+	if (linphone_config_get_bool(linphone_core_get_config(lc), "misc", "support_call_log_content_in_chat_messages",
+	                             TRUE)) {
+		lc->sal->addContentTypeSupport(ContentType::CallLogJson.getValue());
+	}
 }
 
 bool_t linphone_core_is_content_type_supported(const LinphoneCore *lc, const char *content_type) {

@@ -156,9 +156,10 @@ static void sync_message_api(void) {
 }
 
 static void sync_message_call_logs(bool_t with_call_log_server) {
-	LinphoneCoreManager *dummyMarie = linphone_core_manager_new("marie_rc"); // Use dummy to be able to send message
-	LinphoneCoreManager *onlineMarie = linphone_core_manager_new("marie_rc");
-	LinphoneCoreManager *offlineMarie = linphone_core_manager_new("marie_rc");
+	LinphoneCoreManager *dummyMarie =
+	    linphone_core_manager_new("marie_call_log_sync_rc"); // Use dummy to be able to send message
+	LinphoneCoreManager *onlineMarie = linphone_core_manager_new("marie_call_log_sync_rc");
+	LinphoneCoreManager *offlineMarie = linphone_core_manager_new("marie_call_log_sync_rc");
 	LinphoneCoreManager *pauline = linphone_core_manager_new("pauline_rc");
 	bctbx_list_t *lcs = bctbx_list_append(NULL, pauline->lc);
 	lcs = bctbx_list_append(lcs, dummyMarie->lc);

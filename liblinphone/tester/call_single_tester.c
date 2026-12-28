@@ -7109,11 +7109,7 @@ static void call_logs_sqlite_storage(void) {
 	LinphoneCallLog *call_log = NULL;
 	LinphoneAddress *laure = NULL;
 	time_t start_time = 0;
-	// Workaround: wait for call log server to send us call-logs for missed calls that happened in past tests from this
-	// suite.
-	wait_for_until(marie->lc, pauline->lc, NULL, 5, 1000);
-	linphone_account_clear_call_logs(linphone_core_get_default_account(marie->lc));   // Clean logs
-	linphone_account_clear_call_logs(linphone_core_get_default_account(pauline->lc)); // Clean logs
+
 	bctbx_list_t *call_logs = linphone_account_get_call_logs(linphone_core_get_default_account(marie->lc));
 	BC_ASSERT_TRUE(bctbx_list_size(call_logs) == 0);
 	bctbx_list_free_with_data(call_logs, (bctbx_list_free_func)linphone_call_log_unref);

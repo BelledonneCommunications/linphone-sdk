@@ -261,6 +261,16 @@ The <i>misc</i> section represents unspecific options.
 	<tr><td>backup_server_url</td><td>string</td><td>HTTP or HTTPS URL</td><td>""</td><td>linphone_core_set_backup_server_url()</td><td>\copybrief linphone_core_set_backup_server_url</td></tr>
 	<tr><td>automatic_backup_refresh_period</td><td>integer</td><td>any positive integer or 0</td><td>-1</td><td>linphone_core_set_automatic_backup_refresh_period()</td><td>\copybrief linphone_core_set_automatic_backup_refresh_period</td></tr>
 </table>
+\if DOXYFILE_USE_DETAILS
+<details>
+	<summary>Show private variables</summary>
+	<table>
+		<caption id="private_misc_parameters">Private Miscellaneous parameters</caption>
+		<tr><th>Key<th>Value type<th>Possible values<th>Default value<th>Description</th></tr>
+		<tr><td>support_call_log_content_in_chat_messages</td><td>integer</td><td>0 or 1</td><td>1</td><td>Accept call logs received in chat messages (content type application/vnd.linphone.call-log+json), used to synchronize call logs between devices. If disabled, messages containing only this type of content are rejected.</td></tr>
+	</table>
+</details>
+\endif
 
 <h2>SIP accounts - section [<i>proxy_N</i>]</h2>
 The <i>proxy_N</i> sections represents SIP accounts.<br/>
