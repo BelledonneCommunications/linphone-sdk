@@ -34,7 +34,9 @@
 #include "conference/conference-id.h"
 #include "liblinphone_tester.h"
 #include "linphone/utils/utils.h"
+#include "nat/ice-service.h"
 #include "tester_utils.h"
+#include "utils/if-addrs.h"
 #include "utils/payload-type-handler.h"
 #ifndef _WIN32
 #ifdef HAVE_XERCESC
@@ -452,6 +454,221 @@ static void auth_domain_wildcard_matching() {
 	BC_ASSERT_TRUE(Utils::isDomainMatchingWildcard("", ""));
 }
 
+/*
+ * VPN detection and ICE host candidate restriction. The decision functions are pure: these tests use simulated
+ * interfaces and addresses from documentation ranges, they do not depend on the host network.
+ */
+
+static IfAddrs::InterfaceAddress
+vpn_test_interface(const char *name, const char *ip, bool pointToPoint, bool cellular) {
+	IfAddrs::InterfaceAddress ifAddr;
+	ifAddr.name = name;
+	ifAddr.pointToPoint = pointToPoint;
+	ifAddr.cellular = cellular;
+	BC_ASSERT_TRUE(IfAddrs::parseAddress(ip, ifAddr.address));
+	return ifAddr;
+}
+
+static IfAddrs::InterfaceAddress vpn_test_tunnel(const char *ip) {
+	return vpn_test_interface("utun4", ip, true, false);
+}
+
+static IfAddrs::InterfaceAddress vpn_test_lan(const char *name, const char *ip) {
+	return vpn_test_interface(name, ip, false, false);
+}
+
+static IfAddrs::DefaultRouteAddresses vpn_test_routes(const char *ipv4, const char *ipv6) {
+	IfAddrs::DefaultRouteAddresses routes;
+	routes.ipv4 = ipv4;
+	routes.ipv6 = ipv6;
+	return routes;
+}
+
+static bool vpn_test_list_equals(const list<string> &got, const list<string> &expected) {
+	if (got == expected) return true;
+	string a, b;
+	for (const auto &s : got)
+		a += s + " ";
+	for (const auto &s : expected)
+		b += s + " ";
+	ms_error("Got [ %s], expected [ %s]", a.c_str(), b.c_str());
+	return false;
+}
+
+static void vpn_address_comparison(void) {
+	BC_ASSERT_TRUE(IfAddrs::isSameAddress("192.0.2.1", "192.0.2.1"));
+	BC_ASSERT_FALSE(IfAddrs::isSameAddress("192.0.2.1", "192.0.2.10"));
+	BC_ASSERT_TRUE(IfAddrs::isSameAddress("::ffff:192.0.2.1", "192.0.2.1"));
+	BC_ASSERT_TRUE(IfAddrs::isSameAddress("2001:db8::1", "2001:DB8:0:0:0:0:0:1"));
+	BC_ASSERT_FALSE(IfAddrs::isSameAddress("2001:db8::1", "2001:db8::2"));
+	BC_ASSERT_FALSE(IfAddrs::isSameAddress("192.0.2.1", "2001:db8::1"));
+	BC_ASSERT_FALSE(IfAddrs::isSameAddress("not-an-address", "192.0.2.1"));
+	BC_ASSERT_FALSE(IfAddrs::isSameAddress("", ""));
+	BC_ASSERT_EQUAL(IfAddrs::getAddressFamily("192.0.2.1"), AF_INET, int, "%d");
+	BC_ASSERT_EQUAL(IfAddrs::getAddressFamily("::ffff:192.0.2.1"), AF_INET6, int, "%d");
+	BC_ASSERT_EQUAL(IfAddrs::getAddressFamily("2001:db8::1"), AF_INET6, int, "%d");
+	BC_ASSERT_EQUAL(IfAddrs::getAddressFamily("example.org"), AF_UNSPEC, int, "%d");
+}
+
+static void vpn_route_detection(void) {
+	const list<IfAddrs::InterfaceAddress> interfaces = {
+	    vpn_test_tunnel("203.0.113.40"),
+	    vpn_test_tunnel("2001:db8:ffff::2"),
+	    vpn_test_lan("en0", "192.0.2.50"),
+	    vpn_test_lan("en0", "2001:db8:1::50"),
+	};
+
+	/* Full tunnel IPv4, native IPv6: both IPv4 probes on the VPN interface. */
+	auto routes = IfAddrs::findVpnRoutes(interfaces, vpn_test_routes("203.0.113.40", "2001:db8:1::50"),
+	                                     vpn_test_routes("203.0.113.40", "2001:db8:1::50"));
+	BC_ASSERT_EQUAL((int)routes.size(), 1, int, "%d");
+	if (routes.size() == 1) {
+		BC_ASSERT_EQUAL(routes.front().family, AF_INET, int, "%d");
+		BC_ASSERT_STRING_EQUAL(routes.front().address.c_str(), "203.0.113.40");
+		BC_ASSERT_STRING_EQUAL(routes.front().interfaceName.c_str(), "utun4");
+	}
+
+	/* Full tunnel for both families. */
+	routes = IfAddrs::findVpnRoutes(interfaces, vpn_test_routes("203.0.113.40", "2001:db8:ffff::2"),
+	                                vpn_test_routes("203.0.113.40", "2001:DB8:FFFF:0::2"));
+	BC_ASSERT_EQUAL((int)routes.size(), 2, int, "%d");
+
+	/* Split tunnel containing the first probe only: not a full tunnel. */
+	routes = IfAddrs::findVpnRoutes(interfaces, vpn_test_routes("203.0.113.40", ""), vpn_test_routes("192.0.2.50", ""));
+	BC_ASSERT_TRUE(routes.empty());
+
+	/* No VPN, no default route, or default route address held by no interface. */
+	BC_ASSERT_TRUE(IfAddrs::findVpnRoutes(interfaces, vpn_test_routes("192.0.2.50", "2001:db8:1::50"),
+	                                      vpn_test_routes("192.0.2.50", "2001:db8:1::50"))
+	                   .empty());
+	BC_ASSERT_TRUE(
+	    IfAddrs::findVpnRoutes(interfaces, IfAddrs::DefaultRouteAddresses(), IfAddrs::DefaultRouteAddresses()).empty());
+	BC_ASSERT_TRUE(
+	    IfAddrs::findVpnRoutes(interfaces, vpn_test_routes("198.51.100.7", ""), vpn_test_routes("198.51.100.7", ""))
+	        .empty());
+
+	/* The two probes on two different VPN interfaces. */
+	const list<IfAddrs::InterfaceAddress> twoTunnels = {vpn_test_tunnel("203.0.113.40"),
+	                                                    vpn_test_interface("utun5", "203.0.113.70", true, false)};
+	BC_ASSERT_TRUE(
+	    IfAddrs::findVpnRoutes(twoTunnels, vpn_test_routes("203.0.113.40", ""), vpn_test_routes("203.0.113.70", ""))
+	        .empty());
+
+	/* Cellular data interfaces are point-to-point on iOS (pdp_ip0) but are not VPNs. */
+	const list<IfAddrs::InterfaceAddress> cellular = {vpn_test_interface("pdp_ip0", "203.0.113.12", true, true),
+	                                                  vpn_test_lan("bridge100", "192.0.2.1")};
+	BC_ASSERT_TRUE(
+	    IfAddrs::findVpnRoutes(cellular, vpn_test_routes("203.0.113.12", ""), vpn_test_routes("203.0.113.12", ""))
+	        .empty());
+
+	/* PPP based VPNs (L2TP, PPTP) are point-to-point and not cellular. */
+	const list<IfAddrs::InterfaceAddress> ppp = {vpn_test_interface("ppp0", "203.0.113.40", true, false)};
+	BC_ASSERT_EQUAL(
+	    (int)IfAddrs::findVpnRoutes(ppp, vpn_test_routes("203.0.113.40", ""), vpn_test_routes("203.0.113.40", ""))
+	        .size(),
+	    1, int, "%d");
+}
+
+static void vpn_host_candidates_restriction(void) {
+	IfAddrs::VpnRoute ipv4Route;
+	ipv4Route.family = AF_INET;
+	ipv4Route.address = "203.0.113.40";
+	ipv4Route.interfaceName = "utun4";
+
+	/* Full tunnel IPv4 on a host with virtual bridges, native IPv6 untouched, order preserved. */
+	list<string> addresses = {"203.0.113.40", "2001:db8:1::50", "192.0.2.50", "198.51.100.1", "198.51.100.17"};
+	auto removed = IfAddrs::keepOnlyVpnAddresses(addresses, {ipv4Route});
+	BC_ASSERT_TRUE(vpn_test_list_equals(addresses, {"203.0.113.40", "2001:db8:1::50"}));
+	BC_ASSERT_TRUE(vpn_test_list_equals(removed, {"192.0.2.50", "198.51.100.1", "198.51.100.17"}));
+
+	/* No VPN route: unchanged. */
+	const list<string> original = {"192.0.2.50", "2001:db8:1::50", "198.51.100.1"};
+	addresses = original;
+	BC_ASSERT_TRUE(IfAddrs::keepOnlyVpnAddresses(addresses, {}).empty());
+	BC_ASSERT_TRUE(vpn_test_list_equals(addresses, original));
+
+	/* The VPN address is not in the list (network changed meanwhile): the family is left untouched. */
+	addresses = original;
+	BC_ASSERT_TRUE(IfAddrs::keepOnlyVpnAddresses(addresses, {ipv4Route}).empty());
+	BC_ASSERT_TRUE(vpn_test_list_equals(addresses, original));
+
+	/* Full tunnel IPv6. */
+	IfAddrs::VpnRoute ipv6Route;
+	ipv6Route.family = AF_INET6;
+	ipv6Route.address = "2001:db8:ffff::2";
+	ipv6Route.interfaceName = "utun4";
+	addresses = {"192.0.2.50", "2001:DB8:FFFF::2", "2001:db8:1::50"};
+	removed = IfAddrs::keepOnlyVpnAddresses(addresses, {ipv6Route});
+	BC_ASSERT_TRUE(vpn_test_list_equals(addresses, {"192.0.2.50", "2001:DB8:FFFF::2"}));
+	BC_ASSERT_TRUE(vpn_test_list_equals(removed, {"2001:db8:1::50"}));
+}
+
+static void vpn_local_network_permission_plan(void) {
+	IfAddrs::NetworkSnapshot snapshot;
+	snapshot.interfaces = {vpn_test_tunnel("203.0.113.40"), vpn_test_lan("en0", "192.0.2.50"),
+	                       vpn_test_lan("en0", "2001:db8:1::50")};
+	IfAddrs::VpnRoute ipv4Route;
+	ipv4Route.family = AF_INET;
+	ipv4Route.address = "203.0.113.40";
+	ipv4Route.interfaceName = "utun4";
+
+	/* No VPN: unchanged, first IPv4 then first IPv6 address (an empty one if there is none). */
+	auto plan = IceService::planLocalNetworkPermissionCheck({"192.0.2.50", "2001:db8:1::50", "198.51.100.1"}, snapshot);
+	BC_ASSERT_FALSE(plan.assumeGranted);
+	BC_ASSERT_TRUE(vpn_test_list_equals(plan.addresses, {"192.0.2.50", "2001:db8:1::50"}));
+	plan = IceService::planLocalNetworkPermissionCheck({"192.0.2.50"}, snapshot);
+	BC_ASSERT_TRUE(vpn_test_list_equals(plan.addresses, {"192.0.2.50", ""}));
+
+	snapshot.vpnRoutes = {ipv4Route};
+	/* Full tunnel IPv4: the Wi-Fi address of the same family is checked instead of the VPN address. */
+	plan = IceService::planLocalNetworkPermissionCheck({"203.0.113.40", "192.0.2.50"}, snapshot);
+	BC_ASSERT_FALSE(plan.assumeGranted);
+	BC_ASSERT_TRUE(vpn_test_list_equals(plan.addresses, {"192.0.2.50", ""}));
+	/* Full tunnel IPv4, native IPv6. */
+	plan = IceService::planLocalNetworkPermissionCheck({"203.0.113.40", "2001:db8:1::50", "192.0.2.50"}, snapshot);
+	BC_ASSERT_TRUE(vpn_test_list_equals(plan.addresses, {"192.0.2.50", "2001:db8:1::50"}));
+	/* Only the VPN address: nothing can be checked, the permission is assumed granted. */
+	plan = IceService::planLocalNetworkPermissionCheck({"203.0.113.40"}, snapshot);
+	BC_ASSERT_TRUE(plan.assumeGranted);
+	BC_ASSERT_TRUE(plan.addresses.empty());
+
+	/* Cellular addresses (here the 464XLAT one) never get the packet back either: listed first, they are skipped. */
+	snapshot.interfaces.push_back(vpn_test_interface("pdp_ip0", "192.0.0.2", true, true));
+	snapshot.interfaces.push_back(vpn_test_interface("pdp_ip0", "2001:db8:2::60", true, true));
+	plan = IceService::planLocalNetworkPermissionCheck(
+	    {"203.0.113.40", "192.0.0.2", "2001:db8:2::60", "192.0.2.50", "2001:db8:1::50"}, snapshot);
+	BC_ASSERT_FALSE(plan.assumeGranted);
+	BC_ASSERT_TRUE(vpn_test_list_equals(plan.addresses, {"192.0.2.50", "2001:db8:1::50"}));
+	/* VPN and cellular only: nothing can be checked, the permission is assumed granted. */
+	plan = IceService::planLocalNetworkPermissionCheck({"203.0.113.40", "192.0.0.2", "2001:db8:2::60"}, snapshot);
+	BC_ASSERT_TRUE(plan.assumeGranted);
+	BC_ASSERT_TRUE(plan.addresses.empty());
+	/* No VPN: a cellular address listed first is skipped as well. */
+	snapshot.vpnRoutes.clear();
+	plan = IceService::planLocalNetworkPermissionCheck({"192.0.0.2", "2001:db8:2::60", "192.0.2.50"}, snapshot);
+	BC_ASSERT_FALSE(plan.assumeGranted);
+	BC_ASSERT_TRUE(vpn_test_list_equals(plan.addresses, {"192.0.2.50", ""}));
+}
+
+static void vpn_snapshot_matches_host(void) {
+#ifndef _WIN32
+	/* Every address of fetchLocalAddresses() must be found among the interface addresses. */
+	const auto interfaces = IfAddrs::fetchInterfaceAddresses();
+	const auto addresses = IfAddrs::fetchLocalAddresses();
+	for (const auto &addr : addresses) {
+		if (!IfAddrs::findInterface(interfaces, addr)) {
+			ms_error("Local address %s not found among the interface addresses", addr.c_str());
+			BC_FAIL("Local address not found among the interface addresses");
+		}
+	}
+	/* The snapshot gives the same local addresses as fetchLocalAddresses(). */
+	BC_ASSERT_TRUE(vpn_test_list_equals(IfAddrs::takeSnapshot().localAddresses, addresses));
+#ifndef __APPLE__
+	BC_ASSERT_TRUE(IfAddrs::takeSnapshot().vpnRoutes.empty());
+#endif
+#endif
+}
+
 // clang-format off
 static test_t utils_tests[] = {
     TEST_NO_TAG("split", split),
@@ -470,7 +687,12 @@ static test_t utils_tests[] = {
 #endif // HAVE_XERCESC
 #endif // _WIN32
     TEST_NO_TAG("Parse capabilities", parse_capabilities),
-	TEST_NO_TAG("Domain wildcard matching", auth_domain_wildcard_matching)
+	TEST_NO_TAG("Domain wildcard matching", auth_domain_wildcard_matching),
+    TEST_NO_TAG("VPN address comparison", vpn_address_comparison),
+    TEST_NO_TAG("VPN route detection", vpn_route_detection),
+    TEST_NO_TAG("VPN host candidates restriction", vpn_host_candidates_restriction),
+    TEST_NO_TAG("VPN local network permission plan", vpn_local_network_permission_plan),
+    TEST_NO_TAG("VPN snapshot matches host", vpn_snapshot_matches_host)
 };
 // clang-format on
 
