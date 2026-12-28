@@ -48,13 +48,13 @@ LINPHONE_PUBLIC void linphone_call_params_add_custom_header(LinphoneCallParams *
                                                             const char *header_value);
 
 /**
- * Get a custom SIP header.
+ * Get a list of raw values of all headers with a given name.
  * @param call_params The #LinphoneCallParams to get the custom SIP header from. @notnil
  * @param header_name The name of the header to get. @notnil
- * @return The content of the header or NULL if not found. @maybenil
+ * @return The list of contents \bctbx_list{const char *} of the header or NULL if not found. @maybenil
  **/
-LINPHONE_PUBLIC const char *linphone_call_params_get_custom_header(const LinphoneCallParams *call_params,
-                                                                   const char *header_name);
+LINPHONE_PUBLIC bctbx_list_t *linphone_call_params_get_custom_header_field_values(const LinphoneCallParams *call_params,
+                                                                                  const char *header_name);
 
 /**
  * Copy an existing #LinphoneCallParams object to a new #LinphoneCallParams object.
@@ -945,6 +945,17 @@ LINPHONE_PUBLIC LINPHONE_DEPRECATED void linphone_call_params_enable_camera(Linp
  * @deprecated 25/11/2026 Use linphone_call_params_sending_camera_stream_enabled
  **/
 LINPHONE_PUBLIC LINPHONE_DEPRECATED bool_t linphone_call_params_camera_enabled(const LinphoneCallParams *call_params);
+
+/**
+ * Get a custom SIP header.
+ * @param call_params The #LinphoneCallParams to get the custom SIP header from. @notnil
+ * @param header_name The name of the header to get. @notnil
+ * @return The content of the header or NULL if not found. @maybenil
+ * @warning If there are multiple headers with the same name, this method returns the first one.
+ * @deprecated 17/12/2026 Use linphone_call_params_get_custom_header_field_values() instead.
+ **/
+LINPHONE_DEPRECATED LINPHONE_PUBLIC const char *
+linphone_call_params_get_custom_header(const LinphoneCallParams *call_params, const char *header_name);
 
 /**
  * @}

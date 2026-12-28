@@ -62,6 +62,7 @@ L_DECLARE_C_OBJECT_IMPL_WITH_XTORS(
 	    string contentType;
 	    string textContentBody;
 	    string customHeaderValue;
+	    list<string> customHeaderValues;
 
 	    bctbx_list_t *contents = nullptr;
     } mutable cache;)
@@ -344,6 +345,12 @@ void linphone_chat_message_add_custom_header(LinphoneChatMessage *msg,
 void linphone_chat_message_remove_custom_header(LinphoneChatMessage *msg, const char *header_name) {
 	LinphonePrivate::ChatMessageLogContextualizer logContextualizer(msg);
 	L_GET_PRIVATE_FROM_C_OBJECT(msg)->removeSalCustomHeader(L_C_TO_STRING(header_name));
+}
+
+bctbx_list_t *linphone_chat_message_get_custom_header_field_values(const LinphoneChatMessage *msg,
+                                                                   const char *header_name) {
+	LinphonePrivate::ChatMessageLogContextualizer logContextualizer(msg);
+	return L_GET_PRIVATE_FROM_C_OBJECT(msg)->getSalCustomHeaderValuesCList(L_C_TO_STRING(header_name));
 }
 
 const char *linphone_chat_message_get_custom_header(const LinphoneChatMessage *msg, const char *header_name) {

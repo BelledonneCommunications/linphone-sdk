@@ -323,13 +323,7 @@ list<Header>::const_iterator Content::findHeader(const string &headerName) const
 }
 
 const std::string &Content::getCustomHeader(const std::string &headerName) const {
-	SalBodyHandler *bodyHandler;
-
-	if (!mIsDirty && mBodyHandler != nullptr) {
-		bodyHandler = sal_body_handler_ref(mBodyHandler);
-	} else {
-		bodyHandler = getBodyHandlerFromContent(*this);
-	}
+	SalBodyHandler *bodyHandler = getBodyHandlerFromContent(*this);
 
 	mCache.headerValue = L_C_TO_STRING(sal_body_handler_get_header(bodyHandler, headerName.c_str()));
 	sal_body_handler_unref(bodyHandler);

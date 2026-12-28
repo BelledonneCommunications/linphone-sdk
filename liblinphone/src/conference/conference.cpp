@@ -380,15 +380,16 @@ void Conference::fillParticipantAttributes(std::shared_ptr<Participant> &p, cons
 		if (isAnonymous) {
 			const auto remoteParams = call->getActiveSession()->getRemoteParams();
 			if (remoteParams) {
-				const auto pAssertedIdentity = remoteParams->getCustomHeader(kPAssertedIdentityHeader);
-				if (pAssertedIdentity) {
+				// RFC3325 $9.2: we may have 2 headers. Take the first that can be parsed.
+				for (auto &pAssertedIdentity : remoteParams->getCustomHeaderFieldValues(kPAssertedIdentityHeader)) {
 					const auto assertedIdentityAddress = Address::create(pAssertedIdentity);
-					if (assertedIdentityAddress) {
+					if (assertedIdentityAddress && assertedIdentityAddress->isValid()) {
 						lInfo() << *this << ": Using value of header " << kPAssertedIdentityHeader << " "
 						        << pAssertedIdentity << " to search the role of " << *p
 						        << " in the list of invited participants because it has an anonymous address "
 						        << *pAddress;
 						pAddress = assertedIdentityAddress;
+						break;
 					}
 				}
 			}
@@ -397,7 +398,7 @@ void Conference::fillParticipantAttributes(std::shared_ptr<Participant> &p, cons
 
 	const auto participantInfo =
 	    std::find_if(mInvitedParticipants.cbegin(), mInvitedParticipants.cend(),
-		             [&pAddress](const auto &info) { return pAddress->weakEqual(*info->getAddress()); });
+	                 [&pAddress](const auto &info) { return pAddress->weakEqual(*info->getAddress()); });
 
 	if (participantInfo == mInvitedParticipants.cend()) {
 		if (mInvitedParticipants.empty()) {
@@ -1616,8 +1617,8 @@ Conference::notifyEphemeralMessageEnabled(time_t creationTime, bool isFullState,
 
 	shared_ptr<ConferenceEphemeralMessageEvent> event =
 	    make_shared<ConferenceEphemeralMessageEvent>((enable) ? EventLog::Type::ConferenceEphemeralMessageEnabled
-		                                                      : EventLog::Type::ConferenceEphemeralMessageDisabled,
-		                                             creationTime, getConferenceId(), 0, 0);
+	                                                          : EventLog::Type::ConferenceEphemeralMessageDisabled,
+	                                                 creationTime, getConferenceId(), 0, 0);
 
 	event->setFullState(isFullState);
 	event->setNotifyId(mLastNotify);
@@ -1634,7 +1635,7 @@ shared_ptr<ConferenceEphemeralMessageEvent> Conference::notifyEphemeralLifetimeC
                                                                                        const long notReadLifetime) {
 	shared_ptr<ConferenceEphemeralMessageEvent> event =
 	    make_shared<ConferenceEphemeralMessageEvent>(EventLog::Type::ConferenceEphemeralMessageLifetimeChanged,
-		                                             creationTime, mConferenceId, lifetime, notReadLifetime);
+	                                                 creationTime, mConferenceId, lifetime, notReadLifetime);
 	event->setFullState(isFullState);
 	event->setNotifyId(mLastNotify);
 

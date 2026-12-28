@@ -74,7 +74,9 @@ public:
 	void addCustomHeader(const std::string &headerName, const std::string &headerValue);
 	void removeCustomHeader(const std::string &headerName);
 	void clearCustomHeaders();
-	const char *getCustomHeader(const std::string &headerName) const;
+	const char *getCustomHeaderFieldValue(const std::string &headerName) const;
+	bctbx_list_t *getCustomHeaderFieldValuesCList(const std::string &headerName) const;
+	std::list<std::string> getCustomHeaderFieldValues(const std::string &headerName) const;
 	void setFromHeader(const std::string &fromValue);
 	const char *getFromHeader() const;
 	void setSrtpSuites(const std::list<LinphoneSrtpSuite> &srtpSuites);

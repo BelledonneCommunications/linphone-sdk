@@ -507,6 +507,7 @@ SalCustomHeader *sal_custom_header_ref(SalCustomHeader *ch);
 LINPHONE_PUBLIC void sal_custom_header_unref(SalCustomHeader *ch);
 LINPHONE_PUBLIC SalCustomHeader *sal_custom_header_append(SalCustomHeader *ch, const char *name, const char *value);
 LINPHONE_PUBLIC const char *sal_custom_header_find(const SalCustomHeader *ch, const char *name);
+LINPHONE_PUBLIC bctbx_list_t *sal_custom_header_find_field_values(const SalCustomHeader *ch, const char *name);
 bool_t sal_custom_sdp_attribute_is_present(const SalCustomSdpAttribute *csa, const char *name);
 SalCustomHeader *sal_custom_header_remove(SalCustomHeader *ch, const char *name);
 LINPHONE_PUBLIC void sal_custom_header_free(SalCustomHeader *ch);
@@ -565,6 +566,7 @@ SalBodyHandler *sal_body_handler_find_part_by_header(const SalBodyHandler *body_
                                                      const char *header_value);
 const char *sal_body_handler_get_header(const SalBodyHandler *body_handler, const char *header_name);
 const belle_sip_list_t *sal_body_handler_get_headers(const SalBodyHandler *body_handler);
+belle_sip_list_t *sal_body_handler_find_field_values(const SalBodyHandler *body_handler, const char *header_name);
 
 /*this function parses a document with key=value pairs separated by new lines, and extracts the value for a given key*/
 int sal_lines_get_value(const char *data, const char *key, char *value, size_t value_size);

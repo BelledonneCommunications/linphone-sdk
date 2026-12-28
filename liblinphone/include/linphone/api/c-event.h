@@ -198,12 +198,13 @@ linphone_event_add_custom_header(LinphoneEvent *linphone_event, const char *name
 LINPHONE_PUBLIC void linphone_event_remove_custom_header(LinphoneEvent *ev, const char *name);
 
 /**
- * Obtain the value of a given header for an incoming subscription.
+ * Obtain the values of a given header for an incoming subscription.
  * @param linphone_event the #LinphoneEvent @notnil
  * @param name header's name @notnil
- * @return the header's value or NULL if such header doesn't exist. @maybenil
+ * @return the header's values \bctbx_list{const char *} or NULL if such header doesn't exist. @maybenil
  **/
-LINPHONE_PUBLIC const char *linphone_event_get_custom_header(LinphoneEvent *linphone_event, const char *name);
+LINPHONE_PUBLIC bctbx_list_t *linphone_event_get_custom_header_field_values(const LinphoneEvent *linphone_event,
+                                                                            const char *name);
 
 /**
  * Terminate an incoming or outgoing subscription that was previously acccepted, or a previous publication.
@@ -330,6 +331,17 @@ LINPHONE_PUBLIC void linphone_event_set_request_address(LinphoneEvent *linphone_
  * @return The call ID used by the call as a string. @maybenil
  **/
 LINPHONE_PUBLIC const char *linphone_event_get_call_id(const LinphoneEvent *linphone_event);
+
+/**
+ * Obtain the value of a given header for an incoming subscription.
+ * @param linphone_event the #LinphoneEvent @notnil
+ * @param name header's name @notnil
+ * @return the header's value or NULL if such header doesn't exist. @maybenil
+ * @warning If there are multiple headers with the same name, this method returns the first one.
+ * @deprecated 17/12/2026 Use linphone_event_get_custom_header_field_values() instead;
+ **/
+LINPHONE_DEPRECATED LINPHONE_PUBLIC const char *linphone_event_get_custom_header(LinphoneEvent *linphone_event,
+                                                                                 const char *name);
 
 /**
  * @}

@@ -5892,9 +5892,12 @@ const MediaSessionParams *MediaSession::getRemoteParams() const {
 		if (ch) {
 			if (!params) params = new MediaSessionParams();
 			params->getPrivate()->setCustomHeaders(ch);
-
-			const char *supported = params->getCustomHeader("supported");
-			params->enableRecordAware(supported && strstr(supported, "record-aware"));
+			const list<string> supportedContents = params->getCustomHeaderFieldValues("supported");
+			bool enable = supportedContents.size() > 0;
+			for (auto it = supportedContents.begin(); !enable && it != supportedContents.end(); ++it) {
+				enable |= it->find("record-aware") != it->npos;
+			}
+			params->enableRecordAware(enable);
 		}
 		const list<Content> &additionnalContents = d->op->getRemoteBodies();
 		for (auto &content : additionnalContents) {

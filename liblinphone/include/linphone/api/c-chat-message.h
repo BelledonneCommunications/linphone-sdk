@@ -284,13 +284,13 @@ LINPHONE_PUBLIC void linphone_chat_message_add_custom_header(LinphoneChatMessage
                                                              const char *header_value);
 
 /**
- * Retrieves a custom header value given its name.
+ * Get the raw values of headers for a given name.
  * @param message #LinphoneChatMessage object. @notnil
  * @param header_name header name searched @notnil
- * @return the custom header value or NULL if not found. @maybenil
+ * @return the list of custom header values \bctbx_list{const char *} or NULL if not found. @maybenil
  */
-LINPHONE_PUBLIC const char *linphone_chat_message_get_custom_header(const LinphoneChatMessage *message,
-                                                                    const char *header_name);
+LINPHONE_PUBLIC bctbx_list_t *linphone_chat_message_get_custom_header_field_values(const LinphoneChatMessage *message,
+                                                                                   const char *header_name);
 
 /**
  * Removes a custom header from the message.
@@ -691,6 +691,17 @@ LINPHONE_PUBLIC LINPHONE_DEPRECATED bool_t linphone_chat_message_is_file_transfe
  * content type.
  */
 LINPHONE_PUBLIC LINPHONE_DEPRECATED bool_t linphone_chat_message_is_text(const LinphoneChatMessage *message);
+
+/**
+ * Retrieves a custom header value given its name.
+ * @param message #LinphoneChatMessage object. @notnil
+ * @param header_name header name searched @notnil
+ * @return the custom header value or NULL if not found. @maybenil
+ * @warning If there are multiple headers with the same name, this method returns the first one.
+ * @deprecated 17/12/2026 Use linphone_chat_message_get_custom_header_field_values() instead.
+ */
+LINPHONE_DEPRECATED LINPHONE_PUBLIC const char *
+linphone_chat_message_get_custom_header(const LinphoneChatMessage *message, const char *header_name);
 /**
  * @}
  */

@@ -3003,6 +3003,9 @@ static void call_with_custom_headers(void) {
 	char *tmp = linphone_address_as_string_uri_only(marie->identity);
 	char tmp2[256];
 	LinphoneCoreCbs *core_cbs = linphone_factory_create_core_cbs(linphone_factory_get());
+	const char *header_values[] = {"a,b,c", "d", "e,f"};
+	const size_t header_length = sizeof(header_values) / sizeof(header_values[0]);
+	size_t i = 0;
 
 	snprintf(tmp2, sizeof(tmp2), "%s?uriHeader=myUriHeader", tmp);
 	marie_identity = linphone_address_new(tmp2);
@@ -3011,8 +3014,19 @@ static void call_with_custom_headers(void) {
 	marie->identity = marie_identity;
 
 	params = linphone_core_create_call_params(marie->lc, NULL);
+
 	linphone_call_params_add_custom_header(params, "Weather", "bad");
 	linphone_call_params_add_custom_header(params, "Working", "yes");
+	for (i = 0; i < header_length; ++i)
+		linphone_call_params_add_custom_header(params, "X-Custom", header_values[i]);
+
+	bctbx_list_t *values = linphone_call_params_get_custom_header_field_values(params, "X-Custom");
+	i = 0;
+	BC_ASSERT_EQUAL(bctbx_list_size(values), header_length, size_t, "%zu");
+	for (bctbx_list_t *value = values; value; value = bctbx_list_next(value), ++i) {
+		BC_ASSERT_STRING_EQUAL((const char *)bctbx_list_get_data(value), header_values[i]);
+	}
+	bctbx_list_free(values);
 
 	linphone_config_set_int(linphone_core_get_config(marie->lc), "sip", "set_p_asserted_identity_in_responses", 1);
 
@@ -8408,6 +8422,68 @@ static void call_received_with_tel_uri(void) {
 	linphone_core_manager_destroy(laure);
 }
 
+static void call_received_with_multiple_headers(void) {
+	const char *invite = "INVITE sip:49.14.153.62:34247;transport=udp SIP/2.0\r\n"
+	                     "Via: SIP/2.0/UDP 127.0.0.1:80;branch=z9hG4bKd1615h3de26kgeh6k1202gzb4T12045\r\n"
+	                     "Call-ID: asbc16ja7z3sau4j2u2jzdx063zj6zj6336n@10.191.176.18\r\n"
+	                     "From: <tel:+123456789>;tag=sbc0502naux6xjz\r\n"
+	                     "To: <tel:+1234567890>\r\n"
+	                     "CSeq: 1 INVITE\r\n"
+	                     "Allow: UPDATE,INFO,PRACK,NOTIFY,OPTIONS,INVITE,ACK,BYE,CANCEL\r\n"
+	                     "Contact: <sip:127.0.0.1:80;Dpt=eb7a-200>\r\n"
+	                     "Max-Forwards: 66\r\n"
+	                     "Supported: timer,100rel,histinfo\r\n"
+	                     "Supported: early-session\r\n"
+	                     "Session-Expires: 1800\r\n"
+	                     "Min-SE: 600\r\n"
+	                     "P-Asserted-Identity: <tel:+919599936258>\r\n"
+	                     "P-Called-Party-ID: <tel:+919403993402>\r\n"
+	                     "P-Notification: caller-control\r\n"
+	                     "Content-Length: 229\r\n"
+	                     "Content-Type: application/sdp\r\n"
+	                     "Content-Disposition: session\r\n"
+	                     "X-Custom: a,b,c\r\n"
+	                     "X-Custom: d\r\n"
+	                     "X-Custom: e,f\r\n"
+	                     "\r\n"
+	                     "v=0\r\n"
+	                     "o=- 213464062 213464062 IN IP4 127.0.0.1\r\n"
+	                     "s=SBC call\r\n"
+	                     "c=IN IP4 127.0.0.1\r\n"
+	                     "t=0 0\r\n"
+	                     "m=audio 1023 RTP/AVP 8 96 0\r\n"
+	                     "b=AS:80\r\n"
+	                     "a=rtpmap:8 PCMA/8000\r\n"
+	                     "a=rtpmap:96 telephone-event/8000\r\n"
+	                     "a=ptime:20\r\n"
+	                     "a=maxptime:20\r\n"
+	                     "a=rtpmap:0 PCMU/8000\r\n"
+	                     "\r\n";
+	const char *header_values[] = {"a,b,c", "d", "e,f"};
+	const size_t header_length = sizeof(header_values) / sizeof(header_values[0]);
+	LinphoneCoreManager *laure = linphone_core_manager_new("laure_rc_udp");
+	LinphoneTransports *tp = linphone_core_get_transports_used(laure->lc);
+
+	BC_ASSERT_TRUE(liblinphone_tester_send_data(invite, strlen(invite), "127.0.0.1",
+	                                            linphone_transports_get_udp_port(tp), SOCK_DGRAM) > 0);
+	linphone_transports_unref(tp);
+
+	BC_ASSERT_TRUE(wait_for(laure->lc, NULL, &laure->stat.number_of_LinphoneCallIncomingReceived, 1));
+	LinphoneCall *laure_call = linphone_core_get_current_call(laure->lc);
+	const LinphoneCallParams *params = linphone_call_get_remote_params(laure_call);
+	bctbx_list_t *values = linphone_call_params_get_custom_header_field_values(params, "X-Custom");
+	size_t i = 0;
+	BC_ASSERT_EQUAL(bctbx_list_size(values), header_length, size_t, "%zu");
+	for (bctbx_list_t *value = values; value; value = bctbx_list_next(value), ++i) {
+		BC_ASSERT_STRING_EQUAL((const char *)bctbx_list_get_data(value), header_values[i]);
+	}
+	bctbx_list_free(values);
+	values = linphone_call_params_get_custom_header_field_values(params, "Supported");
+	BC_ASSERT_EQUAL(bctbx_list_size(values), 2, size_t, "%zu");
+	bctbx_list_free(values);
+	linphone_core_manager_destroy(laure);
+}
+
 static void call_received_with_long_candidate(void) {
 	const char *invite = "INVITE sip:49.14.153.62:34247;transport=udp SIP/2.0\r\n"
 	                     "Via: SIP/2.0/UDP 127.0.0.1:80;branch=z9hG4bKd1615h3de26kgeh6k1202gzb4T12045\r\n"
@@ -9533,6 +9609,7 @@ static test_t call2_tests[] = {
     TEST_NO_TAG("Call with local account identity in request URI and not in to header, enable account strict matching",
                 call_with_correct_local_account_in_request_uri_enable_account_strict_matching),
     TEST_NO_TAG("Call with tel uri", call_received_with_tel_uri),
+    TEST_NO_TAG("Call with multiple headers", call_received_with_multiple_headers),
     TEST_NO_TAG("Call with long candidate", call_received_with_long_candidate),
     TEST_NO_TAG("Call with long uri", call_received_with_long_uri),
     TEST_NO_TAG("Two accounts not sharing same connection", two_accounts_use_different_connections),

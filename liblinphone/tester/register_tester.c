@@ -319,7 +319,6 @@ static void simple_register_with_custom_refresh_period(void) {
 	linphone_core_manager_destroy(lcm);
 }
 
-
 static void simple_register_expires_zero(void) {
 	LinphoneCoreManager *lcm = create_lcm();
 
@@ -344,10 +343,10 @@ static void simple_register_expires_zero(void) {
 	linphone_account_unref(account);
 	linphone_account_params_unref(account_params);
 
-	BC_ASSERT_TRUE(
-	    wait_for_until(lcm->lc, NULL, &counters->number_of_LinphoneRegistrationProgress, 1, liblinphone_tester_sip_timeout));
-	BC_ASSERT_TRUE(
-	    wait_for_until(lcm->lc, NULL, &counters->number_of_LinphoneRegistrationCleared, 1, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(wait_for_until(lcm->lc, NULL, &counters->number_of_LinphoneRegistrationProgress, 1,
+	                              liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(wait_for_until(lcm->lc, NULL, &counters->number_of_LinphoneRegistrationCleared, 1,
+	                              liblinphone_tester_sip_timeout));
 	BC_ASSERT_EQUAL(counters->number_of_LinphoneRegistrationNone, 0, int, "%d");
 	BC_ASSERT_EQUAL(counters->number_of_LinphoneRegistrationOk, 0, int, "%d");
 
@@ -355,9 +354,9 @@ static void simple_register_expires_zero(void) {
 }
 
 static void account_removed_while_registering(LinphoneCore *lc,
-                                LinphoneAccount *account,
-                                LinphoneRegistrationState cstate,
-                                BCTBX_UNUSED(const char *message)) {
+                                              LinphoneAccount *account,
+                                              LinphoneRegistrationState cstate,
+                                              BCTBX_UNUSED(const char *message)) {
 	if (cstate == LinphoneRegistrationProgress) {
 		linphone_core_remove_account(lc, account);
 	}
@@ -371,7 +370,7 @@ static void simple_register_added_removed_quickly(void) {
 	linphone_core_add_callbacks(lcm->lc, cbs);
 	linphone_core_cbs_unref(cbs);
 
-	int expires = 20;     // s;
+	int expires = 20; // s;
 	stats *counters = &lcm->stat;
 	LinphoneAccountParams *account_params = linphone_core_create_account_params(lcm->lc);
 
@@ -392,12 +391,12 @@ static void simple_register_added_removed_quickly(void) {
 	linphone_account_unref(account);
 	linphone_account_params_unref(account_params);
 
-	BC_ASSERT_TRUE(
-	    wait_for_until(lcm->lc, NULL, &counters->number_of_LinphoneRegistrationProgress, 1, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(wait_for_until(lcm->lc, NULL, &counters->number_of_LinphoneRegistrationProgress, 1,
+	                              liblinphone_tester_sip_timeout));
 	BC_ASSERT_TRUE(
 	    wait_for_until(lcm->lc, NULL, &counters->number_of_LinphoneRegistrationOk, 1, liblinphone_tester_sip_timeout));
-	BC_ASSERT_TRUE(
-	    wait_for_until(lcm->lc, NULL, &counters->number_of_LinphoneRegistrationCleared, 1, liblinphone_tester_sip_timeout));
+	BC_ASSERT_TRUE(wait_for_until(lcm->lc, NULL, &counters->number_of_LinphoneRegistrationCleared, 1,
+	                              liblinphone_tester_sip_timeout));
 	BC_ASSERT_EQUAL(counters->number_of_LinphoneRegistrationNone, 0, int, "%d");
 
 	linphone_core_manager_destroy(lcm);

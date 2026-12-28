@@ -112,6 +112,17 @@ string Event::getCustomHeader(const std::string &name) {
 	return L_C_TO_STRING(getCustomHeaderCstr(name));
 }
 
+bctbx_list_t *Event::getCustomHeaderFieldValuesCList(const std::string &name) const {
+	return sal_custom_header_find_field_values(mOp->getRecvCustomHeaders(), name.c_str());
+}
+
+list<string> Event::getCustomHeaderFieldValues(const std::string &name) const {
+	bctbx_list_t *cResults = getCustomHeaderFieldValuesCList(name);
+	list<string> values = L_GET_CPP_LIST_FROM_C_LIST(cResults, const char *, string);
+	bctbx_list_free(cResults);
+	return values;
+}
+
 const string &Event::getName() const {
 	return mName;
 }

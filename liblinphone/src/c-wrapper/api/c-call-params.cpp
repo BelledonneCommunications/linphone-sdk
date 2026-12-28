@@ -288,7 +288,12 @@ void linphone_call_params_enable_video(LinphoneCallParams *params, bool_t enable
 }
 
 const char *linphone_call_params_get_custom_header(const LinphoneCallParams *params, const char *header_name) {
-	return L_GET_CPP_PTR_FROM_C_OBJECT(params)->getCustomHeader(header_name);
+	return L_GET_CPP_PTR_FROM_C_OBJECT(params)->getCustomHeaderFieldValue(header_name);
+}
+
+bctbx_list_t *linphone_call_params_get_custom_header_field_values(const LinphoneCallParams *params,
+                                                                  const char *header_name) {
+	return L_GET_CPP_PTR_FROM_C_OBJECT(params)->getCustomHeaderFieldValuesCList(header_name);
 }
 
 const char *linphone_call_params_get_custom_sdp_attribute(const LinphoneCallParams *params,
