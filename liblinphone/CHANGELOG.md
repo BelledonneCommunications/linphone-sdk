@@ -9,8 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 This changelog file was started on October 2019. Previous changes were more or less tracked in the *NEWS* file.
 It has been updated until the 5.5 SDK release. Please refer to the changelog at root of the linphone-sdk project for changes from the 5.6 SDK release onwards.
 
-## [Unreleased]
+## [Latest]
+### Fixed
+- Chat : a message queued in an encrypted chat room is now always sent after the waiting delay expires.
 
+## [5.5.50] - 2026-12-16
 ### Added
 - `linphone_core_create_subscribe_3()` to create an outgoing subscription from a `LinphoneAccount` instead of a `LinphoneProxyConfig`
 - Notify the application that it must take care of refreshing the Bearer token. This occurs when the refresh token or the authorisation server is not set
@@ -19,7 +22,6 @@ It has been updated until the 5.5 SDK release. Please refer to the changelog at 
 - SUBSCRIBE challenged with 401/407 while the OAuth2 bearer access token was expired: the subscription was not retried after the token refresh. The access token is now refreshed with the refresh token and the SUBSCRIBE is sent again with the new token.
 - Chat: also delete attached files when a message is retracted (delete for everyone) and `chat/delete_contents` is enabled.
 - Chat message C API: fix leak of the cached contents list in `linphone_chat_message_get_contents()` when called several times on the same message.
-- Chat : a message queued in an encrypted chat room is now always sent after the waiting delay expires.
 - Strip the unsafe URI headers of a received REFER `Refer-To` URI before creating the referred call (RFC 3261 19.1.5).
 - SDP: ignore `pcfg`/`acfg` configuration lines whose capability index is not a valid number instead of aborting the process.
 
