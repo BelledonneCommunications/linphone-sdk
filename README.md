@@ -21,6 +21,10 @@ The software products developed in the context of the Linphone project are dual 
 
  **For more information about de third-party licences, please see the [Licensing: GPL third parties versus non GPL third parties](#licensing-gpl-third-parties-versus-non-gpl-third-parties) section
 
+### Separate-channel call recording
+
+For one-to-one call recordings, set `recording_separate_channels=1` in the `[sound]` section of the SDK configuration to put the local voice on the left and the remote voice on the right. The default (`0`) mixes both voices. This setting does not start recording or change the live call. Supported outputs are PCM WAV and stereo Opus in Matroska or SMFF.
+
 ## Build dependencies
 
 ### Common to all target platforms

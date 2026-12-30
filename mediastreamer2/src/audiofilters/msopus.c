@@ -60,6 +60,7 @@ typedef struct _OpusEncData {
 	int minptime;
 	int maxaveragebitrate;
 	int stereo;
+	int force_channels; /**< Explicit local output channel count; zero preserves RTP negotiation. */
 	int vbr;
 	int useinbandfec;
 	int packetlosspercentage;
@@ -151,7 +152,12 @@ static void ms_opus_enc_preprocess(MSFilter *f) {
 	ms_opus_enc_set_packetlosspercentage(f);
 	ms_opus_enc_set_dtx(f);
 	/* if decoder prefers mono signal, force encoder to output mono signal */
-	if (d->stereo == 0) {
+	if (d->force_channels != 0) {
+		error = opus_encoder_ctl(d->state, OPUS_SET_FORCE_CHANNELS(d->force_channels));
+		if (error != OPUS_OK) {
+			ms_error("Could not force Opus output channel count: %s", opus_strerror(error));
+		}
+	} else if (d->stereo == 0) {
 		error = opus_encoder_ctl(d->state, OPUS_SET_FORCE_CHANNELS(1));
 		if (error != OPUS_OK) {
 			ms_error("could not force mono channel to opus encoder: %s", opus_strerror(error));
@@ -551,6 +557,15 @@ static int ms_opus_enc_set_nchannels(MSFilter *f, void *arg) {
 	return 0;
 }
 
+/* Local recording must not be downmixed according to the default RTP preference. */
+static int ms_opus_enc_set_output_nchannels(MSFilter *f, void *arg) {
+	OpusEncData *d = (OpusEncData *)f->data;
+	int channels = *(int *)arg;
+	if (d->state != NULL || channels < 0 || channels > 2 || channels > d->channels) return -1;
+	d->force_channels = channels;
+	return 0;
+}
+
 static int ms_opus_enc_get_nchannels(MSFilter *f, void *arg) {
 	OpusEncData *d = (OpusEncData *)f->data;
 	*(int *)arg = d->channels;
@@ -679,6 +694,7 @@ static MSFilterMethod ms_opus_enc_methods[] = {{MS_FILTER_SET_SAMPLE_RATE, ms_op
                                                {MS_AUDIO_ENCODER_GET_PTIME, ms_opus_enc_get_ptime},
                                                {MS_FILTER_SET_NCHANNELS, ms_opus_enc_set_nchannels},
                                                {MS_FILTER_GET_NCHANNELS, ms_opus_enc_get_nchannels},
+                                               {MS_FILTER_SET_OUTPUT_NCHANNELS, ms_opus_enc_set_output_nchannels},
                                                {MS_AUDIO_ENCODER_GET_CAPABILITIES, ms_opus_enc_get_capabilities},
                                                {MS_FILTER_SET_PACKET_OVERHEAD_SIZE, ms_opus_enc_set_packet_overhead},
                                                {0, NULL}};
