@@ -1059,6 +1059,8 @@ MS2_PUBLIC MSFilter *audio_stream_get_local_player(AudioStream *stream);
 MS2_PUBLIC int audio_stream_set_mixed_record_file(AudioStream *st, const char *filename);
 
 MS2_PUBLIC int audio_stream_mixed_record_start(AudioStream *st);
+/** Whether the local mixed recorder is currently writing. */
+MS2_PUBLIC bool_t audio_stream_mixed_record_is_running(AudioStream *st);
 
 MS2_PUBLIC int audio_stream_mixed_record_stop(AudioStream *st);
 

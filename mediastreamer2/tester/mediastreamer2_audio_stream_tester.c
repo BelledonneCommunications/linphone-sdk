@@ -19,6 +19,7 @@
  */
 
 #include <bctoolbox/defs.h>
+#include <math.h>
 
 #include "mediastreamer2/dtmfgen.h"
 #include "mediastreamer2/mediastream.h"
@@ -1681,7 +1682,224 @@ static void voice_activity_detection(void) {
 	                          MARGAUX_RTCP_PORT, MARIELLE_RTCP_PORT, 0, TRUE);
 }
 
+#ifdef VIDEO_ENABLED
+/* Generate deterministic, different mono sources without requiring a sound card. */
+static bool_t write_mono_mkv_test_tones(const char *path, int firstFrequency, int secondFrequency) {
+	const int sample_rate = 8000, frames = 8000 * 16;
+	unsigned char header[44] = {
+	    'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ',
+	    16, 0, 0, 0, 1, 0, 1, 0, 0x40, 0x1f, 0, 0, 0x80, 0x3e, 0, 0,
+	    2, 0, 16, 0, 'd', 'a', 't', 'a', 0, 0, 0, 0};
+	unsigned int data_size = frames * 2;
+	FILE *file = fopen(path, "wb");
+	bool_t ok = TRUE;
+	if (!BC_ASSERT_PTR_NOT_NULL(file)) return FALSE;
+	for (unsigned int i = 0; i < 4; ++i) {
+		header[4 + i] = (unsigned char)((data_size + 36) >> (8 * i));
+		header[40 + i] = (unsigned char)(data_size >> (8 * i));
+	}
+	ok = fwrite(header, 1, sizeof(header), file) == sizeof(header);
+	for (int i = 0; i < frames && ok; ++i) {
+		int frequency = i < 2 * sample_rate ? firstFrequency : secondFrequency;
+		int16_t sample = (int16_t)(8000 * sin(6.283185307179586 * frequency * i / sample_rate));
+		unsigned char pcm[2] = {(unsigned char)sample, (unsigned char)((uint16_t)sample >> 8)};
+		ok = fwrite(pcm, 1, sizeof(pcm), file) == sizeof(pcm);
+	}
+	ok = fclose(file) == 0 && ok;
+	BC_ASSERT_TRUE(ok);
+	return ok;
+}
+
+typedef struct {
+	double power[2];
+	size_t frames;
+} RecordingToneWindow;
+
+static void measure_mono_recording_tones(RecordingToneWindow *window, mblk_t *block, int rate) {
+	const int frequencies[] = {400, 900};
+	double real[2] = {0}, imaginary[2] = {0};
+	msgpullup(block, -1);
+	size_t frames = msgdsize(block) / sizeof(int16_t);
+	for (size_t i = 0; i < frames; ++i) {
+		int16_t sample;
+		memcpy(&sample, block->b_rptr + i * sizeof(sample), sizeof(sample));
+		for (int tone = 0; tone < 2; ++tone) {
+			double phase = 6.283185307179586 * frequencies[tone] * i / rate;
+			real[tone] += sample * cos(phase);
+			imaginary[tone] += sample * sin(phase);
+		}
+	}
+	for (int tone = 0; tone < 2; ++tone)
+		window->power[tone] += real[tone] * real[tone] + imaginary[tone] * imaginary[tone];
+	window->frames += frames;
+}
+
+static void check_preserved_mono_mkv(const char *path) {
+	MSFilter *player = ms_factory_create_filter(_factory, MS_MKV_PLAYER_ID);
+	MSFilter *decoder = ms_factory_create_filter(_factory, MS_OPUS_DEC_ID);
+	MSFilter *sink = ms_factory_create_filter(_factory, MS_VOID_SINK_ID);
+	MSTicker ticker = {0};
+	MSPinFormat audio = {0}, video = {0};
+	RecordingToneWindow early = {{0}, 0}, late = {{0}, 0};
+	size_t frames = 0;
+	int duration = 0, rate = 48000, channels = 1;
+	bool_t linked = FALSE;
+	ticker.interval = 10;
+	audio.pin = 1;
+
+	if (!BC_ASSERT_PTR_NOT_NULL(player) || !BC_ASSERT_PTR_NOT_NULL(decoder) || !BC_ASSERT_PTR_NOT_NULL(sink))
+		goto cleanup;
+	const int player_open_result = ms_filter_call_method(player, MS_PLAYER_OPEN, (void *)path);
+	BC_ASSERT_EQUAL(player_open_result, 0, int, "%d");
+	if (player_open_result != 0) goto cleanup;
+	const int format_read_result = ms_filter_call_method(player, MS_FILTER_GET_OUTPUT_FMT, &audio);
+	BC_ASSERT_EQUAL(format_read_result, 0, int, "%d");
+	if (format_read_result != 0 ||
+	    !BC_ASSERT_PTR_NOT_NULL(audio.fmt)) goto cleanup;
+	BC_ASSERT_EQUAL(audio.fmt->nchannels, channels, int, "%d");
+	BC_ASSERT_EQUAL(audio.fmt->rate, rate, int, "%d");
+	BC_ASSERT_STRING_EQUAL(audio.fmt->encoding, "opus");
+	BC_ASSERT_EQUAL(ms_filter_call_method(player, MS_FILTER_GET_OUTPUT_FMT, &video), 0, int, "%d");
+	BC_ASSERT_PTR_NULL(video.fmt);
+	ms_filter_call_method(decoder, MS_FILTER_SET_SAMPLE_RATE, &rate);
+	ms_filter_call_method(decoder, MS_FILTER_SET_NCHANNELS, &channels);
+	ms_filter_call_method(decoder, MS_FILTER_ADD_FMTP, "plc=0");
+	ms_filter_link(player, 1, decoder, 0);
+	ms_filter_link(decoder, 0, sink, 0);
+	ms_filter_preprocess(player, &ticker);
+	ms_filter_preprocess(decoder, &ticker);
+	linked = TRUE;
+	ms_filter_call_method(player, MS_PLAYER_GET_DURATION, &duration);
+	BC_ASSERT_GREATER_STRICT(duration, 3000, int, "%d");
+	const int player_start_result = ms_filter_call_method_noarg(player, MS_PLAYER_START);
+	BC_ASSERT_EQUAL(player_start_result, 0, int, "%d");
+	if (player_start_result != 0) goto cleanup;
+	for (int i = 0; i < MAX(500, duration / (int)ticker.interval + 100); ++i) {
+		MSPlayerState state;
+		mblk_t *block;
+		ticker.time += ticker.interval;
+		ms_filter_process(player);
+		ms_filter_process(decoder);
+		while ((block = ms_queue_get(sink->inputs[0])) != NULL) {
+			if (frames > (size_t)rate / 3 && frames < (size_t)rate)
+				measure_mono_recording_tones(&early, block, rate);
+			if (frames > (size_t)rate * 5 / 2)
+				measure_mono_recording_tones(&late, block, rate);
+			frames += msgdsize(block) / sizeof(int16_t);
+			freemsg(block);
+		}
+		ms_filter_call_method(player, MS_PLAYER_GET_STATE, &state);
+		if (state != MSPlayerPlaying) break;
+	}
+	BC_ASSERT_GREATER_STRICT(early.frames, (size_t)rate / 3, size_t, "%zu");
+	BC_ASSERT_GREATER_STRICT(late.frames, (size_t)rate / 3, size_t, "%zu");
+	BC_ASSERT_GREATER_STRICT(early.power[0], 10.0 * early.power[1], double, "%f");
+	BC_ASSERT_GREATER_STRICT(late.power[1], 10.0 * late.power[0], double, "%f");
+
+cleanup:
+	if (player) ms_filter_call_method_noarg(player, MS_PLAYER_CLOSE);
+	if (linked) {
+		ms_filter_postprocess(player);
+		ms_filter_postprocess(decoder);
+		ms_filter_unlink(player, 1, decoder, 0);
+		ms_filter_unlink(decoder, 0, sink, 0);
+	}
+	if (decoder) ms_filter_destroy(decoder);
+	if (player) ms_filter_destroy(player);
+	if (sink) ms_filter_destroy(sink);
+}
+
+static void mixed_recording_duplicate_start_and_add_video(void) {
+	AudioStream *local = NULL, *remote = NULL;
+	VideoStream *local_video = NULL, *remote_video = NULL;
+	RtpProfile *profile = NULL;
+	bool_t linked = FALSE, recorded = FALSE;
+	char *local_name = ms_tester_get_random_filename("mono-mkv-local-", ".wav");
+	char *remote_name = ms_tester_get_random_filename("mono-mkv-remote-", ".wav");
+	char *record_name = ms_tester_get_random_filename("mono-mkv-preservation-", ".mkv");
+	char *local_file = bc_tester_file(local_name);
+	char *remote_file = bc_tester_file(remote_name);
+	char *record_file = bc_tester_file(record_name);
+	int dummy = 0;
+	MSFilter *player_probe = ms_factory_create_filter(_factory, MS_MKV_PLAYER_ID);
+
+	if (!player_probe || !ms_factory_codec_supported(_factory, "opus") ||
+	    !ms_factory_codec_supported(_factory, "vp8")) {
+		BC_PASS("MKV recording, Opus or VP8 unavailable in this build");
+		goto cleanup;
+	}
+	if (!write_mono_mkv_test_tones(local_file, 400, 900) ||
+	    !write_mono_mkv_test_tones(remote_file, 0, 0)) goto cleanup;
+	local = audio_stream_new2(_factory, "127.0.0.1", MARIELLE_RTP_PORT, MARIELLE_RTCP_PORT);
+	remote = audio_stream_new2(_factory, "127.0.0.1", MARGAUX_RTP_PORT, MARGAUX_RTCP_PORT);
+	profile = rtp_profile_new("mono MKV test");
+	rtp_profile_set_payload(profile, 0, &payload_type_pcmu8000);
+	rtp_profile_set_payload(profile, VP8_PAYLOAD_TYPE, payload_type_clone(&payload_type_vp8));
+	audio_stream_set_features(local, AUDIO_STREAM_FEATURE_MIXED_RECORDING);
+	audio_stream_set_features(remote, 0);
+	BC_ASSERT_EQUAL(audio_stream_set_mixed_record_file(local, record_file), 0, int, "%d");
+	const int remote_audio_start_result = audio_stream_start_with_files(remote, profile, "127.0.0.1", MARIELLE_RTP_PORT,
+	                                                  MARIELLE_RTCP_PORT, 0, 50, remote_file, NULL);
+	BC_ASSERT_EQUAL(remote_audio_start_result, 0, int, "%d");
+	if (remote_audio_start_result != 0) goto cleanup;
+	const int local_audio_start_result = audio_stream_start_with_files(local, profile, "127.0.0.1", MARGAUX_RTP_PORT,
+	                                                  MARGAUX_RTCP_PORT, 0, 50, local_file, NULL);
+	BC_ASSERT_EQUAL(local_audio_start_result, 0, int, "%d");
+	if (local_audio_start_result != 0) goto cleanup;
+	MSWebCam *camera = mediastreamer2_tester_get_mire(_factory);
+	if (!BC_ASSERT_PTR_NOT_NULL(camera)) goto cleanup;
+	local_video = video_stream_new2(_factory, "127.0.0.1", base_port + 9, base_port + 10);
+	remote_video = video_stream_new2(_factory, "127.0.0.1", base_port + 11, base_port + 12);
+	video_stream_set_display_filter_name(local_video, "MSVoidSink");
+	video_stream_set_display_filter_name(remote_video, "MSVoidSink");
+	const int local_video_start_result = video_stream_start(local_video, profile, "127.0.0.1", base_port + 11,
+	                                        "127.0.0.1", base_port + 12, VP8_PAYLOAD_TYPE, 50, camera);
+	BC_ASSERT_EQUAL(local_video_start_result, 0, int, "%d");
+	if (local_video_start_result != 0) goto cleanup;
+	const int remote_video_start_result = video_stream_start(remote_video, profile, "127.0.0.1", base_port + 9,
+	                                        "127.0.0.1", base_port + 10, VP8_PAYLOAD_TYPE, 50, camera);
+	BC_ASSERT_EQUAL(remote_video_start_result, 0, int, "%d");
+	if (remote_video_start_result != 0) goto cleanup;
+	wait_for_until(&local->ms, &remote->ms, &dummy, 1, 300);
+	const int recording_start_result = audio_stream_mixed_record_start(local);
+	BC_ASSERT_EQUAL(recording_start_result, 0, int, "%d");
+	if (recording_start_result != 0) goto cleanup;
+	wait_for_until(&local->ms, &remote->ms, &dummy, 1, 1200);
+	BC_ASSERT_EQUAL(audio_stream_mixed_record_start(local), 0, int, "%d");
+	BC_ASSERT_TRUE(audio_stream_mixed_record_is_running(local));
+	wait_for_until(&local->ms, &remote->ms, &dummy, 1, 2300);
+	audio_stream_link_video(local, local_video);
+	linked = TRUE;
+	BC_ASSERT_TRUE(audio_stream_mixed_record_is_running(local));
+	wait_for_until(&local->ms, &remote->ms, &dummy, 1, 1200);
+	BC_ASSERT_EQUAL(audio_stream_mixed_record_stop(local), 0, int, "%d");
+	recorded = TRUE;
+
+cleanup:
+	if (linked) audio_stream_unlink_video(local, local_video);
+	if (local_video) video_stream_stop(local_video);
+	if (remote_video) video_stream_stop(remote_video);
+	if (local) audio_stream_stop(local);
+	if (remote) audio_stream_stop(remote);
+	if (profile) rtp_profile_destroy(profile);
+	if (recorded) check_preserved_mono_mkv(record_file);
+	if (player_probe) ms_filter_destroy(player_probe);
+	unlink(local_file);
+	unlink(remote_file);
+	unlink(record_file);
+	bctbx_free(local_file);
+	bctbx_free(remote_file);
+	bctbx_free(record_file);
+	bctbx_free(local_name);
+	bctbx_free(remote_name);
+	bctbx_free(record_name);
+}
+#endif
+
 static test_t tests[] = {
+#ifdef VIDEO_ENABLED
+    TEST_NO_TAG("Preserve mono MKV audio after duplicate start and video link", mixed_recording_duplicate_start_and_add_video),
+#endif
     TEST_NO_TAG("Basic audio stream", basic_audio_stream),
     TEST_NO_TAG("Multicast audio stream", multicast_audio_stream),
     TEST_NO_TAG("Encrypted audio stream", encrypted_audio_stream),

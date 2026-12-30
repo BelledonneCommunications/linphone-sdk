@@ -916,6 +916,15 @@ LINPHONE_PUBLIC void linphone_call_start_recording(LinphoneCall *call);
 LINPHONE_PUBLIC void linphone_call_stop_recording(LinphoneCall *call);
 
 /**
+ * Returns whether the local recorder is currently running for this call.
+ *
+ * This reflects the recorder independently of record-aware SIP signaling.
+ * @param call The #LinphoneCall object. @notnil
+ * @return TRUE if local recording is in progress, FALSE otherwise.
+ **/
+LINPHONE_PUBLIC bool_t linphone_call_is_local_recording_active(LinphoneCall *call);
+
+/**
  * Gets a player associated with the call to play a local file and stream it to the remote peer.
  * @param call #LinphoneCall object. @notnil
  * @return A #LinphonePlayer object. @maybenil
