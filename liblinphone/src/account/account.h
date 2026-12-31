@@ -271,6 +271,7 @@ private:
 	unsigned int mCcmpConferenceInformationRequestsCounter = 0;
 
 	std::shared_ptr<Event> mMwiEvent;
+	bool mMwiSubscriptionPostponed = false; // Waiting for the registration to succeed.
 	std::shared_ptr<Mwi::MessageWaitingIndication> mLatestReceivedMwiInfo;
 };
 

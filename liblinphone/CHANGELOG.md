@@ -14,6 +14,7 @@ This changelog file was started on October 2019. Previous changes were more or l
 
 ### Fixed
 - Chat : a message queued in an encrypted chat room is now always sent after the waiting delay expires.
+- MWI: a second SUBSCRIBE was sent when the application entered foreground while its account was registering, and the first subscription stayed active on the server until it expired.
 
 ### Removed
 - `linphone_chat_message_get_custom_header()` replaced by `linphone_chat_message_get_custom_header_field_values()`.

@@ -338,6 +338,12 @@ int SalSubscribeOp::subscribe(const string &eventName, int expires, const SalBod
 	return -1;
 }
 
+bool SalSubscribeOp::isRequestPending() const {
+	if (!mRefresher) return false;
+	auto transaction = BELLE_SIP_TRANSACTION(belle_sip_refresher_get_transaction(mRefresher));
+	return transaction && belle_sip_transaction_state_is_transient(belle_sip_transaction_get_state(transaction));
+}
+
 int SalSubscribeOp::accept() {
 	mDir = Dir::Incoming;
 	if (mPendingServerTransaction) {

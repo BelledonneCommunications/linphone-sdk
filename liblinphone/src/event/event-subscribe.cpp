@@ -209,6 +209,11 @@ LinphoneSubscriptionState EventSubscribe::getState() const {
 	return mSubscriptionState;
 }
 
+bool EventSubscribe::isRequestPending() const {
+	auto op = dynamic_cast<const SalSubscribeOp *>(mOp);
+	return op && op->isRequestPending();
+}
+
 void EventSubscribe::setState(LinphoneSubscriptionState state) {
 	if (mSubscriptionState != state) {
 		lInfo() << "Changing state of " << *this << " from  ["
