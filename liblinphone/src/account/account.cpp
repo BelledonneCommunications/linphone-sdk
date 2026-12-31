@@ -67,7 +67,8 @@ using namespace Xsd::XconConferenceInfo;
 static FsmIntegrityChecker<LinphoneRegistrationState> accountFsmChecker{
     {{LinphoneRegistrationNone, {LinphoneRegistrationProgress, LinphoneRegistrationFailed}},
      {LinphoneRegistrationProgress,
-      {LinphoneRegistrationOk, LinphoneRegistrationRefreshing, LinphoneRegistrationFailed, LinphoneRegistrationCleared}},
+      {LinphoneRegistrationOk, LinphoneRegistrationRefreshing, LinphoneRegistrationFailed,
+       LinphoneRegistrationCleared}},
      {LinphoneRegistrationOk,
       {
           LinphoneRegistrationNone,
@@ -515,8 +516,8 @@ void Account::setState(LinphoneRegistrationState state, const std::string &messa
 		    mPreviousState != state) {
 			linphone_core_update_friends_subscriptions(core);
 		}
-		if (mPreviousState != LinphoneRegistrationRefreshing && state == LinphoneRegistrationOk &&
-		    mPreviousState != state) {
+		if (state == LinphoneRegistrationOk && mPreviousState != state &&
+		    (mPreviousState != LinphoneRegistrationRefreshing || mMwiSubscriptionPostponed)) {
 			subscribeToMessageWaitingIndication();
 		}
 
@@ -1614,8 +1615,22 @@ void Account::subscribeToMessageWaitingIndication() {
 		lError() << "Core is not started, cannot send SUBSCRIBE for MWI";
 		return;
 	}
+	mMwiSubscriptionPostponed = false;
 	std::shared_ptr<const Address> mwiServerAddress = mParams->getMwiServerAddress();
 	if (mwiServerAddress) {
+		if (mParams->mRegisterEnabled &&
+		    (mState == LinphoneRegistrationNone || mState == LinphoneRegistrationProgress)) {
+			lInfo() << *this << " is not registered yet, the SUBSCRIBE for MWI will be sent once registered";
+			mMwiSubscriptionPostponed = true;
+			return;
+		}
+		// A subscription can't be closed while its SUBSCRIBE is unanswered: replacing it now would leave it active on
+		// the server until it expires.
+		auto currentSubscription = dynamic_pointer_cast<EventSubscribe>(mMwiEvent);
+		if (currentSubscription && currentSubscription->isRequestPending()) {
+			lInfo() << *this << " is already subscribing for MWI";
+			return;
+		}
 		int expires = linphone_config_get_int(getCore()->getCCore()->config, "sip", "mwi_expires", 86400);
 		if (mMwiEvent) mMwiEvent->terminate();
 		auto subscribeEvent = new EventSubscribe(getCore(), mParams->getIdentityAddress(), "message-summary", expires);
@@ -1629,6 +1644,7 @@ void Account::subscribeToMessageWaitingIndication() {
 }
 
 void Account::unsubscribeFromMessageWaitingIndication() {
+	mMwiSubscriptionPostponed = false;
 	if (mMwiEvent) {
 		mMwiEvent->terminate();
 		mMwiEvent = nullptr;
@@ -1870,6 +1886,7 @@ void Account::onLimeAlgoChanged(const std::string &limeAlgo) {
 
 void Account::onMwiServerAddressChanged() {
 	if (mState == LinphoneRegistrationOk) {
+		unsubscribeFromMessageWaitingIndication();
 		subscribeToMessageWaitingIndication();
 	}
 }

@@ -68,6 +68,7 @@ public:
 	void notifyNotifyResponse();
 
 	LinphoneSubscriptionState getState() const;
+	bool isRequestPending() const;
 	void setState(LinphoneSubscriptionState state);
 
 	LinphoneSubscriptionDir getDir();

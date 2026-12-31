@@ -281,6 +281,66 @@ static void mwi_notified_on_account(void) {
 	linphone_core_manager_destroy(pauline);
 }
 
+enum class ForegroundEntry { WhileRegistering, WhileRegisteringAndFirstAttemptFails, JustAfterRegistration };
+
+static void mwi_subscribed_once_when_entering_foreground(ForegroundEntry entry) {
+	LinphoneCoreManager *pauline = linphone_core_manager_new("pauline_tcp_rc");
+	LinphoneAccount *pauline_account = linphone_core_get_default_account(pauline->lc);
+	linphone_core_cbs_set_subscription_state_changed(pauline->cbs, mwi_subscription_state_changed);
+	BC_ASSERT_TRUE(wait_for_until(pauline->lc, nullptr, &pauline->stat.number_of_LinphoneRegistrationOk, 1, 5000));
+
+	// The application is in background when its account gets a MWI server and registers again.
+	linphone_core_enter_background(pauline->lc);
+	linphone_core_set_network_reachable(pauline->lc, FALSE);
+	LinphoneAccountParams *params = linphone_account_params_clone(linphone_account_get_params(pauline_account));
+	LinphoneAddress *mwi_address = linphone_address_clone(linphone_account_params_get_identity_address(params));
+	linphone_account_params_set_mwi_server_address(params, mwi_address);
+	linphone_account_set_params(pauline_account, params);
+	linphone_account_params_unref(params);
+	linphone_address_unref(mwi_address);
+	stats before = pauline->stat;
+	// The send error is only reported once the channel is connected, hence after the Progress state.
+	if (entry == ForegroundEntry::WhileRegisteringAndFirstAttemptFails)
+		sal_set_send_error(linphone_core_get_sal(pauline->lc), -1);
+	linphone_core_set_network_reachable(pauline->lc, TRUE);
+	BC_ASSERT_TRUE(wait_for_until(pauline->lc, nullptr, &pauline->stat.number_of_LinphoneRegistrationProgress,
+	                              before.number_of_LinphoneRegistrationProgress + 1, 5000));
+	BC_ASSERT_EQUAL(linphone_account_get_state(pauline_account), LinphoneRegistrationProgress, int, "%d");
+
+	if (entry == ForegroundEntry::JustAfterRegistration) {
+		BC_ASSERT_TRUE(wait_for_until(pauline->lc, nullptr, &pauline->stat.number_of_LinphoneRegistrationOk,
+		                              before.number_of_LinphoneRegistrationOk + 1, 5000));
+	}
+	linphone_core_enter_foreground(pauline->lc);
+	if (entry == ForegroundEntry::WhileRegisteringAndFirstAttemptFails) {
+		BC_ASSERT_TRUE(wait_for_until(pauline->lc, nullptr, &pauline->stat.number_of_LinphoneRegistrationFailed,
+		                              before.number_of_LinphoneRegistrationFailed + 1, 5000));
+		sal_set_send_error(linphone_core_get_sal(pauline->lc), 0);
+		linphone_account_refresh_register(pauline_account);
+		BC_ASSERT_EQUAL(linphone_account_get_state(pauline_account), LinphoneRegistrationRefreshing, int, "%d");
+	}
+	BC_ASSERT_TRUE(wait_for_until(pauline->lc, nullptr, &pauline->stat.number_of_LinphoneRegistrationOk,
+	                              before.number_of_LinphoneRegistrationOk + 1, 5000));
+	BC_ASSERT_TRUE(wait_for_until(pauline->lc, nullptr, &pauline->stat.number_of_LinphoneSubscriptionIncomingReceived,
+	                              before.number_of_LinphoneSubscriptionIncomingReceived + 1, 5000));
+	BC_ASSERT_FALSE(wait_for_until(pauline->lc, nullptr, &pauline->stat.number_of_LinphoneSubscriptionIncomingReceived,
+	                               before.number_of_LinphoneSubscriptionIncomingReceived + 2, 2000));
+
+	linphone_core_manager_destroy(pauline);
+}
+
+static void mwi_subscribed_once_when_entering_foreground_while_registering() {
+	mwi_subscribed_once_when_entering_foreground(ForegroundEntry::WhileRegistering);
+}
+
+static void mwi_subscribed_once_when_first_registration_attempt_fails() {
+	mwi_subscribed_once_when_entering_foreground(ForegroundEntry::WhileRegisteringAndFirstAttemptFails);
+}
+
+static void mwi_subscribed_once_when_entering_foreground_just_after_registration() {
+	mwi_subscribed_once_when_entering_foreground(ForegroundEntry::JustAfterRegistration);
+}
+
 static void mwi_out_of_dialog() {
 	LinphoneCoreManager *pauline = linphone_core_manager_new("pauline_rc");
 	LinphoneCoreManager *marie = linphone_core_manager_new("marie_rc");
@@ -323,6 +383,12 @@ static test_t mwi_tests[] = {TEST_NO_TAG("Parse minimal MWI", parse_minimal_mwi)
                              TEST_NO_TAG("Parse mwi without account address", parse_mwi_without_account_address),
                              TEST_NO_TAG("MWI to content", mwi_to_content),
                              TEST_NO_TAG("MWI notified on account", mwi_notified_on_account),
+                             TEST_NO_TAG("MWI subscribed once when entering foreground while registering",
+                                         mwi_subscribed_once_when_entering_foreground_while_registering),
+                             TEST_NO_TAG("MWI subscribed once when first registration attempt fails",
+                                         mwi_subscribed_once_when_first_registration_attempt_fails),
+                             TEST_NO_TAG("MWI subscribed once when entering foreground just after registration",
+                                         mwi_subscribed_once_when_entering_foreground_just_after_registration),
                              TEST_NO_TAG("MWI out of dialog", mwi_out_of_dialog)};
 
 static int suite_begin() {

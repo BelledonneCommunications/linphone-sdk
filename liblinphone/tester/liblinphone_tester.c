@@ -654,7 +654,7 @@ void liblinphone_tester_add_suites(void) {
 #ifdef CXX_WRAPPER_ENABLED
 	liblinphone_tester_add_suite_with_default_time(&wrapper_cpp_test_suite, 14);
 #endif
-	liblinphone_tester_add_suite_with_default_time(&mwi_test_suite, 2);
+	liblinphone_tester_add_suite_with_default_time(&mwi_test_suite, 11);
 	liblinphone_tester_add_suite_with_default_time(&refer_test_suite, 0);
 	liblinphone_tester_add_suite_with_default_time(&sync_test_suite, 19);
 	liblinphone_tester_add_suite_with_default_time(&auth_info_test_suite, 0);

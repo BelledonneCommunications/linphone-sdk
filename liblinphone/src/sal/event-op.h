@@ -42,6 +42,8 @@ public:
 	int unsubscribe() {
 		return SalOp::unsubscribe();
 	}
+	/* Whether the last SUBSCRIBE is still unanswered. Until then the subscription can be neither updated nor closed. */
+	bool isRequestPending() const;
 	int accept();
 	int decline(SalReason reason);
 	int notifyPendingState();
