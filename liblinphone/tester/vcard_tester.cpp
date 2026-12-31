@@ -23,9 +23,13 @@
 #ifdef VCARD_ENABLED
 #include <time.h>
 
+#include <mutex>
+#include <string>
+
 #include <bctoolbox/defs.h>
 #include <bctoolbox/map.h>
 
+#include "belle_sip_tester_utils.h"
 #include "liblinphone_tester.h"
 #include "linphone/api/c-address.h"
 #include "linphone/core.h"
@@ -1436,6 +1440,104 @@ static void legacy_import_and_migration() {
 	linphone_core_manager_destroy(manager);
 }
 
+/*
+ * Response of the fake vCard list server, changed by the test while the server thread reads it.
+ */
+class VcardListServerResponse {
+public:
+	void set(int status, const std::string &body) {
+		std::lock_guard<std::mutex> lock(mMutex);
+		mStatus = status;
+		mBody = body;
+	}
+	void fill(httplib::Response &res) {
+		std::lock_guard<std::mutex> lock(mMutex);
+		res.status = mStatus;
+		if (!mBody.empty()) res.set_content(mBody, "text/vcard");
+	}
+
+private:
+	std::mutex mMutex;
+	int mStatus = 200;
+	std::string mBody;
+};
+
+typedef struct {
+	int success;
+	int failure;
+} VcardListSyncStats;
+
+static void vcard_list_sync_status_changed(LinphoneFriendList *list,
+                                           LinphoneFriendListSyncStatus status,
+                                           BCTBX_UNUSED(const char *msg)) {
+	VcardListSyncStats *stats =
+	    (VcardListSyncStats *)linphone_friend_list_cbs_get_user_data(linphone_friend_list_get_current_callbacks(list));
+	if (status == LinphoneFriendListSyncSuccessful) stats->success++;
+	else if (status == LinphoneFriendListSyncFailure) stats->failure++;
+}
+
+/*
+ * A server returns an empty body when the list has no vCard (e.g. Flexisip Account Manager): the synchronization must
+ * succeed and empty the local list. A failure must keep the local list.
+ */
+static void vcard_list_sync_with_empty_response(void) {
+	const std::string threeVcards =
+	    "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Alice\r\nIMPP:sip:alice@sip.example.org\r\n"
+	    "END:VCARD\r\nBEGIN:VCARD\r\nVERSION:4.0\r\nFN:Bob\r\nIMPP:sip:bob@sip.example.org\r\n"
+	    "END:VCARD\r\nBEGIN:VCARD\r\nVERSION:4.0\r\nFN:Carol\r\nIMPP:sip:carol@sip.example.org\r\n"
+	    "END:VCARD\r\n";
+	VcardListServerResponse response;
+	bellesip::HttpServer httpServer;
+	httpServer.Get("/vcards.vcf", [&response](BCTBX_UNUSED(const httplib::Request &req), httplib::Response &res) {
+		response.fill(res);
+	});
+
+	LinphoneCoreManager *manager = linphone_core_manager_new("empty_rc");
+	LinphoneFriendList *list = linphone_core_create_friend_list(manager->lc);
+	linphone_friend_list_set_type(list, LinphoneFriendListTypeVCard4);
+	linphone_friend_list_set_display_name(list, "vCard list");
+	linphone_friend_list_set_uri(list, (httpServer.mRootUrl + "/vcards.vcf").c_str());
+	linphone_core_add_friend_list(manager->lc, list);
+	VcardListSyncStats stats = {0, 0};
+	LinphoneFriendListCbs *cbs = linphone_factory_create_friend_list_cbs(linphone_factory_get());
+	linphone_friend_list_cbs_set_user_data(cbs, &stats);
+	linphone_friend_list_cbs_set_sync_status_changed(cbs, vcard_list_sync_status_changed);
+	linphone_friend_list_add_callbacks(list, cbs);
+	linphone_friend_list_cbs_unref(cbs);
+
+	/* Three vCards. */
+	response.set(200, threeVcards);
+	linphone_friend_list_synchronize_friends_from_server(list);
+	BC_ASSERT_TRUE(wait_for(manager->lc, nullptr, &stats.success, 1));
+	BC_ASSERT_EQUAL((int)bctbx_list_size(linphone_friend_list_get_friends(list)), 3, int, "%d");
+
+	/* 200 with an empty body: no vCard on the server. */
+	response.set(200, "");
+	linphone_friend_list_synchronize_friends_from_server(list);
+	BC_ASSERT_TRUE(wait_for(manager->lc, nullptr, &stats.success, 2));
+	BC_ASSERT_EQUAL(stats.failure, 0, int, "%d");
+	BC_ASSERT_EQUAL((int)bctbx_list_size(linphone_friend_list_get_friends(list)), 0, int, "%d");
+
+	/* An empty error response is a failure, the friends are kept. */
+	response.set(200, threeVcards);
+	linphone_friend_list_synchronize_friends_from_server(list);
+	BC_ASSERT_TRUE(wait_for(manager->lc, nullptr, &stats.success, 3));
+	response.set(500, "");
+	linphone_friend_list_synchronize_friends_from_server(list);
+	BC_ASSERT_TRUE(wait_for(manager->lc, nullptr, &stats.failure, 1));
+	BC_ASSERT_EQUAL((int)bctbx_list_size(linphone_friend_list_get_friends(list)), 3, int, "%d");
+
+	/* 204 No Content: no vCard on the server either. */
+	response.set(204, "");
+	linphone_friend_list_synchronize_friends_from_server(list);
+	BC_ASSERT_TRUE(wait_for(manager->lc, nullptr, &stats.success, 4));
+	BC_ASSERT_EQUAL(stats.failure, 1, int, "%d");
+	BC_ASSERT_EQUAL((int)bctbx_list_size(linphone_friend_list_get_friends(list)), 0, int, "%d");
+
+	linphone_friend_list_unref(list);
+	linphone_core_manager_destroy(manager);
+}
+
 static test_t vcard_tests[] = {
     TEST_NO_TAG("Import / Export friends from vCards", linphone_vcard_import_export_friends_test),
     TEST_NO_TAG("Import a lot of friends from vCards", linphone_vcard_import_a_lot_of_friends_test),
@@ -1464,7 +1566,8 @@ static test_t vcard_tests[] = {
     TEST_NO_TAG("create a map and insert 20000 objects", insert_lot_of_friends_map_test),
     TEST_NO_TAG("Find ref key in 20000 objects map", find_friend_by_ref_key_in_lot_of_friends_test),
     TEST_NO_TAG("Find friend by ref key in empty list", find_friend_by_ref_key_empty_list_test),
-    TEST_NO_TAG("Legacy import and migration", legacy_import_and_migration)};
+    TEST_NO_TAG("Legacy import and migration", legacy_import_and_migration),
+    TEST_NO_TAG("vCard list synchronization with an empty response", vcard_list_sync_with_empty_response)};
 
 test_suite_t vcard_test_suite = {"VCard",
                                  NULL,
